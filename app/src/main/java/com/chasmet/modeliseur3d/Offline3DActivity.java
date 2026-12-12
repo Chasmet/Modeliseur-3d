@@ -11,6 +11,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import com.chasmet.modeliseur3d.model.*;
 import com.chasmet.modeliseur3d.util.OfflineImageImporter;
+import com.chasmet.modeliseur3d.util.OfflinePhotoSet;
 import com.chasmet.modeliseur3d.performance.ProcessingPowerLock;
 import com.chasmet.modeliseur3d.update.UpdateManager;
 import com.chasmet.modeliseur3d.diagnostics.DiagnosticLog;
@@ -28,6 +29,21 @@ public final class Offline3DActivity extends AppCompatActivity {
     public static final String EXTRA_MCP_MODE="mcp_mode";
     public static final String EXTRA_MCP_QUALITY="mcp_quality";
     public static final String EXTRA_MCP_SMOOTHING="mcp_smoothing";
+    private LinearLayout advanced;
+    private Button batch, showAdvanced;
+    private TextView elapsed, powerHint, finishTitle;
+    private long startedAt;
+    private int inputLimit;
+    private final Runnable clock = new Runnable() {
+        @Override public void run() {
+            if(!busy || isDestroyed()) return;
+            long seconds=(android.os.SystemClock.elapsedRealtime()-startedAt)/1000;
+            elapsed.setText(String.format(Locale.FRANCE,"Calcul local     %02d min %02d s",seconds/60,seconds%60));
+            elapsed.postDelayed(this,1000);
+        }
+    };
+    private final ActivityResultLauncher<String[]> batchPicker=registerForActivityResult(
+            new ActivityResultContracts.OpenMultipleDocuments(),this::reviewPhotos);
     private TextView modeHelp,status,depthLabel;private ImageView preview;private SeekBar depth,tolerance;
     private Button selectDetail,detectFaceDetail;private CheckBox assistDetail;private SeekBar detailStrength;private TextView detailLabel;private TripoDetailRegion detailRegion;
     private Spinner textureQuality;private SeekBar photoFidelity;private TextView photoFidelityLabel;private CheckBox fineDetail,maximumPower,tripoInputBoost,adaptiveMesh;private Button photoCheck;
@@ -61,7 +77,27 @@ public final class Offline3DActivity extends AppCompatActivity {
         }message("GLB exporté hors connexion.");});
     });
     private void ui(Runnable action){runOnUiThread(()->{if(!isDestroyed())action.run();});}
-    private void message(String value){DiagnosticLog.record("INFO",value);ui(()->status.setText(value));}
+    private void message(String value){
+        if(!value.endsWith("%…"))DiagnosticLog.record("INFO",value);
+        ui(()->{if(!cancelled)status.setText(value);});
+    }
+    private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private int photoLimit(){return fusion360||engine.getSelectedItemPosition()==2?TripoComputePolicy.imageLimit():1024;}
+    private void stopWork(){
+        cancelled=true;
+        Thread thread=runningThread;
+        if(thread!=null)thread.interrupt();
+        status.setText("Arrêt demandé. Les modèles enregistrés sont conservés.");
+        cancel.setEnabled(false);
+    }
+    private OfflinePhotoSet photoSet(){
+        return new OfflinePhotoSet(new File[]{source(0),source(1),source(2),source(3)});
+    }
+    private void details(String title,String content){
+        if(isFinishing()||isDestroyed())return;
+        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(title).setMessage(content)
+                .setPositiveButton("Fermer",null).show();
+    }
     private interface Task{void run()throws Exception;}
     private void reportMcpFailure(String value){
         if(mcpGenerating&&isMcp()){
@@ -70,13 +106,20 @@ public final class Offline3DActivity extends AppCompatActivity {
         }
     }
     private void work(Task action){
-        if(busy||isDestroyed())return;busy=true;cancelled=false;prefs().edit().putBoolean("interruptedWork",true).apply();getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);buttons();worker.execute(()->{
+        if(busy||isDestroyed()||isFinishing())return;
+        busy=true;cancelled=false;inputLimit=photoLimit();
+        startedAt=android.os.SystemClock.elapsedRealtime();clock.run();
+        if(LocalComputeSlot.inUse())status.setText("En attente du calcul local en cours…");
+        prefs().edit().putBoolean("interruptedWork",true).apply();getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);buttons();worker.execute(()->{
             runningThread=Thread.currentThread();
-            try(ProcessingPowerLock lock=ProcessingPowerLock.acquire(this,"atelier-local")){
+            try(LocalComputeSlot slot=LocalComputeSlot.acquire();
+                ProcessingPowerLock lock=ProcessingPowerLock.acquire(this,"atelier-local")){
+                checkpoint();
+                if(!isMcp())photoSet().recover();
                 action.run();
             }catch(CancellationException e){
                 reportMcpFailure("Calcul local arrêté sur le téléphone.");
-                message("Opération arrêtée. Les modèles précédents sont conservés.");
+                ui(()->status.setText("Opération arrêtée. Les modèles précédents sont conservés."));
             }catch(OutOfMemoryError e){
                 DiagnosticLog.record("ERREUR","Mémoire insuffisante dans l’atelier",e);
                 reportMcpFailure("Mémoire Android insuffisante pendant la reconstruction locale.");
@@ -88,13 +131,35 @@ public final class Offline3DActivity extends AppCompatActivity {
                 message(value);
             }finally{
                 runningThread=null;prefs().edit().putBoolean("interruptedWork",false).apply();
-                ui(()->{busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);buttons();});
+                ui(()->{busy=false;elapsed.removeCallbacks(clock);getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);buttons();});
             }
         });
     }
     private void checkpoint(){if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();}
     private TextView text(LinearLayout p,String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(0xFF121722);t.setPadding(0,12,0,8);p.addView(t);return t;}
-    private Button button(LinearLayout p,String value,Runnable action){Button b=new Button(this);b.setText(value);b.setAllCaps(false);p.addView(b);b.setOnClickListener(v->action.run());return b;}
+    private Button button(LinearLayout p,String value,Runnable action){
+        Button b=new Button(this);
+        b.setText(value);b.setAllCaps(false);b.setMinHeight(dp(48));b.setTextSize(15);
+        styleButton(b,0xFFE0E7EF,0xFF142538);
+        p.addView(b);b.setOnClickListener(v->action.run());return b;
+    }
+    private void styleButton(Button b,int background,int foreground){
+        int[][] states={{-android.R.attr.state_enabled},{android.R.attr.state_pressed},{}};
+        b.setTextColor(new android.content.res.ColorStateList(states,new int[]{0xFF58677A,0xFFFFFFFF,foreground}));
+        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
+        shape.setCornerRadius(dp(12));
+        shape.setColor(new android.content.res.ColorStateList(states,new int[]{0xFFE6EBF0,0xFF395878,background}));
+        b.setBackgroundTintList(null);b.setBackground(shape);b.setPadding(dp(8),dp(10),dp(8),dp(10));
+        b.setStateListAnimator(null);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(6);
+        b.setLayoutParams(params);
+    }
+    private LinearLayout column(LinearLayout parent){
+        LinearLayout section=new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(section,new LinearLayout.LayoutParams(-1,-2));
+        return section;
+    }
     private Spinner spinner(LinearLayout p,String... choices){Spinner s=new Spinner(this);s.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,choices));p.addView(s);return s;}
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);DiagnosticLog.initialize(this);
@@ -111,95 +176,152 @@ public final class Offline3DActivity extends AppCompatActivity {
         }
         selectedSlot=state==null?prefs().getInt("selectedSlot",0):state.getInt("selectedSlot",0);
         if(selectedSlot<0||selectedSlot>3)selectedSlot=0;
-        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(0xFFF4F6FA);
-        if(android.os.Build.VERSION.SDK_INT>=29)scroll.setForceDarkAllowed(false);LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);
-        int pad=Math.round(20*getResources().getDisplayMetrics().density);p.setPadding(pad,pad,pad,pad);scroll.addView(p);setContentView(scroll);
-        text(p,fusion360?"Tripo Fusion 360°":"Atelier 3D hors connexion",26);
-        if(fusion360)text(p,"SCAN 3D MULTIVUE · FACE / DOS / DROITE / GAUCHE · SANS CRÉDITS. Les quatre vues doivent représenter le même sujet et la même pose. TripoSR conserve la forme apprise ; Depth Anything V2 peut ajouter un relief local borné. Les parties réellement invisibles restent estimées.",15);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFF4F6FA);
+        if(android.os.Build.VERSION.SDK_INT>=29)root.setForceDarkAllowed(false);
+        ScrollView scroll=new ScrollView(this);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);
+        int pad=dp(16);p.setPadding(pad,pad,pad,pad);scroll.addView(p);setContentView(root);
+        TextView tag=text(p,"SUR CET APPAREIL   /   HORS LIGNE",12);
+        tag.setTextColor(0xFF006658);tag.setLetterSpacing(.08f);
+        TextView title=text(p,fusion360?"Tripo Fusion 360°":"Atelier 3D",28);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
         projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("Nom du projet (facultatif)");projectName.setText(isMcp()?"ChatGPT "+mcpCommandId.substring(0,8):prefs().getString("projectName",""));p.addView(projectName);
-        modeHelp=text(p,"Quatre vues du même objet entier, dans la même pose : face, dos, profil droit et profil gauche. Une forme 3D apprise est calculée pour chaque photo, puis les quatre formes sont alignées et combinées avec les silhouettes et textures réelles. Tout se calcule sur ce téléphone, sans serveur.",16);
-        if(fusion360)text(p,"1 · Tes quatre photos",20);
-        text(p,"Moteur de reconstruction",18);engine=spinner(p,"TripoSR · 4 images","Silhouettes · rapide","TripoSR · 1 seule image");
+        modeHelp=text(p,"",15);
+        engine=spinner(p,"TripoSR · 4 images","Silhouettes · rapide","TripoSR · 1 seule image");
         int requestedEngine=fusion360?0:getIntent().getBooleanExtra(EXTRA_SINGLE_IMAGE,false)?2:Math.max(0,Math.min(2,prefs().getInt("engine",0)));
         if(isMcp())requestedEngine=mcpMode.startsWith("silhouettes")?1:(mcpMode.endsWith("_single")?2:0);
         engine.setSelection(requestedEngine);
         fourViews=new CheckBox(this);fourViews.setText("Reconstruction avec les 4 vues (recommandé)");
         fourViews.setChecked(fusion360||(isMcp()?mcpMode.endsWith("_four"):(engine.getSelectedItemPosition()==0||(engine.getSelectedItemPosition()==1&&prefs().getBoolean("fourViews",true)))));p.addView(fourViews);
-        countLabel=text(p,"",16);
+        countLabel=text(p,"",15);
+        batch=button(p,"Choisir les 4 photos ensemble",()->batchPicker.launch(new String[]{"image/*"}));
+        styleButton(batch,0xFF122539,Color.WHITE);
         for(int row=0;row<2;row++) {
             LinearLayout line=new LinearLayout(this);line.setOrientation(LinearLayout.HORIZONTAL);p.addView(line);
             for(int col=0;col<2;col++) {
                 final int slot=row*2+col;LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
                 card.setPadding(4,4,4,4);line.addView(card,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));cards[slot]=card;
-                text(card,VIEWS[slot],18);
-                choices[slot]=button(card,"Choisir · "+VIEWS[slot],()->{selectedSlot=slot;prefs().edit().putInt("selectedSlot",slot).apply();picker.launch(new String[]{"image/*"});});
+                TextView viewTitle=text(card,VIEWS[slot],16);
+                viewTitle.setTypeface(Typeface.DEFAULT_BOLD);
+
                 ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundColor(0xFFE2E6EC);
-                image.setContentDescription("Photo · "+VIEWS[slot]);card.addView(image,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,pad*7));previews[slot]=image;
-                rotations[slot]=button(card,"Tourner 90°",()->rotateImage(slot));
-                mirrors[slot]=button(card,"Miroir horizontal",()->mirrorImage(slot));
-                if(source(slot).isFile())image.setImageURI(Uri.fromFile(source(slot)));
+                image.setContentDescription("Choisir une photo · "+VIEWS[slot]);card.addView(image,new LinearLayout.LayoutParams(-1,pad*7));previews[slot]=image;
+                choices[slot]=button(card,"Choisir · "+VIEWS[slot],()->{selectedSlot=slot;prefs().edit().putInt("selectedSlot",slot).apply();picker.launch(new String[]{"image/*"});});
+                image.setOnClickListener(v->{if(choices[slot].isEnabled())choices[slot].performClick();});
+                LinearLayout tools=new LinearLayout(this);card.addView(tools);
+
+                rotations[slot]=button(tools,"↻ 90°",()->rotateImage(slot));
+                mirrors[slot]=button(tools,"Miroir",()->mirrorImage(slot));
+                for(Button control:new Button[]{rotations[slot],mirrors[slot]}){
+                    control.setTextSize(13);control.setPadding(0,0,0,0);
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+                    lp.setMargins(dp(1),dp(4),dp(1),0);control.setLayoutParams(lp);
+                }
+                rotations[slot].setContentDescription("Tourner 90° · "+VIEWS[slot]);
+                mirrors[slot].setContentDescription("Miroir horizontal · "+VIEWS[slot]);
+                if(source(slot).isFile())image.setImageResource(android.R.drawable.ic_menu_gallery);
             }
         }
         choose=choices[0];rotate=rotations[0];preview=previews[0];
-        text(p,fusion360?"2 · Qualité du scan":"Détail du modèle",18);quality=spinner(p,"Rapide · économie de mémoire","Équilibré","Précis · plus lent");
+        text(p,"Qualité du modèle",18).setTypeface(Typeface.DEFAULT_BOLD);
+        quality=spinner(p,"Rapide · aperçu","Équilibré · conseillé","Précis · plus lent");
         int requestedQuality="fast".equals(mcpQuality)?0:"precise".equals(mcpQuality)?2:1;
-        quality.setSelection(fusion360?2:isMcp()?requestedQuality:prefs().getInt("quality",1));
-        shape=spinner(p,"Volume arrondi","Relief fin","Objet rond à 360° · vase / bouteille");shape.setSelection(prefs().getInt("shape",0));
-        depthLabel=text(p,"",18);depth=new SeekBar(this);depth.setMax(100);depth.setProgress(prefs().getInt("depth",40));p.addView(depth);
+        quality.setSelection(fusion360?prefs().getInt("fusionQuality",1):isMcp()?requestedQuality:prefs().getInt("quality",1));
+        powerHint=text(p,"",14); powerHint.setTextColor(0xFF42566E);
+        quality.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> v,View row,int pos,long id){updatePowerHint();}
+            public void onNothingSelected(AdapterView<?> v){}
+        });
+        showAdvanced=button(p,"Afficher les réglages avancés",()->{
+            boolean expand=advanced.getVisibility()!=View.VISIBLE;
+            advanced.setVisibility(expand?View.VISIBLE:View.GONE);
+            showAdvanced.setText(expand?"Masquer les réglages avancés":"Afficher les réglages avancés");
+        });
+        advanced=column(p);advanced.setVisibility(View.GONE);
+        LinearLayout options=advanced;
+        shape=spinner(options,"Volume arrondi","Relief fin","Objet rond à 360° · vase / bouteille");shape.setSelection(prefs().getInt("shape",0));
+        depthLabel=text(options,"",18);depth=new SeekBar(this);depth.setMax(100);depth.setProgress(prefs().getInt("depth",40));options.addView(depth);
         depth.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int value,boolean user){updateDepthLabel();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         depthLabel.setText("Réglage de l’épaisseur : "+depth.getProgress()+" / 100");
-        text(p,"Tolérance du fond uni",18);tolerance=new SeekBar(this);tolerance.setMax(100);tolerance.setProgress(prefs().getInt("tolerance",35));p.addView(tolerance);
-        ai=new CheckBox(this);ai.setText("Détourage IA local IS-Net · plus lent");ai.setChecked(fusion360||isMcp()||prefs().getBoolean("ai",false));p.addView(ai);
-        depthAi=new CheckBox(this);depthAi.setText("Profondeur IA locale · Depth Anything V2 Small");depthAi.setChecked(isMcp()||prefs().getBoolean("depthAi",true));p.addView(depthAi);
-        fusionDepth=new CheckBox(this);fusionDepth.setText("Option expérimentale : relief Depth Anything V2 sur 4 vues");fusionDepth.setChecked(prefs().getBoolean("fusionDepthSafeV2",false));p.addView(fusionDepth);
-        if(fusion360)text(p,"Option désactivée par défaut : la profondeur monoculaire n’est pas métrique et peut déformer les vêtements ou le visage. Teste d’abord le scan sans cette option. Si tu l’actives, les corrections sont limitées et contrôlées.",14);
-        text(p,"TripoSR, IS-Net et Depth Anything sont embarqués dans l’APK. TripoSR calcule une image ou les quatre vues successivement sur CPU ; le premier calcul peut prendre plusieurs minutes. Garde l’application ouverte. Les formes apprises sont conservées pour les réglages suivants.",14);
-        if(!fusion360)text(p,"Option une image uniquement — Objet rond à 360° : photographie un objet vertical et symétrique. Sa forme tourne autour de son axe ; cette méthode convient aux vases et bouteilles, pas aux personnages. Choisis le moteur Silhouettes pour utiliser cette option.",14);
-        if(!fusion360)text(p,"Le mode IA recale légèrement les vues opposées et utilise leurs contours pour préserver les parties fines. Les textures sont projetées sur les surfaces visibles et raccordées. TripoSR estime les détails ; quatre photos ne garantissent pas une copie exacte. Vérifie une même pose et des profils bien orientés. L’aperçu Géométrie permet de contrôler le volume sans les photos.",14);
-        smoothing=new CheckBox(this);smoothing.setText("Lissage léger du maillage IA");smoothing.setChecked(isMcp()?mcpSmoothing:prefs().getBoolean("smoothing",true));p.addView(smoothing);
-        text(p,"Le lissage réduit les bosses de la grille sans assembler des morceaux séparés. Il réutilise les formes IA en cache. Désactive-le pour garder toute la rugosité du champ appris.",14);
-        text(p,"Finition TripoSR",20);
-        textureQuality=spinner(p,"Texture légère · 512 pixels par face","Texture HD · 768 pixels par face","Texture maximale · 1 024 pixels par face");textureQuality.setSelection(fusion360?2:Math.max(0,Math.min(2,prefs().getInt("textureQuality",2))));
-        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · TripoSR 1 image");fineDetail.setChecked(fusion360||prefs().getBoolean("fineDetail",true));p.addView(fineDetail);
-        maximumPower=new CheckBox(this);maximumPower.setText("Puissance maximale · calcul plus long");maximumPower.setChecked(fusion360||prefs().getBoolean("maximumPower",true));p.addView(maximumPower);
-        tripoInputBoost=new CheckBox(this);tripoInputBoost.setText("Améliorer les détails de l’image avant TripoSR · local / sans crédits");tripoInputBoost.setChecked(fusion360?prefs().getBoolean("fusionBoostSafeV2",false):prefs().getBoolean("tripoInputBoost",true));p.addView(tripoInputBoost);
-        text(p,"Le renforcement local préserve la transparence et accentue légèrement les textures avant le réseau TripoSR. L’image originale reste utilisée pour le GLB. Option désactivable si le résultat est moins fidèle. Aucun téléchargement ni calcul distant.",14);
-        adaptiveMesh=new CheckBox(this);adaptiveMesh.setText(fusion360?"Maillage HD adaptatif des quatre silhouettes · calcul plus long":"Précision 3D adaptative + finition des faces cachées · 100 % locale");adaptiveMesh.setChecked(fusion360||prefs().getBoolean("adaptiveMesh",true));p.addView(adaptiveMesh);
-        text(p,"Recherche une grille de maillage plus précise sans dépasser la limite de triangles, puis réduit prudemment les parasites de couleur sur les faces cachées. Calcul plus long, sans nouveau modèle et sans connexion. Désactive cette option pour comparer avec la version précédente.",14);
-        text(p,"Le mode maximal utilise une grille plus fine et davantage de triangles sur un téléphone puissant. Il revient au budget normal si la mémoire disponible est insuffisante. Sélectionne Précis pour en profiter.",14);
-        maximumPower.setOnCheckedChangeListener((button,checked)->prefs().edit().putBoolean("maximumPower",checked).apply());
-        text(p,"Le détail fin augmente le budget de triangles si Android dispose d’assez de mémoire. La texture est adaptée à la mémoire de l’application. Ces réglages réutilisent les calculs IA en cache.",14);
-        photoFidelityLabel=text(p,"Fidélité de la photo visible : "+prefs().getInt("photoFidelity",100)+" %",16);
-        photoFidelity=new SeekBar(this);photoFidelity.setMax(100);photoFidelity.setProgress(Math.max(0,Math.min(100,prefs().getInt("photoFidelity",100))));p.addView(photoFidelity);
+        text(options,"Tolérance du fond uni",18);tolerance=new SeekBar(this);tolerance.setMax(100);tolerance.setProgress(prefs().getInt("tolerance",35));options.addView(tolerance);
+        ai=new CheckBox(this);ai.setText("Détourage IA local IS-Net · plus lent");ai.setChecked(isMcp()||prefs().getBoolean(fusion360?"fusionAi":"ai",fusion360));options.addView(ai);
+        depthAi=new CheckBox(this);depthAi.setText("Profondeur IA locale · Depth Anything V2 Small");depthAi.setChecked(isMcp()||prefs().getBoolean("depthAi",true));options.addView(depthAi);
+        fusionDepth=new CheckBox(this);fusionDepth.setText("Option expérimentale : relief Depth Anything V2 sur 4 vues");fusionDepth.setChecked(prefs().getBoolean("fusionDepthSafeV2",false));options.addView(fusionDepth);
+        if(fusion360)text(options,"Option désactivée par défaut : la profondeur monoculaire n’est pas métrique et peut déformer les vêtements ou le visage. Teste d’abord le scan sans cette option. Si tu l’actives, les corrections sont limitées et contrôlées.",14);
+        if(!fusion360)text(options,"Option une image uniquement — Objet rond à 360° : photographie un objet vertical et symétrique. Sa forme tourne autour de son axe ; cette méthode convient aux vases et bouteilles, pas aux personnages. Choisis le moteur Silhouettes pour utiliser cette option.",14);
+        smoothing=new CheckBox(this);smoothing.setText("Lissage léger du maillage IA");smoothing.setChecked(isMcp()?mcpSmoothing:prefs().getBoolean("smoothing",true));options.addView(smoothing);
+        finishTitle=text(options,"Finition TripoSR",20);
+        textureQuality=spinner(options,"Texture légère · 512 pixels par face","Texture HD · 768 pixels par face","Texture maximale · 1 024 pixels par face");textureQuality.setSelection(Math.max(0,Math.min(2,prefs().getInt(fusion360?"fusionTexture":"textureQuality",2))));
+        textureQuality.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> v,View row,int pos,long id){updatePowerHint();}
+            public void onNothingSelected(AdapterView<?> v){}
+        });
+        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · TripoSR 1 image");fineDetail.setChecked(prefs().getBoolean(fusion360?"fusionFine":"fineDetail",true));options.addView(fineDetail);
+        maximumPower=new CheckBox(this);maximumPower.setText("Puissance maximale · calcul plus long");maximumPower.setChecked(prefs().getBoolean("maximumPower",true));options.addView(maximumPower);
+        tripoInputBoost=new CheckBox(this);tripoInputBoost.setText("Améliorer les détails de l’image avant TripoSR · local / sans crédits");tripoInputBoost.setChecked(fusion360?prefs().getBoolean("fusionBoostSafeV2",false):prefs().getBoolean("tripoInputBoost",true));options.addView(tripoInputBoost);
+        adaptiveMesh=new CheckBox(this);adaptiveMesh.setText(fusion360?"Maillage HD adaptatif des quatre silhouettes · calcul plus long":"Précision 3D adaptative + finition des faces cachées · 100 % locale");adaptiveMesh.setChecked(prefs().getBoolean(fusion360?"fusionAdaptive":"adaptiveMesh",true));options.addView(adaptiveMesh);
+        maximumPower.setOnCheckedChangeListener((button,checked)->{
+            if(!isMcp())prefs().edit().putBoolean("maximumPower",checked).apply();
+            updatePowerHint();
+        });
+        photoFidelityLabel=text(options,"Fidélité de la photo visible : "+prefs().getInt("photoFidelity",100)+" %",16);
+        photoFidelity=new SeekBar(this);photoFidelity.setMax(100);photoFidelity.setProgress(Math.max(0,Math.min(100,prefs().getInt("photoFidelity",100))));options.addView(photoFidelity);
         photoFidelity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar bar,int value,boolean user){photoFidelityLabel.setText("Fidélité de la photo visible : "+value+" % · une image");}public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}});
-        selectDetail=button(p,"Améliorer un visage / détail",this::selectDetail);
-        detectFaceDetail=button(p,"Détecter mon visage automatiquement · hors ligne",this::detectFaceDetail);
-        assistDetail=new CheckBox(this);assistDetail.setText("Assistant gros plan · TripoSR + Depth Anything");assistDetail.setChecked(prefs().getBoolean("assistDetail",false));p.addView(assistDetail);
+        selectDetail=button(options,"Améliorer un visage / détail",this::selectDetail);
+        detectFaceDetail=button(options,"Détecter mon visage automatiquement · hors ligne",this::detectFaceDetail);
+        assistDetail=new CheckBox(this);assistDetail.setText("Assistant gros plan · TripoSR + Depth Anything");assistDetail.setChecked(prefs().getBoolean("assistDetail",false));options.addView(assistDetail);
         try{String saved=prefs().getString("detailRegion","");if(!saved.isEmpty())detailRegion=TripoDetailRegion.fromJson(new org.json.JSONArray(saved));}catch(Exception ignored){assistDetail.setChecked(false);}
-        detailLabel=text(p,"Relief du détail : "+prefs().getInt("detailStrength",70)+" %",16);
-        detailStrength=new SeekBar(this);detailStrength.setMax(100);detailStrength.setProgress(prefs().getInt("detailStrength",70));p.addView(detailStrength);
+        detailLabel=text(options,"Relief du détail : "+prefs().getInt("detailStrength",70)+" %",16);
+        detailStrength=new SeekBar(this);detailStrength.setMax(100);detailStrength.setProgress(prefs().getInt("detailStrength",70));options.addView(detailStrength);
         detailStrength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar bar,int value,boolean user){detailLabel.setText("Relief du détail : "+value+" % · 0 % conserve uniquement la texture du gros plan");}public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}});
-        if(!fusion360)text(p,"Une image : encadre les yeux, le nez et la bouche, ou un autre détail. Le gros plan réserve sa propre texture et ajoute un relief local borné avec Depth Anything. Une zone de départ est proposée ; ajuste-la au sujet. Il ne détecte pas automatiquement les visages. Réimporte une photo HD pour garder jusqu’à 2 048 pixels selon la mémoire.",14);
-        text(p,"Puissance disponible : "+TripoComputePolicy.summary(this),14);
         photoCheck=button(p,"Diagnostiquer mes images avant calcul",this::diagnosePhotos);
         compare=button(p,"Comparer les silhouettes des quatre vues",this::compareSilhouettes);
         inspect=button(p,"Vérifier le détourage avant de générer",this::inspectCutout);
-        generate=button(p,fusion360?"Créer mon scan Tripo Fusion 360°":"Générer sur ce téléphone",this::generate);
-        cancel=button(p,"Arrêter après l’étape en cours",()->{cancelled=true;Thread thread=runningThread;if(thread!=null)thread.interrupt();status.setText("Arrêt demandé… Les modèles enregistrés sont conservés.");cancel.setEnabled(false);});
-        progress=new ProgressBar(this);p.addView(progress);status=text(p,"Prêt hors connexion. Aucun compte ni serveur requis.",16);
-        open=button(p,"Ouvrir mon modèle",()->openModel(lastId));export=button(p,"Exporter mon GLB",()->exporter.launch("volume-local-"+lastId.substring(0,8)+".glb"));
+        text(p,"Mes créations",19).setTypeface(Typeface.DEFAULT_BOLD);
+        open=button(p,"Ouvrir mon modèle",()->openModel(lastId));
+        export=button(p,"Exporter mon GLB",()->exporter.launch("volume-local-"+lastId.substring(0,8)+".glb"));
         gallery=button(p,"Mes modèles conservés hors connexion",this::gallery);
-        button(p,"Libérer les calculs en cache",this::clearDerivedCaches);
-        button(p,"Réglages · diagnostic et logs copiables",()->startActivity(new Intent(this,SettingsActivity.class)));
+        button(advanced,"Libérer les calculs en cache",this::clearDerivedCaches);
+        button(advanced,"Réglages · diagnostic et logs copiables",()->startActivity(new Intent(this,SettingsActivity.class)));
+        LinearLayout footer=column(root);footer.setBackgroundColor(Color.WHITE);
+        footer.setPadding(pad,dp(5),pad,dp(10));footer.setElevation(dp(6));
+        elapsed=text(footer,"",13);elapsed.setTextColor(0xFF006658);
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);footer.addView(progress,new LinearLayout.LayoutParams(-1,dp(6)));
+        status=text(footer,"Prêt hors connexion. Aucun compte requis.",14);
+        status.setMaxLines(2);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setOnClickListener(v->details("Suivi du calcul",status.getText().toString()));
+        generate=button(footer,fusion360?"Créer mon scan Tripo Fusion 360°":"Générer sur ce téléphone",this::generate);
+        styleButton(generate,0xFFA83D00,Color.WHITE);generate.setTextSize(17);
+        cancel=button(footer,"Arrêter après l’étape en cours",this::stopWork);
+        getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){
+            @Override public void handleOnBackPressed(){
+                if(!busy){finish();return;}
+                new androidx.appcompat.app.AlertDialog.Builder(Offline3DActivity.this)
+                    .setTitle("Un calcul est en cours").setMessage("Tu peux attendre le résultat ou demander un arrêt. Les GLB déjà enregistrés seront conservés.")
+                    .setPositiveButton("Continuer",null)
+                    .setNegativeButton("Arrêter",(d,w)->{if(busy)stopWork();}).show();
+            }
+        });
         if(prefs().getBoolean("interruptedWork",false))status.setText("Le calcul précédent a été interrompu. Tes photos et GLB sont conservés. Générer reprend les vues IA déjà calculées.");
         lastId=prefs().getString("last","");buttons();
+        worker.execute(()->{
+            try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
+                if(!isMcp())photoSet().recover();
+                for(int i=0;i<4;i++)if(source(i).isFile())showPreview(source(i),i);
+                ui(this::buttons);
+            }catch(IOException error){message("La restauration des photos est incomplète. Vérifie le stockage.");}
+            catch(CancellationException ignored){}
+        });
         fourViews.setOnCheckedChangeListener((b,checked)->{if(!isMcp()&&engine.getSelectedItemPosition()==1)prefs().edit().putBoolean("fourViews",checked).apply();buttons();});
         engine.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
                 if(isMcp())fourViews.setChecked(mcpMode.endsWith("_four"));
                 else if(fusion360)fourViews.setChecked(true);
                 else fourViews.setChecked(position==0||(position==1&&prefs().getBoolean("fourViews",true)));
-                if(position==2)selectedSlot=0;buttons();
+                buttons();
             }
             public void onNothingSelected(AdapterView<?> parent){}
         });
@@ -211,7 +333,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         if(isMcp()&&!prefs().getBoolean("mcpComplete_"+mcpCommandId,false)){
             mcpGenerating=true;
             status.setText("Commande ChatGPT reçue. Génération locale automatique…");
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::generate,300);
+            status.postDelayed(()->{if(!isDestroyed()&&!isFinishing())generate();},300);
         }
     }
     private void updateDepthLabel(){
@@ -225,8 +347,30 @@ public final class Offline3DActivity extends AppCompatActivity {
             choices[slot].setEnabled(!busy&&!managed);rotations[slot].setEnabled(!busy&&!managed&&exists);cards[slot].setVisibility(multiple||slot==0?View.VISIBLE:View.GONE);
             mirrors[slot].setEnabled(!busy&&!managed&&exists);
         }
-        modeHelp.setText(fusion360?"Tripo Fusion 360° : quatre photos de la même pose. Le moteur combine les reconstructions TripoSR, recale les silhouettes, projette les vraies textures et peut analyser les quatre cartes de profondeur IA, localement. Une vraie mesure à 360° nécessite des photos des surfaces correspondantes.":single?"Une seule photo du sujet entier, de face ou de trois-quarts, avec un fond propre ou transparent. TripoSR estime le volume sur ce téléphone. La photo conserve les détails visibles ; les surfaces cachées utilisent les couleurs IA. Le dos et les zones cachées sont estimés, pas mesurés.":"Quatre vues du même objet entier et dans la même pose : face, dos et deux profils. TripoSR combine quatre formes IA ; Silhouettes propose un calcul plus léger.");
-        countLabel.setText(single?(source().isFile()?"1 / 1 image prête. Les autres photos restent conservées.":"0 / 1 image. Choisis une photo dans Face."):multiple?count+" / 4 vues conservées sur ce téléphone. Ajoute les quatre pour générer.":"Une image : volume ou relief approximatif. La photo précédente est conservée dans Face.");
+        modeHelp.setText(fusion360?"Garde la même pose et la même distance sur les quatre photos. Vérifie les profils avant le calcul."
+                :single?"Choisis une vue de face ou de trois-quarts sur fond uni. L’IA estime le dos et les surfaces cachées."
+                :multiple?"Photographie le sujet entier dans une même pose, de face, de dos et des deux côtés."
+                :"Choisis le volume ou le relief dans les réglages avancés.");
+        countLabel.setText(multiple?count+" / 4 vues"+(count==4?" · prêtes à générer":" · même sujet, même pose"):
+                (source().isFile()?"1 / 1 image prête":"Choisis ta photo"));
+        for(int slot=0;slot<4;slot++){
+            boolean exists=source(slot).isFile();
+            choices[slot].setText(exists?"Remplacer":"Choisir la photo");
+            choices[slot].setContentDescription((exists?"Remplacer":"Choisir")+" · "+VIEWS[slot]);
+            previews[slot].setEnabled(choices[slot].isEnabled());
+            rotations[slot].setVisibility(exists?View.VISIBLE:View.GONE);
+            mirrors[slot].setVisibility(exists?View.VISIBLE:View.GONE);
+            android.view.ViewGroup.LayoutParams lp=previews[slot].getLayoutParams();
+            int height=dp(multiple?108:184);
+            if(lp.height!=height){lp.height=height;previews[slot].setLayoutParams(lp);}
+        }
+        batch.setVisibility(multiple&&!managed?View.VISIBLE:View.GONE);
+        batch.setEnabled(!busy);
+        finishTitle.setVisibility(learned?View.VISIBLE:View.GONE);
+        textureQuality.setVisibility(learned?View.VISIBLE:View.GONE);
+        generate.setVisibility(busy?View.GONE:View.VISIBLE);
+        elapsed.setVisibility(busy?View.VISIBLE:View.GONE);
+        updatePowerHint();
         generate.setEnabled(!busy&&(multiple?count==4:source().isFile()));inspect.setEnabled(!busy&&(multiple?count>0:source().isFile()));
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(busy&&!cancelled);
         open.setEnabled(!busy&&saved);export.setEnabled(!busy&&saved);gallery.setEnabled(!busy);
@@ -238,8 +382,82 @@ public final class Offline3DActivity extends AppCompatActivity {
         photoFidelity.setEnabled(!busy&&!managed&&single);photoFidelityLabel.setVisibility(single?View.VISIBLE:View.GONE);photoFidelity.setVisibility(single?View.VISIBLE:View.GONE);fineDetail.setVisibility(single||fusion360?View.VISIBLE:View.GONE);photoCheck.setEnabled(!busy&&!managed);
         tolerance.setEnabled(!busy&&!managed);quality.setEnabled(!busy&&!managed);shape.setEnabled(!busy&&!managed&&!multiple);shape.setVisibility(multiple||single?View.GONE:View.VISIBLE);
         ai.setEnabled(!busy&&!managed);engine.setEnabled(!busy&&!managed&&!fusion360);engine.setVisibility(fusion360?View.GONE:View.VISIBLE);fourViews.setEnabled(!busy&&!managed&&!learned&&!fusion360);fourViews.setVisibility(single||fusion360?View.GONE:View.VISIBLE);progress.setVisibility(busy?View.VISIBLE:View.GONE);updateDepthLabel();
-        projectName.setEnabled(!busy&&!managed);compare.setEnabled(!busy&&!managed&&multiple);compare.setVisibility(single?View.GONE:View.VISIBLE);smoothing.setEnabled(!busy&&!managed&&learned);smoothing.setVisibility(learned?View.VISIBLE:View.GONE);
+        projectName.setEnabled(!busy&&!managed);compare.setEnabled(!busy&&!managed&&multiple);compare.setVisibility(multiple?View.VISIBLE:View.GONE);smoothing.setEnabled(!busy&&!managed&&learned);smoothing.setVisibility(learned?View.VISIBLE:View.GONE);
     }
+    private void updatePowerHint(){
+        int requested=quality.getSelectedItemPosition();
+        int safe=isMcp()?requested:TripoComputePolicy.safeQuality(this,requested);
+        String label=safe==0?"Rapide":safe==1?"Équilibré":"Précis";
+        String texture="";
+        if(engine.getSelectedItemPosition()!=1 && textureQuality!=null){
+            int index=textureQuality.getSelectedItemPosition();
+            int cell=new int[]{512,768,1024}[Math.max(0,index)];
+            if(safe==0)cell=512;
+            if(safe==1&&safe!=requested)cell=Math.min(768,cell);
+            texture=" · texture "+new TripoQualityOptions(cell,1,true).effectiveTextureCell()+" px par face";
+        }
+        powerHint.setText((requested!=safe?"Protection mémoire, chaleur ou batterie · ":"")
+                +label+texture+"\n"+TripoComputePolicy.threads(this)+" threads CPU · import jusqu’à "+photoLimit()+" px");
+    }
+
+    /** Decode only the pixels needed for a thumbnail, never the full HD source on the UI thread. */
+    private void showPreview(File file,int slot){
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inJustDecodeBounds=true;
+        BitmapFactory.decodeFile(file.getPath(),options);
+        if(options.outWidth<1||options.outHeight<1)return;
+        options.inJustDecodeBounds=false;
+        options.inSampleSize=1;
+        while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>640)
+            options.inSampleSize*=2;
+        Bitmap thumbnail=BitmapFactory.decodeFile(file.getPath(),options);
+        if(thumbnail!=null)ui(()->previews[slot].setImageBitmap(thumbnail));
+    }
+
+    private void reviewPhotos(List<Uri> uris){
+        if(uris==null||uris.isEmpty()||isMcp())return;
+        if(uris.size()!=4||new HashSet<>(uris).size()!=4){
+            message("Choisis quatre photos différentes. Tes photos actuelles sont conservées.");
+            return;
+        }
+        message("Préparation des quatre aperçus…");
+        work(()->{
+            Bitmap[] thumbs=new Bitmap[4];
+            boolean ready=false;
+            try{
+                for(int i=0;i<4;i++){
+                    checkpoint();
+                    thumbs[i]=OfflineImageImporter.decode(getContentResolver(),uris.get(i),384);
+                }
+                checkpoint();
+                ready=true;
+                message("Vérifie l’ordre des vues avant de remplacer les photos.");
+                runOnUiThread(()->PhotoOrderDialog.show(this,VIEWS,uris,thumbs,this::importPhotos));
+            }finally{
+                if(!ready)for(Bitmap b:thumbs)if(b!=null)b.recycle();
+            }
+        });
+    }
+
+    private void importPhotos(List<Uri> ordered){
+        work(()->{
+            OfflinePhotoSet set=photoSet();
+            set.recover();
+            try{
+                for(int i=0;i<4;i++){
+                    checkpoint();
+                    message("Import "+(i+1)+" / 4 · "+VIEWS[i]);
+                    Bitmap photo=OfflineImageImporter.decode(getContentResolver(),ordered.get(i),inputLimit);
+                    try{saveBitmap(photo,set.incoming(i));}finally{photo.recycle();}
+                }
+                checkpoint();
+                set.commit();
+            }finally{set.recover();}
+            for(int i=0;i<4;i++)invalidatePhoto(i);
+            message("Quatre photos prêtes. Tu peux comparer les silhouettes ou générer le modèle.");
+        });
+    }
+
     private void saveBitmap(Bitmap bitmap,File target)throws IOException{
         File part=new File(target.getPath()+".part");try{
             try(FileOutputStream out=new FileOutputStream(part)){if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("Image locale non enregistrée.");out.getFD().sync();}
@@ -248,17 +466,20 @@ public final class Offline3DActivity extends AppCompatActivity {
     }
     private void saveImage(Bitmap bitmap,int slot)throws IOException{
         saveBitmap(bitmap,source(slot));
+        invalidatePhoto(slot);
+    }
+    private void invalidatePhoto(int slot){
         if(slot==0){new File(getFilesDir(),"offline-workshop-detail-depth.bin").delete();prefs().edit().remove("detailRegion").remove("detailCutoutKey").putBoolean("assistDetail",false).apply();ui(()->{detailRegion=null;assistDetail.setChecked(false);});}
-        TripoSREngine.clearDetailedCache(learnedCache(slot));cutout(slot).delete();depthCache(slot).delete();TripoSREngine.clearDetailedCache(learnedCache(slot));learnedCache(slot).delete();new File(learnedCache(slot).getPath()+".key").delete();for(int side:new int[]{64,88,112}){new File(learnedCache(slot).getPath()+".field-"+side).delete();new File(learnedCache(slot).getPath()+".field-"+side+"-rgb").delete();}prefs().edit().remove(key("cutoutKey",slot)).remove(key("depthKey",slot)).apply();
-        ui(()->{previews[slot].setImageURI(null);previews[slot].setImageURI(Uri.fromFile(source(slot)));});
+        cutout(slot).delete();depthCache(slot).delete();TripoSREngine.clearDetailedCache(learnedCache(slot));learnedCache(slot).delete();new File(learnedCache(slot).getPath()+".key").delete();for(int side:new int[]{64,88,112}){new File(learnedCache(slot).getPath()+".field-"+side).delete();new File(learnedCache(slot).getPath()+".field-"+side+"-rgb").delete();}prefs().edit().remove(key("cutoutKey",slot)).remove(key("depthKey",slot)).apply();
+        showPreview(source(slot),slot);
     }
     private File prepareCutout(int tolerance,boolean useAi)throws Exception{return prepareCutout(0,tolerance,useAi);}
     private File prepareCutout(int slot,int tolerance,boolean useAi)throws Exception{
-        String cache="v3-soft-alpha:"+((fusion360||engine.getSelectedItemPosition()==2)?TripoComputePolicy.imageLimit():1024)+":"+source(slot).lastModified()+":"+source(slot).length()+":"+tolerance+":"+useAi;
+        String cache="v3-soft-alpha:"+inputLimit+":"+source(slot).lastModified()+":"+source(slot).length()+":"+tolerance+":"+useAi;
         if(cutout(slot).isFile()&&cache.equals(prefs().getString(key("cutoutKey",slot),"")))return cutout(slot);
         checkpoint();Bitmap bitmap=BitmapFactory.decodeFile(source(slot).getAbsolutePath());
         if(bitmap==null)throw new IOException("Photo "+VIEWS[slot]+" illisible.");
-        if(!fusion360&&engine.getSelectedItemPosition()!=2&&Math.max(bitmap.getWidth(),bitmap.getHeight())>1024){int max=Math.max(bitmap.getWidth(),bitmap.getHeight());Bitmap scaled=Bitmap.createScaledBitmap(bitmap,Math.max(3,bitmap.getWidth()*1024/max),Math.max(3,bitmap.getHeight()*1024/max),true);if(scaled!=bitmap){bitmap.recycle();bitmap=scaled;}}
+        if(inputLimit==1024&&Math.max(bitmap.getWidth(),bitmap.getHeight())>1024){int max=Math.max(bitmap.getWidth(),bitmap.getHeight());Bitmap scaled=Bitmap.createScaledBitmap(bitmap,Math.max(3,bitmap.getWidth()*1024/max),Math.max(3,bitmap.getHeight()*1024/max),true);if(scaled!=bitmap){bitmap.recycle();bitmap=scaled;}}
 
         try{
             try(OfflineImageVolume.Prepared prepared=LocalImagePreparation.prepare(this,bitmap,tolerance,useAi,new TripoSREngine.Progress(){
@@ -364,6 +585,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             }
             report.append("\nCes indications ne garantissent pas la fidélité 3D. Vérifie la même pose et le sujet entier sur chaque vue.");
             message(report.toString());
+            ui(()->details("Diagnostic des photos",report.toString()));
         });
     }
     private void inspectCutout(){
@@ -371,7 +593,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         message("Vérification locale des détourages…");work(()->{
             for(int slot=0;slot<limit;slot++)if(source(slot).isFile()) {
                 checkpoint();message(VIEWS[slot]+" : vérification du détourage…");File ready=prepareCutout(slot,t,useAi);checkpoint();final int index=slot;
-                ui(()->{previews[index].setImageURI(null);previews[index].setImageURI(Uri.fromFile(ready));});
+                showPreview(ready,index);
             }
             message("Détourages conservés sur le téléphone. Vérifie les contours et la même pose sur les quatre vues. Changer la profondeur ou le détail réutilise les résultats.");
         });
@@ -418,19 +640,23 @@ public final class Offline3DActivity extends AppCompatActivity {
             })).setNegativeButton("Annuler",null).show();
     }
     private void generate(){
-        int selected=quality.getSelectedItemPosition(),kind=shape.getSelectedItemPosition(),t=tolerance.getProgress()+8;boolean single=engine.getSelectedItemPosition()==2,learned=engine.getSelectedItemPosition()!=1,multiple=!single&&fourViews.isChecked(),useAi=ai.isChecked(),useDepth=!learned&&depthAi.isChecked()&&(multiple||kind!=2);float profileScale=.65f+depth.getProgress()*.007f;float thickness=.025f+depth.getProgress()*.0035f;
+        if(busy || isDestroyed() || isFinishing())return;
+        int requested=quality.getSelectedItemPosition();
+        int selected=isMcp()?requested:TripoComputePolicy.safeQuality(this,requested);
+        int kind=shape.getSelectedItemPosition(),t=tolerance.getProgress()+8;boolean single=engine.getSelectedItemPosition()==2,learned=engine.getSelectedItemPosition()!=1,multiple=!single&&fourViews.isChecked(),useAi=ai.isChecked(),useDepth=!learned&&depthAi.isChecked()&&(multiple||kind!=2);float profileScale=.65f+depth.getProgress()*.007f;float thickness=.025f+depth.getProgress()*.0035f;
         boolean smooth=smoothing.isChecked();final boolean useFusionDepth=fusion360&&fusionDepth.isChecked();final boolean boostInput=learned&&(isMcp()||tripoInputBoost.isChecked());
         final TripoDetailRegion requestedRegion=single&&assistDetail.isChecked()?detailRegion:null;final float requestedStrength=detailStrength.getProgress()/100f;
-        TripoQualityOptions finishOptions=new TripoQualityOptions(isMcp()?1024:new int[]{512,768,1024}[textureQuality.getSelectedItemPosition()],isMcp()?1:photoFidelity.getProgress()/100f,isMcp()||fineDetail.isChecked(),(single||fusion360)&&TripoComputePolicy.maximumPower(this,maximumPower.isChecked()),(single&&isMcp())||((single||fusion360)&&adaptiveMesh.isChecked()));
+        int texture=isMcp()?1024:new int[]{512,768,1024}[textureQuality.getSelectedItemPosition()];
+        if(!isMcp()&&selected==0)texture=Math.min(texture,512);
+        if(!isMcp()&&selected==1&&selected!=requested)texture=Math.min(texture,768);
+        TripoQualityOptions finishOptions=new TripoQualityOptions(texture,
+                isMcp()?1:photoFidelity.getProgress()/100f,isMcp()||fineDetail.isChecked(),
+                selected==2&&(single||fusion360)&&TripoComputePolicy.maximumPower(this,maximumPower.isChecked()),
+                (single&&isMcp())||((single||fusion360)&&selected!=0&&adaptiveMesh.isChecked()));
         DiagnosticLog.record("INFO","TripoSR : préparation locale de l’image "+(boostInput?"renforcée (détails fins)":"originale"));
         DiagnosticLog.record("INFO","Reconstruction : "+(single?"TripoSR 1 image":learned?"TripoSR 4 images":"Silhouettes")+" · détail "+selected+" · texture demandée "+finishOptions.textureCell+" / effective "+finishOptions.effectiveTextureCell()+" · budget "+finishOptions.triangleBudget()+" · "+TripoComputePolicy.summary(this));
         String project=projectName.getText().toString().trim();if(project.length()>80)project=project.substring(0,80);final String savedProject=project;
-        if(!isMcp()){
-            prefs().edit().putBoolean("fusionDepthSafeV2",fusionDepth.isChecked()).putBoolean("fusionBoostSafeV2",fusion360&&tripoInputBoost.isChecked()).putBoolean("smoothing",smooth).putInt("textureQuality",textureQuality.getSelectedItemPosition()).putInt("photoFidelity",photoFidelity.getProgress()).putBoolean("fineDetail",fineDetail.isChecked()).putBoolean("tripoInputBoost",tripoInputBoost.isChecked()).putBoolean("adaptiveMesh",adaptiveMesh.isChecked()).putString("projectName",savedProject)
-                    .putInt("engine",engine.getSelectedItemPosition()).putInt("quality",selected).putInt("shape",kind)
-                    .putInt("depth",depth.getProgress()).putInt("tolerance",tolerance.getProgress())
-                    .putBoolean("ai",useAi).putBoolean("depthAi",depthAi.isChecked()).apply();
-        }
+        saveWorkshopSettings();
         if(learned&&!single&&!multiple){status.setText("TripoSR utilise les quatre vues. Ajoute face, dos et les deux profils.");return;}
         if(multiple)for(int slot=0;slot<4;slot++)if(!source(slot).isFile()){status.setText("Ajoute la vue "+VIEWS[slot]+" avant de générer.");return;}
         if(isMcp())mcpGenerating=true;
@@ -443,12 +669,20 @@ public final class Offline3DActivity extends AppCompatActivity {
                 OfflineDepthField[] fields=(useDepth||useFusionDepth)?new OfflineDepthField[bitmaps.length]:null;
                 for(int slot=0;slot<bitmaps.length;slot++) {
                     checkpoint();message(VIEWS[slot]+" · "+(slot+1)+" / "+bitmaps.length);
-                    File ready=prepareCutout(slot,t,useAi);checkpoint();bitmaps[slot]=BitmapFactory.decodeFile(ready.getAbsolutePath());
+                    File ready=prepareCutout(slot,t,useAi);checkpoint();
+                    BitmapFactory.Options read=new BitmapFactory.Options();
+                    if(selected==0&&!learned){
+                        read.inJustDecodeBounds=true;
+                        BitmapFactory.decodeFile(ready.getPath(),read);
+                        read.inJustDecodeBounds=false;read.inSampleSize=1;
+                        while(Math.max(read.outWidth,read.outHeight)/read.inSampleSize>1024)read.inSampleSize*=2;
+                    }
+                    bitmaps[slot]=BitmapFactory.decodeFile(ready.getAbsolutePath(),read);
                     if(bitmaps[slot]==null)throw new IOException("Détourage "+VIEWS[slot]+" illisible.");
                     if(fields!=null){
                         try{fields[slot]=prepareDepth(bitmaps[slot],slot);}
                         catch(Exception error){
-                            if(!useFusionDepth)throw error;
+                            checkpoint();if(!useFusionDepth)throw error;
                             DiagnosticLog.record("ERREUR","Depth Anything V2 multivue indisponible",error);
                             fields=null;message("Profondeur IA indisponible sur cette vue : fusion TripoSR sans relief supplémentaire.");
                         }
@@ -485,7 +719,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                     TripoSRField[] learnedFields=TripoSREngine.reconstruct(this,inferenceBitmaps,caches,keys,neuralDetail,new TripoSREngine.Progress(){
                         public void update(String value){message(value);}public void check(){checkpoint();}
                     });checkpoint();message((fusion360?"Tripo Fusion 360°":"Fusion multivue")+" · maillage texturé HD…");
-                    int meshResolution=fusion360?(finishOptions.adaptiveMeshing?(finishOptions.maximumPower?160:128):112):neuralDetail;
+                    int meshResolution=fusion360?finishOptions.fusionResolution(selected):neuralDetail;
                     result=fusion360?TripoSRFourViewVolume.buildFusion(bitmaps,learnedFields,meshResolution,profileScale,smooth,finishOptions,useFusionDepth?fields:null):
                         TripoSRFourViewVolume.build(bitmaps,learnedFields,neuralDetail,profileScale,smooth,finishOptions);
                 }else{
@@ -499,51 +733,107 @@ public final class Offline3DActivity extends AppCompatActivity {
                     .put("engine",learned?"TripoSR":multiple?"Silhouettes":"Volume local").put("method",result.method)
                     .put("projectName",savedProject).put("localOnly",true).put("inputViews",bitmaps.length)
                     .put("fusion360",fusion360).put("fusionSilhouetteAnchor","signed-contour-v2").put("fusionDepthRequested",useFusionDepth).put("fusionDepthUsed",useFusionDepth&&fields!=null).put("textureMode",single?"visible-photo-neural-hidden":"existing").put("localTripoInputBoost",boostInput).put("adaptiveMeshing",finishOptions.adaptiveMeshing).put("tripoInputBoostRevision",boostInput?TripoInputDetailBoost.CACHE_REVISION:"disabled").put("detail",selected).put("smoothing",learned&&smooth).put("profileScale",multiple?profileScale:1f).put("generatedAt",System.currentTimeMillis());
+                checkpoint();
+                message("Vérification du maillage et écriture du GLB…");
                 MeshQualityReport measurement=MeshQualityReport.inspect(result.mesh);
                 String measured=measurement.summary()+" · texture "+result.texture.getWidth()+" × "+result.texture.getHeight()+"\n"+result.method;
                 provenance.put("detailRegion",appliedRegion==null?org.json.JSONObject.NULL:appliedRegion.json()).put("detailStrength",requestedStrength).put("computeThreads",TripoComputePolicy.threads(this)).put("qualityReport",measurement.summary()).put("textureWidth",result.texture.getWidth()).put("textureHeight",result.texture.getHeight()).put("photoFidelity",finishOptions.photoWeight).put("fineDetail",finishOptions.preserveFineDetail).put("maximumPower",finishOptions.maximumPower).put("triangleBudget",finishOptions.triangleBudget());
-                prefs().edit().putString("lastQualityReport",measured).apply();DiagnosticLog.record("OK",measured);
+                provenance.put("requestedQuality",requested).put("effectiveQuality",selected)
+                        .put("preExportMs",android.os.SystemClock.elapsedRealtime()-started);
                 ExternalViewerGlbExporter.write(part,result.mesh,result.texture,provenance);
                 if(part.length()>64L*1024*1024)throw new IOException("Le modèle dépasse la limite mobile de 64 Mo.");
                 checkpoint();if(!part.renameTo(output))throw new IOException("Modèle non enregistré.");
                 // Sidecar is optional: a full disk must never invalidate an already saved GLB.
                 try(Writer info=new OutputStreamWriter(new FileOutputStream(new File(output.getPath()+".json")),java.nio.charset.StandardCharsets.UTF_8)){info.write(provenance.toString());}catch(IOException ignored){}
-                prefs().edit().putString("last",id).apply();int triangles=result.mesh.getTriangleCount();String method=result.method;long seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000;
+                prefs().edit().putString("lastQualityReport",measured).putString("last",id).apply();
+                DiagnosticLog.record("OK",measured+" · durée totale "+(android.os.SystemClock.elapsedRealtime()-started)+" ms");
+                int triangles=result.mesh.getTriangleCount();String method=result.method;long seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000;
                 if(isMcp()){
                     message("Modèle créé sur le téléphone. Synchronisation du GLB avec ChatGPT…");
                     McpBridgeSession.uploadResult(this,mcpCommandId,output);
                     prefs().edit().putBoolean("mcpComplete_"+mcpCommandId,true).apply();
                     mcpGenerating=false;
                 }
-                ui(()->{lastId=id;status.setText((isMcp()?"Commande ChatGPT terminée • ":"Modèle enregistré • ")+triangles+" triangles • "+String.format(Locale.FRANCE,"%.1f Mo",output.length()/1048576.0)+" • "+seconds+" s\n"+method+"\n"+(isMcp()?"GLB synchronisé avec le MCP et conservé sur le téléphone.":"Ouvre-le ou exporte-le sans connexion."));});
+                ui(()->{lastId=id;status.setText((isMcp()?"Commande ChatGPT terminée • ":"Modèle enregistré • ")+triangles+" triangles • "+String.format(Locale.FRANCE,"%.1f Mo",output.length()/1048576.0)+" • "+seconds+" s\n"+method+"\n"+(isMcp()?"GLB synchronisé avec le MCP et conservé sur le téléphone.":"Ouvre-le ou exporte-le sans connexion."));
+                    if(!isMcp()&&!isFinishing()&&getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){
+                        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Modèle prêt")
+                            .setMessage(triangles+" triangles · "+String.format(Locale.FRANCE,"%.1f Mo",output.length()/1048576.0)
+                                +" · "+seconds+" s\n"+method)
+                            .setPositiveButton("Ouvrir en 3D",(d,w)->openModel(id))
+                            .setNeutralButton("Exporter",(d,w)->exporter.launch("volume-local-"+id.substring(0,8)+".glb"))
+                            .setNegativeButton("Fermer",null).show();
+                    }
+                });
             }finally{part.delete();for(int i=0;i<bitmaps.length;i++){if(inferenceBitmaps[i]!=null&&inferenceBitmaps[i]!=bitmaps[i])inferenceBitmaps[i].recycle();if(bitmaps[i]!=null)bitmaps[i].recycle();}if(result!=null)result.texture.recycle();}
         });
     }
     private void openModel(String id){if(id.matches("[a-f0-9]{32}")&&model(id).isFile())startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",id));}
     private void gallery(){
-        File folder=new File(getFilesDir(),"cloud_models");File[] files=folder.listFiles((d,n)->n.matches("[a-f0-9]{32}\\.glb"));
-        if(files==null||files.length==0){status.setText("Aucun modèle conservé. Génère ton premier volume local.");return;}
-        Arrays.sort(files,(a,b)->Long.compare(b.lastModified(),a.lastModified()));String[] labels=new String[files.length];
-        for(int i=0;i<files.length;i++){
-            String name=files[i].getName().substring(0,8);
-            try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(files[i].getPath()+".json"),java.nio.charset.StandardCharsets.UTF_8))){String value=in.readLine();String custom=new org.json.JSONObject(value).optString("projectName");if(!custom.isEmpty())name=custom;}catch(Exception ignored){}
-            labels[i]=name+" · "+new java.text.SimpleDateFormat("dd/MM HH:mm",Locale.FRANCE).format(new Date(files[i].lastModified()))+" · "+String.format(Locale.FRANCE,"%.1f Mo",files[i].length()/1048576.0);
+        if(busy)return;
+        gallery.setEnabled(false);
+        worker.execute(()->{
+            File folder=new File(getFilesDir(),"cloud_models");
+            File[] files=folder.listFiles((d,n)->n.matches("[a-f0-9]{32}\\.glb"));
+            if(files==null||files.length==0){
+                ui(()->{gallery.setEnabled(!busy);status.setText("Aucun modèle conservé. Génère ton premier volume local.");});
+                return;
+            }
+            Arrays.sort(files,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+            String[] labels=new String[files.length];
+            java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("dd/MM HH:mm",Locale.FRANCE);
+            for(int i=0;i<files.length;i++){
+                if(Thread.currentThread().isInterrupted())return;
+                String name=files[i].getName().substring(0,8);
+                try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(files[i].getPath()+".json"),java.nio.charset.StandardCharsets.UTF_8))){
+                    String custom=new org.json.JSONObject(in.readLine()).optString("projectName");
+                    if(!custom.isEmpty())name=custom;
+                }catch(Exception ignored){}
+                labels[i]=name+" · "+format.format(new Date(files[i].lastModified()))+" · "
+                        +String.format(Locale.FRANCE,"%.1f Mo",files[i].length()/1048576.0);
+            }
+            ui(()->{
+                gallery.setEnabled(!busy);
+                if(isFinishing()||busy)return;
+                new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Modèles disponibles hors connexion")
+                    .setItems(labels,(dialog,index)->{
+                        lastId=files[index].getName().substring(0,32);
+                        prefs().edit().putString("last",lastId).apply();
+                        buttons();openModel(lastId);
+                    }).setNegativeButton("Fermer",null).show();
+            });
+        });
+    }
+    private void saveWorkshopSettings(){
+        if(isMcp())return;
+        SharedPreferences.Editor edit=prefs().edit()
+                .putString("projectName",projectName.getText().toString().trim())
+                .putInt("depth",depth.getProgress()).putInt("tolerance",tolerance.getProgress())
+                .putBoolean("smoothing",smoothing.isChecked());
+        if(fusion360){
+            edit.putInt("fusionQuality",quality.getSelectedItemPosition())
+                .putBoolean("fusionAi",ai.isChecked()).putBoolean("fusionDepthSafeV2",fusionDepth.isChecked())
+                .putBoolean("fusionBoostSafeV2",tripoInputBoost.isChecked())
+                .putInt("fusionTexture",textureQuality.getSelectedItemPosition())
+                .putBoolean("fusionFine",fineDetail.isChecked()).putBoolean("fusionAdaptive",adaptiveMesh.isChecked());
+        }else{
+            edit.putInt("engine",engine.getSelectedItemPosition()).putInt("quality",quality.getSelectedItemPosition())
+                .putInt("shape",shape.getSelectedItemPosition()).putBoolean("depthAi",depthAi.isChecked())
+                .putBoolean("ai",ai.isChecked()).putBoolean("tripoInputBoost",tripoInputBoost.isChecked())
+                .putBoolean("adaptiveMesh",adaptiveMesh.isChecked()).putBoolean("assistDetail",assistDetail.isChecked())
+                .putInt("detailStrength",detailStrength.getProgress()).putInt("textureQuality",textureQuality.getSelectedItemPosition())
+                .putInt("photoFidelity",photoFidelity.getProgress()).putBoolean("fineDetail",fineDetail.isChecked());
+            if(engine.getSelectedItemPosition()==1)edit.putBoolean("fourViews",fourViews.isChecked());
         }
-        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Modèles disponibles hors connexion").setItems(labels,(dialog,index)->{
-            lastId=files[index].getName().substring(0,32);prefs().edit().putString("last",lastId).apply();buttons();openModel(lastId);
-        }).setNegativeButton("Fermer",null).show();
+        edit.apply();
     }
     @Override protected void onPause(){
-        if(!isMcp()){
-            prefs().edit().putInt("engine",engine.getSelectedItemPosition()).putInt("quality",quality.getSelectedItemPosition()).putInt("shape",shape.getSelectedItemPosition())
-                    .putInt("depth",depth.getProgress()).putInt("tolerance",tolerance.getProgress()).putBoolean("ai",ai.isChecked()).putBoolean("depthAi",depthAi.isChecked()).putBoolean("fourViews",engine.getSelectedItemPosition()==1?fourViews.isChecked():prefs().getBoolean("fourViews",true)).apply();
-            prefs().edit().putBoolean("assistDetail",assistDetail.isChecked()).putInt("detailStrength",detailStrength.getProgress()).putInt("textureQuality",textureQuality.getSelectedItemPosition()).putInt("photoFidelity",photoFidelity.getProgress()).putBoolean("fineDetail",fineDetail.isChecked()).putString("projectName",projectName.getText().toString()).putBoolean("smoothing",smoothing.isChecked()).apply();
-        }
+        saveWorkshopSettings();
         super.onPause();
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("selectedSlot",selectedSlot);super.onSaveInstanceState(state);}
     @Override protected void onDestroy(){
         cancelled=true;
+        if(elapsed!=null)elapsed.removeCallbacks(clock);
         worker.shutdownNow();
         super.onDestroy();
     }

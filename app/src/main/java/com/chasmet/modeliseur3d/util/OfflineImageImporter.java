@@ -15,7 +15,7 @@ public final class OfflineImageImporter {
         return decode(resolver,uri,1024);
     }
     public static Bitmap decode(ContentResolver resolver,Uri uri,int limit)throws IOException{
-        if(limit!=1024&&limit!=2048)throw new IOException("Résolution d’import invalide.");
+        if(limit!=384&&limit!=1024&&limit!=2048)throw new IOException("Résolution d’import invalide.");
         int orientation=ExifInterface.ORIENTATION_NORMAL;
         try(InputStream in=resolver.openInputStream(uri)){
             if(in!=null)orientation=new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);

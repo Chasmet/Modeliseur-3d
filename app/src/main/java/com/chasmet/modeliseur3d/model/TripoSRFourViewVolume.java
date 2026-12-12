@@ -113,6 +113,11 @@ public final class TripoSRFourViewVolume {
         for(int attempt=0;attempt<(fusion?7:3);attempt++){
             if(Thread.currentThread().isInterrupted())throw new CancellationException();
             w=Math.max(16,Math.min(fusion?320:128,Math.round(h*fa)));d=Math.max(16,Math.min(fusion?320:128,Math.round(h*sa)));
+            if(fusion){
+                int[] grid={w,h,d};
+                LocalGridBudget.fit(grid,LocalGridBudget.limit(Runtime.getRuntime().maxMemory()));
+                w=grid[0]; h=grid[1]; d=grid[2];
+            }
             boolean[][] masks=new boolean[4][];float[][] distances=new float[4][];
             for(int view=0;view<4;view++){
                 int span=view<2?w:d;masks[view]=calibration.alignedMask(view,span,h);

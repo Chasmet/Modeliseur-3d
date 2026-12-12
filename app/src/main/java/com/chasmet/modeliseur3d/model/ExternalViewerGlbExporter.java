@@ -52,7 +52,7 @@ public final class ExternalViewerGlbExporter {
 
     /** Optional provenance is used only by the new workshop; legacy export stays identical. */
     public static void write(File outputFile,MeshData mesh,Bitmap texture,org.json.JSONObject provenance)throws IOException {
-        byte[] png = encodeViewerSafePng(texture);
+        ByteArrayOutputStream png = encodeViewerSafePng(texture);
         float[] positions = mesh.getPositions();
         float[] normals = mesh.getNormals();
         float[] texCoords = mesh.getTexCoords();
@@ -67,29 +67,8 @@ public final class ExternalViewerGlbExporter {
         int indexOffset = align4(texCoordOffset + texCoordLength);
         int indexLength = indices.length * 4;
         int imageOffset = align4(indexOffset + indexLength);
-        int imageLength = png.length;
+        int imageLength = png.size();
         int binaryLength = align4(imageOffset + imageLength);
-
-        ByteBuffer binary = ByteBuffer.allocate(binaryLength)
-                .order(ByteOrder.LITTLE_ENDIAN);
-        binary.position(positionOffset);
-        for (float value : positions) {
-            binary.putFloat(value);
-        }
-        binary.position(normalOffset);
-        for (float value : normals) {
-            binary.putFloat(value);
-        }
-        binary.position(texCoordOffset);
-        for (float value : texCoords) {
-            binary.putFloat(value);
-        }
-        binary.position(indexOffset);
-        for (int value : indices) {
-            binary.putInt(value);
-        }
-        binary.position(imageOffset);
-        binary.put(png);
 
         float[] minimum = positionBounds(positions, true);
         float[] maximum = positionBounds(positions, false);
@@ -136,8 +115,21 @@ public final class ExternalViewerGlbExporter {
 
             writeIntLE(output, paddedBinaryLength);
             writeIntLE(output, BIN_CHUNK_TYPE);
-            output.write(binary.array(), 0, binaryLength);
-            for (int index = binaryLength; index < paddedBinaryLength; index++) {
+            // All mesh components are four-byte scalars. No padding between arrays.
+            ByteBuffer block = ByteBuffer.allocate(64 * 1024).order(ByteOrder.LITTLE_ENDIAN);
+            writeFloats(output, block, positions);
+            writeFloats(output, block, normals);
+            writeFloats(output, block, texCoords);
+            java.nio.IntBuffer ints = block.asIntBuffer();
+            for (int offset = 0; offset < indices.length; offset += ints.capacity()) {
+                checkCancelled();
+                int count = Math.min(indices.length - offset, ints.capacity());
+                ints.clear();
+                ints.put(indices, offset, count);
+                output.write(block.array(), 0, count * 4);
+            }
+            png.writeTo(output);
+            for (int index = imageOffset + imageLength; index < paddedBinaryLength; index++) {
                 output.write(0);
             }
         }
@@ -223,38 +215,60 @@ public final class ExternalViewerGlbExporter {
         return json.toString();
     }
 
-    private static byte[] encodeViewerSafePng(Bitmap source) throws IOException {
-        int width = source.getWidth();
-        int height = source.getHeight();
-        int[] pixels = new int[width * height];
-        source.getPixels(pixels, 0, width, 0, 0, width, height);
+    private static void checkCancelled() {
+        if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
+    }
 
-        for (int index = 0; index < pixels.length; index++) {
-            int pixel = pixels[index];
-            int alpha = Color.alpha(pixel);
-            if (alpha <= TRANSPARENT_ALPHA) {
-                pixels[index] = Color.TRANSPARENT;
-            } else if (alpha >= OPAQUE_ALPHA) {
-                pixels[index] = 0xFF000000 | (pixel & 0x00FFFFFF);
-            } else {
-                float amount = (alpha - TRANSPARENT_ALPHA)
-                        / (float) (OPAQUE_ALPHA - TRANSPARENT_ALPHA);
-                amount = amount * amount * (3.0f - 2.0f * amount);
-                int cleanedAlpha = Math.max(1, Math.min(255, Math.round(amount * 255.0f)));
-                pixels[index] = (cleanedAlpha << 24) | (pixel & 0x00FFFFFF);
-            }
+    private static void writeFloats(FileOutputStream output, ByteBuffer block, float[] values)
+            throws IOException {
+        java.nio.FloatBuffer floats = block.asFloatBuffer();
+        for (int offset = 0; offset < values.length; offset += floats.capacity()) {
+            checkCancelled();
+            int count = Math.min(values.length - offset, floats.capacity());
+            floats.clear();
+            floats.put(values, offset, count);
+            output.write(block.array(), 0, count * 4);
         }
+    }
 
-        Bitmap cleaned = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        cleaned.setPixels(pixels, 0, width, 0, 0, width, height);
+    private static ByteArrayOutputStream encodeViewerSafePng(Bitmap source) throws IOException {
+        int width = source.getWidth(), height = source.getHeight();
+        Bitmap cleaned = source;
         try {
+            // No second image is needed when Android guarantees that the whole atlas is opaque.
+            if (source.hasAlpha()) {
+                int rows = Math.min(16, height);
+                int[] pixels = new int[width * rows];
+                cleaned = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                for (int y = 0; y < height; y += rows) {
+                    checkCancelled();
+                    int count = Math.min(rows, height - y);
+                    source.getPixels(pixels, 0, width, 0, y, width, count);
+                    for (int index = 0; index < width * count; index++) {
+                        int pixel = pixels[index], alpha = Color.alpha(pixel);
+                        if (alpha <= TRANSPARENT_ALPHA) {
+                            pixels[index] = Color.TRANSPARENT;
+                        } else if (alpha >= OPAQUE_ALPHA) {
+                            pixels[index] = 0xFF000000 | (pixel & 0x00FFFFFF);
+                        } else {
+                            float amount = (alpha - TRANSPARENT_ALPHA)
+                                    / (float) (OPAQUE_ALPHA - TRANSPARENT_ALPHA);
+                            amount = amount * amount * (3.0f - 2.0f * amount);
+                            int cleanedAlpha = Math.max(1, Math.min(255, Math.round(amount * 255.0f)));
+                            pixels[index] = (cleanedAlpha << 24) | (pixel & 0x00FFFFFF);
+                        }
+                    }
+                    cleaned.setPixels(pixels, 0, width, 0, y, width, count);
+                }
+            }
+            checkCancelled();
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             if (!cleaned.compress(Bitmap.CompressFormat.PNG, 100, output)) {
                 throw new IOException("Impossible d'encoder la texture externe du GLB");
             }
-            return output.toByteArray();
+            return output;
         } finally {
-            cleaned.recycle();
+            if (cleaned != source) cleaned.recycle();
         }
     }
 
