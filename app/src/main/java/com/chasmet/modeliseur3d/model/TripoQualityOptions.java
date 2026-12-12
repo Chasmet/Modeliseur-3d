@@ -30,5 +30,11 @@ public final class TripoQualityOptions {
     /** Leave room for conforming subdivisions instead of filling the budget with the body. */
     public int baseTriangleBudget(boolean closeup){return baseTriangleBudget(closeup,Runtime.getRuntime().maxMemory());}
     public int baseTriangleBudget(boolean closeup,long heap){int total=triangleBudget(heap);return closeup?Math.max(60000,total-total/5):total;}
+    public int fusionResolution(int quality) {
+        if(quality==0)return 64;
+        if(quality==1)return adaptiveMeshing?96:88;
+        if(quality==2)return adaptiveMeshing?(maximumPower?160:128):112;
+        throw new IllegalArgumentException("Qualité invalide.");
+    }
     public int neuralResolution(int quality){if(quality<0||quality>2)throw new IllegalArgumentException("Qualité invalide.");return maximumPower&&preserveFineDetail&&quality==2?320:new int[]{128,192,256}[quality];}
 }

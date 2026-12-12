@@ -22,7 +22,11 @@ public final class TripoSRField {
         int[] min={side,side,side},max={-1,-1,-1};int count=0;
         for(int x=0;x<side;x++)for(int y=0;y<side;y++)for(int z=0;z<side;z++){
             float value=density[(x*side+y)*side+z];if(!Float.isFinite(value))throw new IllegalArgumentException("Sortie TripoSR non finie.");
-            if(value>=ISO){count++;int[] p={x,y,z};for(int a=0;a<3;a++){min[a]=Math.min(min[a],p[a]);max[a]=Math.max(max[a],p[a]);}}
+            if(value>=ISO){
+                count++;
+                min[0]=Math.min(min[0],x); min[1]=Math.min(min[1],y); min[2]=Math.min(min[2],z);
+                max[0]=Math.max(max[0],x); max[1]=Math.max(max[1],y); max[2]=Math.max(max[2],z);
+            }
         }
         if(count<16||count>density.length*.7f)throw new IllegalArgumentException("TripoSR ne trouve pas une forme exploitable. Vérifie le détourage ou choisis le moteur Silhouettes.");
         for(int a=0;a<3;a++){
@@ -71,14 +75,14 @@ public final class TripoSRField {
         return (float)(1/(1+Math.exp(Math.max(-40,Math.min(40,-2*(raw-ISO))))));
     }
     public void write(File file)throws IOException{
-        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))){out.writeInt(colors==null?MAGIC:COLOR_MAGIC);out.writeInt(side);for(float f:density)out.writeFloat(f);if(colors!=null)for(int color:colors)out.writeInt(color);}
+        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))){out.writeInt(colors==null?MAGIC:COLOR_MAGIC);out.writeInt(side);TripoCacheIO io=new TripoCacheIO();io.write(out,density);if(colors!=null)io.write(out,colors);}
     }
     public static TripoSRField read(File file)throws IOException{
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))){
             int magic=in.readInt();if(magic!=MAGIC&&magic!=COLOR_MAGIC)throw new IOException("Cache TripoSR invalide.");int side=in.readInt();
             if(side<16||side>128||file.length()!=8L+(magic==COLOR_MAGIC?8L:4L)*side*side*side)throw new IOException("Cache TripoSR incomplet.");
-            float[] values=new float[side*side*side];for(int i=0;i<values.length;i++)values[i]=in.readFloat();
-            int[] colors=magic==COLOR_MAGIC?new int[values.length]:null;if(colors!=null)for(int i=0;i<colors.length;i++)colors[i]=in.readInt();
+            float[] values=new float[side*side*side];TripoCacheIO io=new TripoCacheIO();io.read(in,values);
+            int[] colors=magic==COLOR_MAGIC?new int[values.length]:null;if(colors!=null)io.read(in,colors);
             try{return new TripoSRField(values,side,colors);}catch(IllegalArgumentException e){throw new IOException(e.getMessage(),e);}
         }
     }

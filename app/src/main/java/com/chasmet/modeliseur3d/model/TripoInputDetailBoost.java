@@ -39,6 +39,7 @@ public final class TripoInputDetailBoost {
             scaled.getPixels(input, 0, w, 0, 0, w, h);
             System.arraycopy(input, 0, output, 0, input.length);
             if (strength > 0f && w >= 3 && h >= 3) {
+                final int[] offsets = {-1, 1, -w, w};
                 for (int y = 1; y < h - 1; y++) {
                     if (Thread.currentThread().isInterrupted()) throw new CancellationException();
                     float v = y / (float)(h - 1);
@@ -48,8 +49,8 @@ public final class TripoInputDetailBoost {
                         int i = y * w + x, center = input[i];
                         if ((center >>> 24) < 224) continue;
                         float centerLuma = luma(center), value = centerLuma * 1.5f, weight = 1.5f;
-                        int[] neighbours = { i - 1, i + 1, i - w, i + w };
-                        for (int j : neighbours) {
+                        for (int offset : offsets) {
+                            int j = i + offset;
                             int near = input[j];
                             if ((near >>> 24) < 224) continue;
                             float neighbourLuma = luma(near);

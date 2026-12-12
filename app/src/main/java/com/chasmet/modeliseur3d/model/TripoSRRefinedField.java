@@ -34,13 +34,13 @@ public final class TripoSRRefinedField {
         return 0xff000000|(Math.round(r)<<16)|(Math.round(g)<<8)|Math.round(blue);
     }
     public void write(File file)throws IOException{
-        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))){out.writeInt(MAGIC);out.writeInt(nx);out.writeInt(ny);out.writeInt(nz);for(float f:bounds)out.writeFloat(f);for(float f:density)out.writeFloat(f);for(int c:colors)out.writeInt(c);}
+        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))){out.writeInt(MAGIC);out.writeInt(nx);out.writeInt(ny);out.writeInt(nz);for(float f:bounds)out.writeFloat(f);TripoCacheIO io=new TripoCacheIO();io.write(out,density);io.write(out,colors);}
     }
     public static TripoSRRefinedField read(File file)throws IOException{
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))){
             if(in.readInt()!=MAGIC)throw new IOException("Cache détaillé invalide.");int nx=in.readInt(),ny=in.readInt(),nz=in.readInt();
             if(nx<4||ny<4||nz<4||nx>320||ny>320||nz>320||file.length()!=40L+8L*nx*ny*nz)throw new IOException("Cache détaillé incomplet.");
-            float[] bounds=new float[6];for(int a=0;a<6;a++)bounds[a]=in.readFloat();float[] density=new float[nx*ny*nz];int[] colors=new int[density.length];for(int a=0;a<density.length;a++)density[a]=in.readFloat();for(int a=0;a<colors.length;a++)colors[a]=in.readInt();
+            float[] bounds=new float[6];for(int a=0;a<6;a++)bounds[a]=in.readFloat();float[] density=new float[nx*ny*nz];int[] colors=new int[density.length];TripoCacheIO io=new TripoCacheIO();io.read(in,density);io.read(in,colors);
             try{return new TripoSRRefinedField(nx,ny,nz,bounds,density,colors);}catch(IllegalArgumentException e){throw new IOException(e.getMessage(),e);}
         }
     }
