@@ -20,27 +20,27 @@ public final class TripoSREngine {
     public interface Progress {void update(String message);void check();}
     private static void check(Progress progress){if(Thread.currentThread().isInterrupted())throw new CancellationException();progress.check();}
 
-    private static String hash(File file)throws Exception{
+    private static String hash(File file,Progress progress)throws Exception{
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
         try(InputStream in=new BufferedInputStream(new FileInputStream(file))){
-            byte[] b=new byte[1024*1024];int n;while((n=in.read(b))!=-1)digest.update(b,0,n);
+            byte[] b=new byte[1024*1024];int n;while((n=in.read(b))!=-1){check(progress);digest.update(b,0,n);}
         }
         StringBuilder s=new StringBuilder();for(byte b:digest.digest())s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();
     }
 
-    private static File unpack(Context context,Progress progress)throws Exception{
+    private static synchronized File unpack(Context context,Progress progress)throws Exception{
         File folder=new File(context.getFilesDir(),"triposr-int4-v1");
         if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("Stockage des modèles IA indisponible.");
         for(int i=0;i<ASSETS.length;i++){
             check(progress);File file=new File(folder,ASSETS[i]);
-            if(file.isFile()&&hash(file).equals(SHA[i]))continue;
+            if(file.isFile()&&hash(file,progress).equals(SHA[i]))continue;
             progress.update("Préparation locale de TripoSR · "+(i+1)+" / 4 fichiers embarqués…");
             File part=new File(file.getPath()+".part");
             try{
                 try(InputStream in=context.getAssets().open("models/"+ASSETS[i]);FileOutputStream out=new FileOutputStream(part)){
                     byte[] b=new byte[1024*1024];int n;while((n=in.read(b))!=-1){check(progress);out.write(b,0,n);}out.getFD().sync();
                 }
-                if(!hash(part).equals(SHA[i]))throw new IOException("Poids TripoSR incomplets. Réinstalle la mise à jour officielle.");
+                if(!hash(part,progress).equals(SHA[i]))throw new IOException("Poids TripoSR incomplets. Réinstalle la mise à jour officielle.");
                 if(!part.renameTo(file))throw new IOException("Copie locale de TripoSR impossible.");
             }finally{part.delete();}
         }
@@ -101,10 +101,11 @@ public final class TripoSREngine {
         int target=requestedSide>=320&&TripoComputePolicy.maximumPower(context)?320:requestedSide>=256?256:requestedSide>=192?192:128;
         if(Runtime.getRuntime().maxMemory()<384L*1024*1024)target=Math.min(target,192);
         if(Runtime.getRuntime().maxMemory()<192L*1024*1024)target=96;
+        int gridLimit=LocalGridBudget.limit(Runtime.getRuntime().maxMemory());
         File refined=new File(cache.getPath()+".surface-v1-"+target),marker=new File(cache.getPath()+".key");
         if(image==null||image.isRecycled())throw new IOException("L’image TripoSR est absente.");
         check(progress);
-        if(cache.isFile()&&marker.isFile()&&readKey(marker).equals(key)&&refined.isFile()){
+        if(cache.isFile()&&marker.isFile()&&readKey(marker).equals(key)&&refined.isFile()&&refined.length()<=40L+8L*gridLimit){
             try{TripoSRRefinedField field=TripoSRRefinedField.read(refined);progress.update("Forme détaillée et couleurs reprises du cache local.");return field;}catch(IOException e){refined.delete();}
         }
         TripoSRField coarse=reconstructViews(context,new Bitmap[]{image},new File[]{cache},new String[]{key},64,false,progress)[0];
@@ -113,20 +114,15 @@ public final class TripoSREngine {
         int[] dimensions=new int[3];for(int a=0;a<3;a++)dimensions[a]=Math.max(8,Math.min(target,1+(int)Math.ceil((bounds[a+3]-bounds[a])/span*(target-1))));
         // Rectangular dense sampling is much cheaper than evaluating a 256³ empty cube.
         // Bound native-grid storage as well as the triangle budget: physical RAM is not the Java heap.
-        if(target==320){long maximum=Runtime.getRuntime().maxMemory()>=768L*1024*1024?12000000:8000000;
-            while((long)dimensions[0]*dimensions[1]*dimensions[2]>maximum)for(int a=0;a<3;a++)dimensions[a]=Math.max(8,dimensions[a]-1);
-        }
+        LocalGridBudget.fit(dimensions, gridLimit);
         int nx=dimensions[0],ny=dimensions[1],nz=dimensions[2],total=nx*ny*nz;
         float[] density=new float[total];int[] colors=new int[total];float[] scene=readScene(cache);File folder=unpack(context,progress);OrtEnvironment env=OrtEnvironment.getEnvironment();
         try(OrtSession.SessionOptions options=options(context);OrtSession decoder=env.createSession(new File(folder,ASSETS[2]).getPath(),options)){
+            TripoGridSampler sampler=new TripoGridSampler(scene,nx,ny,nz,bounds,BATCH);
             for(int start=0;start<total;start+=BATCH){
                 check(progress);if(start%(BATCH*32)==0)progress.update("Détails du sujet · grille "+nx+" × "+ny+" × "+nz+" · "+(100L*start/total)+" %…");
-                int count=Math.min(BATCH,total-start);float[] features=new float[count*120];
-                for(int j=0;j<count;j++){
-                    int index=start+j;float x=bounds[0]+(bounds[3]-bounds[0])*(index/(ny*nz))/(nx-1),y=bounds[1]+(bounds[4]-bounds[1])*(index/nz%ny)/(ny-1),z=bounds[2]+(bounds[5]-bounds[2])*(index%nz)/(nz-1);
-                    samplePlane(scene,0,x,y,features,j*120);samplePlane(scene,1,x,z,features,j*120+40);samplePlane(scene,2,y,z,features,j*120+80);
-                }
-                try(OnnxTensor input=OnnxTensor.createTensor(env,FloatBuffer.wrap(features),new long[]{1,count,120});OrtSession.Result result=decoder.run(Collections.singletonMap("triplane_features",input))){
+                int count=Math.min(BATCH,total-start);
+                try(OnnxTensor input=OnnxTensor.createTensor(env,sampler.sample(start,count),new long[]{1,count,120});OrtSession.Result result=decoder.run(Collections.singletonMap("triplane_features",input))){
                     FloatBuffer out=((OnnxTensor)result.get(0)).getFloatBuffer();if(out.remaining()!=count*4)throw new IOException("Décodage détaillé invalide.");
                     for(int j=0;j<count;j++){
                         density[start+j]=out.get();float r=out.get(),g=out.get(),b=out.get();if(!Float.isFinite(r)||!Float.isFinite(g)||!Float.isFinite(b))throw new IOException("Couleurs détaillées non finies.");
@@ -241,7 +237,7 @@ public final class TripoSREngine {
         try{
             try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(part)))){
                 out.writeInt(SCENE_MAGIC);out.writeInt(SCENE);
-                for(float value:scene)out.writeFloat(value);
+                new TripoCacheIO().write(out,scene);
             }
             if(!part.renameTo(file))throw new IOException("Triplanes TripoSR non enregistrés.");
         }finally{part.delete();}
@@ -252,7 +248,7 @@ public final class TripoSREngine {
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))){
             if(in.readInt()!=SCENE_MAGIC||in.readInt()!=SCENE)throw new IOException("Cache triplanes TripoSR invalide.");
             float[] scene=new float[SCENE];
-            for(int i=0;i<scene.length;i++){scene[i]=in.readFloat();if(!Float.isFinite(scene[i]))throw new IOException("Triplanes TripoSR non finis.");}
+            new TripoCacheIO().read(in,scene);for(float value:scene){if(!Float.isFinite(value))throw new IOException("Triplanes TripoSR non finis.");}
             return scene;
         }
     }
@@ -260,17 +256,12 @@ public final class TripoSREngine {
     private static TripoSRField decode(OrtEnvironment env,OrtSession decoder,float[] scene,int side,boolean captureColors,Progress progress)throws Exception{
         float[] density=new float[side*side*side];
         int[] colors=captureColors?new int[density.length]:null;
+        TripoGridSampler sampler=new TripoGridSampler(scene,side,side,side,new float[]{-1,-1,-1,1,1,1},BATCH);
         for(int start=0;start<density.length;start+=BATCH){
-            check(progress);int count=Math.min(BATCH,density.length-start);float[] features=new float[count*120];
-            for(int j=0;j<count;j++){
-                int index=start+j;
-                int ix=index/(side*side),iy=index/side%side,iz=index%side;
-                float x=-1+2f*ix/(side-1),y=-1+2f*iy/(side-1),z=-1+2f*iz/(side-1);
-                samplePlane(scene,0,x,y,features,j*120);
-                samplePlane(scene,1,x,z,features,j*120+40);
-                samplePlane(scene,2,y,z,features,j*120+80);
-            }
-            try(OnnxTensor input=OnnxTensor.createTensor(env,FloatBuffer.wrap(features),new long[]{1,count,120});
+            check(progress);
+            if(start%(BATCH*32)==0)progress.update("Décodage de la vue · "+(100L*start/density.length)+" %…");
+            int count=Math.min(BATCH,density.length-start);
+            try(OnnxTensor input=OnnxTensor.createTensor(env,sampler.sample(start,count),new long[]{1,count,120});
                 OrtSession.Result result=decoder.run(Collections.singletonMap("triplane_features",input))){
                 FloatBuffer out=((OnnxTensor)result.get(0)).getFloatBuffer();
                 if(out.remaining()!=count*4)throw new IOException("Sortie du décodeur TripoSR invalide.");
