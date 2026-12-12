@@ -6,7 +6,6 @@ import java.util.concurrent.CancellationException;
 /** Closed marching-tetrahedra surface, with canonical shared edge vertices. */
 public final class OfflineHullMesher {
     private static final float ISO=.37f;
-    private static final int[][] CORNERS={{0,0,0},{1,0,0},{1,1,0},{0,1,0},{0,0,1},{1,0,1},{1,1,1},{0,1,1}};
     private static final int[][] TETRA={{0,5,1,6},{0,1,2,6},{0,2,3,6},{0,3,7,6},{0,7,4,6},{0,4,5,6}};
     private OfflineHullMesher(){}
     private static int index(int x,int y,int z,int w,int d){return (y*w+x)*d+z;}
@@ -75,33 +74,69 @@ public final class OfflineHullMesher {
     }
     private static MeshData buildField(float[] values,int w,int h,int d,int limit,int triangleLimit){
         if(w<4||h<4||d<4||w>limit||h>limit||d>limit||values==null||values.length!=w*h*d)throw new IllegalArgumentException("Champ mobile invalide.");
-        float[] f=values.clone();
-        for(int y=0;y<h;y++)for(int x=0;x<w;x++)for(int z=0;z<d;z++){int i=index(x,y,z,w,d);
-            if(!Float.isFinite(f[i])||f[i]<0||f[i]>1)throw new IllegalArgumentException("Probabilité IA invalide.");
-            if(y==0||y==h-1||x==0||x==w-1||z==0||z==d-1)f[i]=0;
+        // Grids produced by the reconstruction engines already have an empty shell.
+        // Clone lazily only when a caller actually supplied a nonzero boundary.
+        float[] f=values;
+        for(int y=0;y<h;y++){
+            check();
+            for(int x=0;x<w;x++){
+                int start=(y*w+x)*d;
+                boolean rim=y==0||y==h-1||x==0||x==w-1;
+                for(int z=0;z<d;z++){
+                    int i=start+z;
+                    float value=values[i];
+                    if(!Float.isFinite(value)||value<0||value>1)
+                        throw new IllegalArgumentException("Probabilité IA invalide.");
+                    if((rim||z==0||z==d-1)&&value!=0){
+                        if(f==values)f=values.clone();
+                        f[i]=0;
+                    }
+                }
+            }
         }
         return buildSurface(f,w,h,d,.5f,triangleLimit);
     }
+
+    // The high face of one cube is the low face of its neighbour along Z.
+    private static int faceMask(float[] f,int i,int d,int row,float iso){
+        return (f[i]>=iso?1:0) | (f[i+d]>=iso?2:0)
+                | (f[i+row+d]>=iso?4:0) | (f[i+row]>=iso?8:0);
+    }
+
     public static final class TooComplexException extends IllegalArgumentException {
         TooComplexException(){super("Forme trop complexe pour ce détail mobile.");}
     }
     private static MeshData buildSurface(float[] f,int w,int h,int d,float iso,int triangleLimit){
         Floats p=new Floats(),n=new Floats();Ints triangles=new Ints();
         MeshEdgeMap edges=new MeshEdgeMap();int[] cube=new int[8],inside=new int[4],outside=new int[4];
-        for(int y=0;y<h-1;y++){check();if(triangleLimit>0&&triangles.size>triangleLimit*3)throw new TooComplexException();for(int x=0;x<w-1;x++)for(int z=0;z<d-1;z++){
-            for(int k=0;k<8;k++)cube[k]=index(x+CORNERS[k][0],y+CORNERS[k][1],z+CORNERS[k][2],w,d);
-            for(int[] tetra:TETRA){
-                int ni=0,no=0;for(int corner:tetra){int i=cube[corner];if(f[i]>=iso)inside[ni++]=i;else outside[no++]=i;}
-                if(ni==0||ni==4)continue;
-                if(ni==1||ni==3){int point=ni==1?inside[0]:outside[0];int[] other=ni==1?outside:inside;
-                    int a=vertex(point,other[0],f,w,h,d,edges,p,n,iso),b=vertex(point,other[1],f,w,h,d,edges,p,n,iso),c=vertex(point,other[2],f,w,h,d,edges,p,n,iso);triangle(a,b,c,p,n,triangles);
-                }else{
-                    int a=vertex(inside[0],outside[0],f,w,h,d,edges,p,n,iso),b=vertex(inside[0],outside[1],f,w,h,d,edges,p,n,iso);
-                    int c=vertex(inside[1],outside[0],f,w,h,d,edges,p,n,iso),e=vertex(inside[1],outside[1],f,w,h,d,edges,p,n,iso);
-                    triangle(a,b,c,p,n,triangles);triangle(b,e,c,p,n,triangles);
+        final int row=w*d;
+        for(int y=0;y<h-1;y++){
+            check();
+            for(int x=0;x<w-1;x++){
+                int base=(y*w+x)*d;
+                int next=faceMask(f,base,d,row,iso);
+                for(int z=0;z<d-1;z++){
+                    int i=base+z;
+                    int previous=next;
+                    next=faceMask(f,i+1,d,row,iso);
+                    if(previous==next&&(next==0||next==15))continue;
+                    if(triangleLimit>0&&triangles.size>triangleLimit*3)throw new TooComplexException();
+                    cube[0]=i;cube[1]=i+d;cube[2]=i+row+d;cube[3]=i+row;
+                    cube[4]=i+1;cube[5]=i+d+1;cube[6]=i+row+d+1;cube[7]=i+row+1;
+                    for(int[] tetra:TETRA){
+                        int ni=0,no=0;for(int corner:tetra){int v=cube[corner];if(f[v]>=iso)inside[ni++]=v;else outside[no++]=v;}
+                        if(ni==0||ni==4)continue;
+                        if(ni==1||ni==3){int point=ni==1?inside[0]:outside[0];int[] other=ni==1?outside:inside;
+                            int a=vertex(point,other[0],f,w,h,d,edges,p,n,iso),b=vertex(point,other[1],f,w,h,d,edges,p,n,iso),c=vertex(point,other[2],f,w,h,d,edges,p,n,iso);triangle(a,b,c,p,n,triangles);
+                        }else{
+                            int a=vertex(inside[0],outside[0],f,w,h,d,edges,p,n,iso),b=vertex(inside[0],outside[1],f,w,h,d,edges,p,n,iso);
+                            int c=vertex(inside[1],outside[0],f,w,h,d,edges,p,n,iso),e=vertex(inside[1],outside[1],f,w,h,d,edges,p,n,iso);
+                            triangle(a,b,c,p,n,triangles);triangle(b,e,c,p,n,triangles);
+                        }
+                    }
                 }
             }
-        }}
+        }
         if(triangleLimit>0&&triangles.size>triangleLimit*3)throw new TooComplexException();
         return new MeshData(p.array(),n.array(),new float[p.size/3*2],Arrays.copyOf(triangles.values,triangles.size));
     }

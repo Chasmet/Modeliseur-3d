@@ -43,7 +43,7 @@ public final class HomeActivity extends AppCompatActivity {
             boolean enabled = McpConnectionService.enabled(HomeActivity.this);
             ((android.widget.Button)findViewById(R.id.mcpConnectionButton)).setText(enabled ? "Désactiver MCP" : "Activer MCP");
             ((TextView)findViewById(R.id.mcpHomeStatus)).setText(McpConnectionService.status(HomeActivity.this));
-            connectionUi.postDelayed(this, 1000);
+            if(enabled)connectionUi.postDelayed(this, 2000);
         }
     };
     @Override
@@ -77,6 +77,8 @@ public final class HomeActivity extends AppCompatActivity {
         tabs.addTab(tabs.newTabSpec("3d").setIndicator(tabTitle("3D · 4 images")).setContent(R.id.tab3d));
         tabs.addTab(tabs.newTabSpec("trellis").setIndicator(tabTitle("IA locale")).setContent(R.id.tabTrellis));
         tabs.addTab(tabs.newTabSpec("fusion360").setIndicator(tabTitle("Fusion 360°")).setContent(R.id.tabFusion360));
+        findViewById(R.id.quickSingle).setOnClickListener(v -> findViewById(R.id.singleImage3dButton).performClick());
+        findViewById(R.id.quickFusion).setOnClickListener(v -> findViewById(R.id.fusion360Button).performClick());
         android.content.SharedPreferences tabsPrefs = getPreferences(MODE_PRIVATE);
         String rememberedTab = savedInstanceState != null
                 ? savedInstanceState.getString("homeTabTag", null)
@@ -97,7 +99,14 @@ public final class HomeActivity extends AppCompatActivity {
                 tabScroll.smoothScrollTo(Math.max(0, current.getLeft() - 8), 0);
             }
         };
+        Runnable links = () -> {
+            boolean viewer="viewer".equals(tabs.getCurrentTabTag());
+            findViewById(R.id.openGlbButton).setVisibility(viewer?android.view.View.GONE:android.view.View.VISIBLE);
+            findViewById(R.id.assets3dButton).setVisibility(viewer?android.view.View.GONE:android.view.View.VISIBLE);
+        };
+        links.run();
         tabs.setOnTabChangedListener(tag -> {
+            links.run();
             tabsPrefs.edit().putString("homeTabTag", tag).apply();
             tabScroll.post(scrollToActiveTab);
         });
@@ -176,11 +185,22 @@ public final class HomeActivity extends AppCompatActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        String last=getSharedPreferences("offline_workshop",MODE_PRIVATE).getString("last","");
+        android.view.View recent=findViewById(R.id.quickLast);
+        boolean available=last.matches("[a-f0-9]{32}")&&new java.io.File(getFilesDir(),"cloud_models/"+last+".glb").isFile();
+        recent.setVisibility(available?android.view.View.VISIBLE:android.view.View.GONE);
+        recent.setOnClickListener(v->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));
         UpdateManager.schedule(this);
-        if (!"trellis".equals(((TabHost) findViewById(android.R.id.tabhost)).getCurrentTabTag()) && UpdateManager.automatic(this)) {
+        android.content.SharedPreferences checks=UpdateManager.prefs(this);
+        long now=System.currentTimeMillis(), lastCheck=checks.getLong("homeCheckMs",0);
+        String pending=UpdateManager.pendingVersion(this);
+        ((TextView)findViewById(R.id.updateHomeStatus)).setText(pending.isEmpty()?"":"Mise à jour "+pending+" disponible dans Réglages.");
+        if (UpdateManager.automatic(this) && (now<lastCheck || now-lastCheck>=15*60_000L)) {
+            checks.edit().putLong("homeCheckMs",now).apply();
             UpdateManager.executor.execute(() -> {
-                try { UpdateManager.check(this); } catch (Exception ignored) { }
+                try { UpdateManager.check(getApplicationContext()); } catch (Exception ignored) { }
                 runOnUiThread(() -> {
+                    if(isFinishing()||isDestroyed())return;
                     String version = UpdateManager.pendingVersion(this);
                     ((TextView) findViewById(R.id.updateHomeStatus)).setText(version.isEmpty() ? "" : "Mise à jour " + version + " disponible dans Réglages.");
                 });

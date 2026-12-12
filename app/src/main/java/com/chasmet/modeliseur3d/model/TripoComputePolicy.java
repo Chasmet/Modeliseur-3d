@@ -2,13 +2,31 @@ package com.chasmet.modeliseur3d.model;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.os.Build;
+import android.os.PowerManager;
 
 /** Use available phone resources without treating physical RAM as Android's Java heap. */
 public final class TripoComputePolicy {
     private TripoComputePolicy() { }
+    public static boolean conservePower(Context context) {
+        PowerManager manager=(PowerManager)context.getSystemService(Context.POWER_SERVICE);
+        return manager!=null && (manager.isPowerSaveMode()
+                || (Build.VERSION.SDK_INT>=29 && manager.getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_MODERATE));
+    }
+
+    public static int safeQuality(Context context,int selected) {
+        ActivityManager manager=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
+        if(manager!=null){
+            ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
+            manager.getMemoryInfo(info);
+            if(info.lowMemory || (info.availMem>0 && info.availMem<1024L*1024*1024)) return 0;
+        }
+        return conservePower(context)?Math.min(1,selected):selected;
+    }
+
     public static boolean maximumPower(Context context){return maximumPower(context,context.getSharedPreferences("offline_workshop",0).getBoolean("maximumPower",true));}
     public static boolean maximumPower(Context context,boolean requested){
-        ActivityManager manager=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);if(manager==null||!requested)return false;
+        ActivityManager manager=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);if(manager==null||!requested||conservePower(context))return false;
         ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();manager.getMemoryInfo(memory);
         return supportsMaximum(memory.totalMem,memory.availMem,Runtime.getRuntime().maxMemory(),memory.lowMemory);
     }
@@ -19,7 +37,7 @@ public final class TripoComputePolicy {
         if(manager==null)return 2;
         manager.getMemoryInfo(memory);
         return threads(Runtime.getRuntime().availableProcessors(),memory.totalMem,memory.availMem,
-                Runtime.getRuntime().maxMemory(),memory.lowMemory,maximumPower(context));
+                Runtime.getRuntime().maxMemory(),memory.lowMemory||conservePower(context),maximumPower(context));
     }
     public static int threads(int cores,long total,long available,long heap,boolean low) {
         return threads(cores,total,available,heap,low,false);
