@@ -14,7 +14,8 @@ public final class PhoneMcpSettings {
     public static final int HTTP_PORT=8787, HTTPS_PORT=8443;
     private PhoneMcpSettings() { }
     public static SharedPreferences prefs(Context c) { return c.getSharedPreferences("phone_mcp",Context.MODE_PRIVATE); }
-    public static boolean direct(Context c) { return prefs(c).getBoolean("direct",false); }
+    /** Public Play distribution never uses the legacy shared personal relay. */
+    public static boolean direct(Context c) { return true; }
     static synchronized boolean recoverSetupAfterUpdate(Context c) {
         SharedPreferences p=prefs(c),background=c.getSharedPreferences("mcp_background",Context.MODE_PRIVATE);
         if(p.getInt("automatic_client_revision",0)>=2)return false;
