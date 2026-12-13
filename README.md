@@ -1,3 +1,9 @@
+# Modéliseur 3D 6.16.0 · Animaux et créatures
+
+Dans **Animation GLB**, choisis un type de corps parmi sept profils. Essaie le vol du dragon, les allures des quadrupèdes, le crawl et la brasse. La manette permet aussi d’esquiver des deux côtés.
+
+[Profils, commandes, modèles compatibles et tests](docs/STUDIO_PROFILS_6160.md)
+
 # Modéliseur 3D 6.15.0 · Poings et pieds indépendants
 
 La manette possède deux commandes distinctes. Dans **Coups**, règle les côtés et les doubles pour chaque bouton. Un appui joue un seul geste. Le maintien enchaîne les mouvements. Les deux séries sont exportables parmi les 50 animations locales.

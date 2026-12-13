@@ -1,6 +1,7 @@
 // Local, indexed GLB 2.0 subset. Never hand a file with external dependencies,
 // unbounded image dimensions or an unchecked scene graph to the WebGL loader.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { validProfile } from './profiles.js';
 
 const LIMIT = 64 * 1024 * 1024, META = 2 * 1024 * 1024;
 const INVALID = 'Structure GLB invalide ou non prise en charge.';
@@ -109,7 +110,7 @@ function canonical(name) {
 }
 
 function alignment(nodes,parents,skin,bones,mesh) {
-  const msg='Oriente le bipède debout, tête vers +Y et visage vers +Z. Applique les rotations avant export.';
+  const msg='Place le haut du modèle vers +Y et sa tête vers +Z. Applique les rotations avant export.';
   function checkFrame(id){
     for(let i=parents.get(id);i!==-1;i=parents.get(i)){
       const {scale=one,rotation=identity}=nodes[i];
@@ -145,6 +146,9 @@ function alignment(nodes,parents,skin,bones,mesh) {
       check(delta[key]>delta.length()*.7,msg);
     }
   };
+  // A horizontal spine and a head in front of the hips are normal on a
+  // quadruped. Keep frame and hierarchy checks for all skin types.
+  if(!positions.has('UpperArm_L')||!positions.has('UpperLeg_L'))return;
   axis('Head','Hips','y');
   for(const s of ['_R','_L'])axis('Hips','Foot'+s,'y');
   for(const limb of ['UpperArm','UpperLeg'])axis(limb+'_L',limb+'_R','x');
@@ -337,10 +341,13 @@ export function inspect(buffer){
 // Append new tracks in local joint coordinates; retain existing textures,
 // geometry and non-replaced clips exactly. Discard unused animation arrays
 // on every save, so importing a copy and replacing its clips is bounded.
-function write(m,rig,clips,keep){
+function write(m,rig,clips,keep,profile){
   check(list(clips,0,128),ANIM);
   const d=JSON.parse(m.json),p=d.meshes[0].primitives[0],attr=p.attributes;
   const parts=d.bufferViews.map(v=>m.bin.subarray(v.byteOffset??0,(v.byteOffset??0)+v.byteLength));
+  if(validProfile(profile)){
+    d.asset.extras={...(record(d.asset.extras)?d.asset.extras:{}),sync30Profile:profile};
+  }
   function add(data,type,target){
     const componentType=data instanceof Uint16Array?USHORT:FLOAT;
     const bufferView=d.bufferViews.length;
@@ -435,6 +442,33 @@ function write(m,rig,clips,keep){
   if(!d.animations.length)delete d.animations;
   check((d.animations?.length??0)<=128,ANIM);
 
+  return pack(d,parts)
+}
+
+// Only used on an explicitly requested working copy. Keep the indexed
+// bind geometry, materials and ancestor transforms. Discard old joint and
+// animation data instead of remapping unrelated joints by position.
+export function staticCopy(m){
+  if(!m.bones.length)return m;
+  const d=JSON.parse(m.json),attr=d.meshes[0].primitives[0].attributes;
+  const parents=new Map();
+  d.nodes.forEach((v,i)=>{for(const child of v.children??[])parents.set(child,i)});
+  const chain=[];
+  for(let i=m.mesh;i!==undefined;i=parents.get(i))chain.unshift(d.nodes[i]);
+  d.nodes=chain.map((node,i)=>{
+    const v={...node};
+    delete v.skin;delete v.children;
+    if(i+1<chain.length)v.children=[i+1];
+    return v
+  });
+  d.scenes[0].nodes=[0];
+  delete d.skins;delete d.animations;delete attr.JOINTS_0;delete attr.WEIGHTS_0;
+  if(record(d.asset.extras))delete d.asset.extras.sync30Profile;
+  const parts=d.bufferViews.map(v=>m.bin.subarray(v.byteOffset??0,(v.byteOffset??0)+v.byteLength));
+  return inspect(pack(d,parts))
+}
+function pack(d,parts){
+  const p=d.meshes[0].primitives[0],attr=p.attributes;
   const accessors=[],views=[],chunks=[],seen=new Map(),map=new Map();
   let length=0;
   function view(i){
@@ -456,8 +490,8 @@ function write(m,rig,clips,keep){
   for(const key of Object.keys(attr))attr[key]=remap(attr[key]);
   p.indices=remap(p.indices);
   for(const image of d.images??[])image.bufferView=view(image.bufferView);
-  const skin=d.skins[0];
-  if(skin.inverseBindMatrices!==undefined)skin.inverseBindMatrices=remap(skin.inverseBindMatrices);
+  const skin=d.skins?.[0];
+  if(skin?.inverseBindMatrices!==undefined)skin.inverseBindMatrices=remap(skin.inverseBindMatrices);
   for(const a of d.animations??[])for(const s of a.samplers){
     s.input=remap(s.input);s.output=remap(s.output);
   }
@@ -473,7 +507,7 @@ function write(m,rig,clips,keep){
   return result;
 }
 
-export function writeGLB(m,rig,clips,keep=true){
-  try{return write(m,rig,clips,keep)}
+export function writeGLB(m,rig,clips,keep=true,profile=null){
+  try{return write(m,rig,clips,keep,profile)}
   catch(e){if(e instanceof StudioError)throw e;throw new StudioError(INVALID)}
 }

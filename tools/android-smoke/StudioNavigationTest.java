@@ -56,6 +56,10 @@ public class StudioNavigationTest {
             assertTrue(page.contains("id=\"combatSheet\""));
             assertTrue(page.contains("data-limb=\"punch\""));
             assertTrue(page.contains("data-limb=\"kick\""));
+            assertTrue(page.contains("id=\"fitProfile\"") && page.contains("id=\"families\""));
+            assertTrue(script.contains("sync30Profile") && script.contains("WingTip"));
+            assertTrue(script.contains("dodge_left") && script.contains("dodge_right"));
+            assertTrue(script.contains("breaststroke") && script.contains("swim_dive"));
             assertTrue(script.contains("kick_left") && script.contains("kick_combo"));
             assertTrue(script.contains("sync30Pattern") && script.contains("punch_right"));
             assertTrue(style.contains("#combatSheet") && style.contains("[data-op=punch]"));
