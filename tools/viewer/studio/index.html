@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#112b3b">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; connect-src 'self' blob: data:">
+<title>Animation GLB · Modéliseur 3D</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<main id="work">
+  <header>
+    <button id="back" class="soft" aria-label="Retour">←</button>
+    <div class="grow"><h1>Animation GLB</h1><p id="fileName">Studio local</p></div>
+    <button id="open" class="soft">Importer</button>
+    <input type="file" id="file" accept=".glb,model/gltf-binary" hidden>
+  </header>
+  <div id="notice" role="status" hidden></div>
+  <section id="stage">
+    <canvas id="canvas" aria-label="Personnage en 3D. Glisse pour tourner et pince pour zoomer."></canvas>
+    <div id="badge">Aperçu</div>
+    <div class="float">
+      <button id="angle">Profil</button><button id="bones" aria-pressed="false">Squelette</button>
+    </div>
+    <button id="consoleStart" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6h10q4 0 5 10c0 3-2 4-5 1l-2-2H9l-2 2c-3 3-5 2-5-1Q3 6 7 6Z"/><path d="M5.5 11h5M8 8.5v5M15 12h.2M18 10h.2"/></svg>
+      Tester à la manette
+    </button>
+  </section>
+  <section id="panel">
+    <div class="row scrub"><button id="play" class="dark">Pause</button>
+      <input type="range" min="0" max="1000" value="0" id="time" aria-label="Position dans le mouvement">
+      <span id="seconds">0,00 s</span><button id="loop" class="soft" aria-pressed="true" aria-label="Lecture en boucle">↻</button>
+    </div>
+    <nav id="categories" aria-label="Familles de mouvements"></nav>
+    <div id="gestures"></div>
+    <div class="row tuning"><label for="speed">Vitesse</label><input id="speed" type="range" min="50" max="175" value="100" step="5"><output for="speed" id="rate">× 1</output>
+      <button id="adjust" class="soft">Ajuster</button>
+    </div>
+    <button class="primary" id="choose" disabled>Choisir les animations</button>
+    <p id="meta" class="sub">Ouvre un GLB de personnage debout.</p>
+    <a id="download" hidden>Récupérer la dernière copie</a>
+    <details><summary>Importer et animer un personnage</summary>
+      <p>Choisis un bipède debout, de face, bras légèrement séparés du corps. Le studio traite un maillage triangulé unique dans un GLB autonome de 64 Mio maximum. Les rigs compatibles sont réutilisés. Sur un modèle statique, vérifie les épaules, les hanches et les genoux dans Ajuster.</p>
+      <p>Chaque bouton lance un aperçu. Règle sa vitesse, puis valide la liste des actions à exporter. La manette essaie toutes les situations. Les commandes, décors et véhicules restent dans la console.</p>
+      <p>Les réglages de la séance sont temporaires. Enregistre une copie avant de changer de modèle. Les vêtements ou les membres collés au corps peuvent se déformer.</p>
+      <button class="soft" id="demo">Reprendre le robot d’essai</button>
+    </details>
+  </section>
+</main>
+<div id="sheet" hidden>
+  <section role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="row sheetTop"><h2 class="grow" id="sheetTitle"></h2><button class="soft" id="close" aria-label="Fermer">✕</button></div>
+    <div id="list">
+      <p class="sub" id="instructions">Tout est présélectionné. Garde uniquement les actions que tu veux dans la copie.</p>
+      <div class="row presets"><button id="all" class="soft">Tout</button><button id="current" class="soft">Action en cours</button><button id="none" class="soft">Aucune</button></div>
+      <div id="selection"></div>
+      <label id="keepRow"><input type="checkbox" id="keep">Garder aussi les autres animations du fichier</label>
+      <p class="sub" id="existing"></p>
+    </div>
+    <div id="adjustments" hidden>
+      <p id="rigHelp" class="sub"></p>
+      <div id="sliders"></div>
+      <label><input type="checkbox" id="lift" checked>Saut avec hauteur</label>
+      <p class="sub">Désactive la hauteur si ton jeu gère déjà la trajectoire verticale. Le réglage agit sur la copie exportée et l’aperçu. La console conserve toujours un saut visible.</p>
+      <button id="defaultRig" class="soft">Valeurs de départ</button>
+    </div>
+    <div class="sheetBottom"><button class="primary" id="accept">Générer</button></div>
+  </section>
+</div>
+<div id="console" hidden></div>
+<div id="busy" hidden role="status"><div><i></i><strong id="step">Préparation du studio…</strong></div></div>
+<noscript>Active JavaScript pour ouvrir le studio local.</noscript>
+<script src="studio.js"></script>
+</body></html>

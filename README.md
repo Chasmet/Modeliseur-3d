@@ -1,4 +1,8 @@
-# Modéliseur 3D 6.12.0 · Côtés et dos
+# Modéliseur 3D 6.13.0 · Animation et manette
+
+Choisis **Création GLB** pour retrouver ton atelier ou **Animation GLB** pour essayer ton personnage à pied, en kart, en vol ou dans l’eau. Les 22 mouvements sont proposés sur l’appareil. Valide les actions à conserver et enregistre une copie animée. [Prise en main](release-notes/6.13.0.md) · [Formats, réglages et tests](docs/STUDIO_ANIMATION_6130.md)
+
+## Modéliseur 3D 6.12.0 · Côtés et dos
 
 Dans **Mes créations → Retoucher un GLB TripoSR**, laisse **Côtés et dos** activé pour corriger une copie de ton modèle d’origine. Pour une nouvelle création à partir d’une photo, l’option apparaît avec le relief du visage. [Mode d’emploi](release-notes/6.12.0.md) · [Détails techniques](docs/TRIPO_PROFILS_6120.md)
 
