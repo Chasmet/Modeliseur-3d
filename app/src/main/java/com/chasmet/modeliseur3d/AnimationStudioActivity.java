@@ -365,6 +365,9 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         private int remaining;
         private String fileName;
 
+        @JavascriptInterface public String languageTag() {
+            return getResources().getConfiguration().getLocales().get(0).toLanguageTag();
+        }
         @JavascriptInterface public void open() { runOnUiThread(() -> pick(false)); }
         @JavascriptInterface public void browse() { runOnUiThread(() -> pick(true)); }
         @JavascriptInterface public void creations() { runOnUiThread(AnimationStudioActivity.this::chooseCreation); }
