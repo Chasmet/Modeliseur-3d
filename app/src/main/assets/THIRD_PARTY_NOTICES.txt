@@ -1,10 +1,13 @@
-MODÉLISEUR 3D V4.2 NEURAL — COMPOSANTS OPEN SOURCE
+SYNC3D — COMPOSANTS TIERS
 
 1. IS-Net Anime / Anime Segmentation
 Projet d'origine : SkyTNT/anime-segmentation
 Modèle embarqué : variante ONNX FP32 publiée par onnx-community/anime-seg-ONNX
 Taille du modèle embarqué : 176 068 431 octets
-Licence du projet et du modèle d'origine : Apache License 2.0
+Licence du projet et du modèle d'origine : Apache License 2.0.
+Source officielle : https://huggingface.co/skytnt/anime-seg
+Conversion : https://huggingface.co/onnx-community/anime-seg-ONNX/tree/25f233dc9f60e116dc79a5ba7e9575585388a36f
+La provenance et les droits de redistribution de cette conversion précise restent à confirmer avant publication commerciale.
 
 Le réseau est utilisé localement pour détourer les personnages dessinés. La variante FP32 remplace la variante INT8 dont l'opérateur ConvInteger n'était pas disponible sur certains téléphones Android.
 
@@ -28,7 +31,7 @@ ONNX Runtime exécute les réseaux sur Android. IS-Net Anime FP32 utilise exclus
 Projets : Android Open Source Project et AndroidX
 Licences : Apache License 2.0 selon chaque composant
 
-Aucune image utilisateur n'est envoyée vers un serveur. Les textes de licence et les avis des bibliothèques empaquetées restent également présents dans leurs distributions originales.
+Les moteurs 3D traitent les images localement. Le mode facultatif Sync Lien permet à un client MCP autorisé d'échanger des images et des modèles avec le téléphone ; la version publique n'utilise pas le relais personnel. Les exports choisis par l'utilisateur peuvent être partagés en dehors de l'application. Les textes de licence et les avis des bibliothèques empaquetées restent également présents dans leurs distributions originales.
 
 
 AndroidX ExifInterface 1.4.2 — Android Open Source Project / Google et contributeurs.
