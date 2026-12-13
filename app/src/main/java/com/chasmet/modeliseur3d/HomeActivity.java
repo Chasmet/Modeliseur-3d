@@ -9,12 +9,11 @@ import android.os.Bundle;
 import android.widget.TabHost;
 import android.widget.TextView;
 import com.chasmet.modeliseur3d.update.UpdateManager;
-import com.chasmet.modeliseur3d.mcp.McpConnectionService;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
-/** Accueil des moteurs locaux, du catalogue et du pont MCP ChatGPT. */
+/** Accueil des moteurs locaux, du catalogue. */
 public final class HomeActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> glbPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
@@ -37,15 +36,6 @@ public final class HomeActivity extends AppCompatActivity {
         startActivity(intent);
     }
 
-    private final android.os.Handler connectionUi = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable refreshConnection = new Runnable() {
-        @Override public void run() {
-            boolean enabled = McpConnectionService.enabled(HomeActivity.this);
-            ((android.widget.Button)findViewById(R.id.mcpConnectionButton)).setText(enabled ? "Désactiver Sync Lien" : "Activer Sync Lien");
-            ((TextView)findViewById(R.id.mcpHomeStatus)).setText("Sync Lien · "+McpConnectionService.status(HomeActivity.this));
-            if(enabled)connectionUi.postDelayed(this, 2000);
-        }
-    };
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -65,23 +55,9 @@ public final class HomeActivity extends AppCompatActivity {
         SyncUi.icon(findViewById(R.id.fusion360Button), R.drawable.sync_fusion, false);
         SyncUi.icon(findViewById(R.id.openGlbButton), R.drawable.sync_vue, false);
         SyncUi.icon(findViewById(R.id.assets3dButton), R.drawable.sync_collection, false);
-        SyncUi.icon(findViewById(R.id.mcpConnectionButton), R.drawable.sync_lien, false);
 
         ((TextView)findViewById(R.id.homeVersion)).setText("Sync 3D · "+UpdateManager.currentVersion(this));
 
-        findViewById(R.id.mcpConnectionButton).setOnClickListener(view -> {
-            boolean connect = !McpConnectionService.enabled(this);
-            McpConnectionService.setEnabled(this, connect);
-            boolean notificationPermissionNeeded = connect && android.os.Build.VERSION.SDK_INT >= 33
-                    && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED;
-            if (notificationPermissionNeeded) {
-                androidx.core.app.ActivityCompat.requestPermissions(this,
-                        new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 803);
-            }
-            connectionUi.removeCallbacks(refreshConnection);
-            refreshConnection.run();
-        });
         TabHost tabs = findViewById(android.R.id.tabhost);
         tabs.setup();
         // Le lecteur GLB est un véritable onglet permanent, en première position.
@@ -165,17 +141,6 @@ public final class HomeActivity extends AppCompatActivity {
         title.setContentDescription(text);
         return title;
     }
-    @Override protected void onStart() {
-        super.onStart();
-        if (McpConnectionService.enabled(this)) McpConnectionService.start(this);
-        connectionUi.removeCallbacks(refreshConnection);
-        refreshConnection.run();
-    }
-    @Override protected void onStop() {
-        connectionUi.removeCallbacks(refreshConnection);
-        super.onStop();
-    }
-
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("homeTabTag", ((TabHost) findViewById(android.R.id.tabhost)).getCurrentTabTag());
         super.onSaveInstanceState(state);
