@@ -1113,3 +1113,4 @@ export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD'
   for (const [bone,values] of data) tracks.push({bone,path:'rotation',times,values});
   return plan?{name:id,tracks,pattern:plan.pattern}:{name:id,tracks};
 }
+export {measure as measureBiped};

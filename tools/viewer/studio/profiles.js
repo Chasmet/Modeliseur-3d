@@ -1,3 +1,7 @@
+import {marineProfiles,isMarine,marineCatalogue,marineFits} from './marine.js';
+import {mechanicalProfiles,isMechanical,mechanicalCatalogue,mechanicalFits} from './mechanical.js';
+import {adventureGroups,adventureLoops} from './adventure.js';
+export {isMarine,isMechanical};
 import * as bipeds from './catalog.js';
 import {attackNames} from './animal-attacks.js';
 
@@ -7,19 +11,34 @@ export const profiles={
   ape:{title:'Singe',description:'Primate à bras longs · sol et arbres',demo:'Primate'},
   humanoid:{title:'Humanoïde',description:'Créature à deux jambes',demo:'Golem'},
   quad:{title:'Animal à 4 pattes',description:'Renard, chien, chat, cheval',demo:'Renard'},
+  horse:{title:'Cheval',description:'Monture, galop et ruade',demo:'Cheval'},
   beast:{title:'Créature à 4 pattes',description:'Fauve ou créature massive',demo:'Fauve'},
   bird:{title:'Animal ailé',description:'Deux pattes et deux ailes',demo:'Oiseau'},
-  dragon:{title:'Dragon',description:'Quatre pattes et deux ailes',demo:'Dragon'}
+  dragon:{title:'Dragon',description:'Quatre pattes et deux ailes',demo:'Dragon'},
+  ...marineProfiles,...mechanicalProfiles
 };
 export const families=[
   ['Bipèdes',['human','ape','humanoid']],
-  ['Quatre pattes',['quad','beast']],
-  ['Animaux ailés et créatures fantastiques',['bird','dragon']]
+  ['Quatre pattes',['quad','horse','beast']],
+  ['Animaux ailés et créatures fantastiques',['bird','dragon']],
+  ['Animaux aquatiques',Object.keys(marineProfiles)],
+  ['Véhicules',Object.keys(mechanicalProfiles)]
 ];
-export const validProfile=id=>typeof id==='string'&&Object.prototype.hasOwnProperty.call(profiles,id);
-export const isAnimal=id=>['quad','beast','bird','dragon'].includes(id);
+import {validProfile} from './body-ids.js';
+export {validProfile};
+export const isBiped=id=>['human','ape','humanoid'].includes(id);
+export const isAnimal=id=>['quad','horse','beast','bird','dragon'].includes(id);
+export const baseProfile=id=>id==='horse'?'quad':id;
+export const groundDemo=id=>isMarine(id)?'swim':isMechanical(id)?'run':hasWings(id)?'fly':isAnimal(id)?'walk':'run';
 export const hasWings=id=>id==='bird'||id==='dragon';
 export const treeClips=['grab','hang','swing','brachiate','climb','drop'];
+function advanced(base){
+  const groups={...base.groups,...adventureGroups},titles=Object.assign({},...Object.values(groups));
+  const cyclic=new Set([...base.cyclic,...adventureLoops]);
+  const packs={...base.packs,...Object.fromEntries(Object.entries(adventureGroups).map(([k,v])=>[k,Object.keys(v).join(' ')]))};
+  return {groups,titles,ids:Object.keys(titles),cyclic,packs,
+    matches:(id,g,q)=>bipeds.plain([g,titles[id],id.replaceAll('_',' ')].join(' ')).includes(bipeds.plain(q))||base.matches(id,g,q)}
+}
 function primateCatalogue(){
   const branches={grab:'S’accrocher',hang:'Suspension',swing:'Se balancer',brachiate:'De branche en branche',climb:'Grimper',drop:'Lâcher et sauter'};
   const {climb,...explore}=bipeds.groups.Exploration;
@@ -38,14 +57,15 @@ function primateCatalogue(){
 }
 export function catalogue(profile){
   if(!validProfile(profile))throw new Error('Choisis un type de corps.');
-  if(profile==='ape')return primateCatalogue();
-  if(!isAnimal(profile))return bipeds;
-  const bird=profile==='bird',wings=hasWings(profile),attacks=attackNames(profile);
+  if(isMarine(profile))return marineCatalogue(profile);
+  if(isMechanical(profile))return mechanicalCatalogue(profile);
+  if(isBiped(profile))return advanced(profile==='ape'?primateCatalogue():bipeds);
+  const bird=profile==='bird',wings=hasWings(profile),attacks=profile==='horse'?{rear:'Se cabrer',horse_kick:'Ruade'}:attackNames(profile);
   const groups={
     'Déplacements':{idle:'Repos',walk:'Marche',run:bird?'Course':'Trot',sprint:bird?'Sprint':'Galop',jump:'Saut',land:'Réception',crouch:'Se baisser'},
     ...(wings?{'Ailes':{takeoff:'Décollage',fly:'Vol',glide:'Vol plané',hover:'Vol stationnaire',flap:'Battre des ailes',touchdown:'Atterrissage'}}:{}),
     'Attitudes':{look:'Observer',eat:bird?'Picorer':'Manger',sleep:'Dormir',shake:'Se secouer',
-      ...(!bird?{tail_wag:'Remuer la queue',roar:profile==='quad'?'Donner de la voix':'Rugir'}:{})},
+      ...(!bird?{tail_wag:'Remuer la queue',roar:profile==='horse'?'Hennir':profile==='quad'?'Donner de la voix':'Rugir'}:{})},
     'Attaques':attacks,
     'Action':{dodge_left:'Esquive gauche',dodge_right:'Esquive droite',hit:'Impact'},
     'Nage':{swim:'Nager',swim_idle:'Flotter',swim_dive:'Sous l’eau'}
@@ -57,13 +77,16 @@ export function catalogue(profile){
     ...(wings?{'Vol':'takeoff fly glide hover flap touchdown land'}:{}),
     'Vie animale':'idle look eat shake sleep'+(bird?'':' tail_wag roar'),
     'Attaques':Object.keys(attacks).join(' '),
-    'Action':'run jump attack_melee dodge_left dodge_right hit',
+    'Action':(profile==='horse'?'run jump horse_kick':'run jump attack_melee')+' dodge_left dodge_right hit',
     'Natation':'swim swim_idle swim_dive'
   };
   const matches=(id,group,q)=>bipeds.plain(titles[id]).includes(bipeds.plain(q))||bipeds.matches(id,group,q);
   return {groups,titles,ids,cyclic,packs,matches}
 }
 export function fitsProfile(bones,profile){
+  if(!validProfile(profile)||!bones?.length)return false;
+  if(isMechanical(profile))return mechanicalFits(bones,profile);
+  if(isMarine(profile))return marineFits(bones,profile);
   const names=new Set(bones.map(b=>b.name));
   if(!names.has('Hips'))return false;
   const limbs=isAnimal(profile)?['HindUpper','HindLower','HindPaw',
@@ -77,7 +100,7 @@ export function fitsProfile(bones,profile){
 export function importedProfile(m){
   const stored=m.doc.asset.extras?.sync30Profile;
   if(validProfile(stored)&&fitsProfile(m.bones,stored))return stored;
-  return ['dragon','bird','quad','human'].find(id=>fitsProfile(m.bones,id))
+  return ['dragon','bird','quad','human',...Object.keys(marineProfiles),...Object.keys(mechanicalProfiles)].find(id=>fitsProfile(m.bones,id))
 }
 
 // A hint for untagged files, always editable before the user applies it.
@@ -85,6 +108,13 @@ export function importedProfile(m){
 export function suggestProfile(filename,fallback='human'){
   const name=bipeds.plain(filename).replace(/[^a-z]+/g,' ').trim().split(' ');
   for(const [id,words] of [
+    ['horse','cheval poney jument horse pony etalon licorne unicorn'],
+    ['shark','requin shark'],['whale','baleine orque whale orca'],['dolphin','dauphin dolphin'],
+    ['turtle','tortue turtle'],['octopus','pieuvre poulpe octopus'],['leviath','leviathan kraken'],
+    ['fish','poisson poissonclown clownfish fish carpe'],
+    ['car','voiture vehicule kart car automobile'],['bike','moto motorbike motorcycle scooter motocross'],
+    ['boat','boat bateau navire canot vedette yacht'],['heli','helicoptere helicopter heli'],
+    ['plane','avion plane airplane aircraft'],
     ['dragon','dragon drake draconique'],
     ['bird','oiseau aigle faucon corbeau canard hibou perroquet bird hawk duck eagle owl raven parrot'],
     ['ape','singe primate gorille chimpanze monkey gorilla ape'],

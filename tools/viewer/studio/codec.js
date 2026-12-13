@@ -1,7 +1,7 @@
 // Local, indexed GLB 2.0 subset. Never hand a file with external dependencies,
 // unbounded image dimensions or an unchecked scene graph to the WebGL loader.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { validProfile } from './profiles.js';
+import { validProfile } from './body-ids.js';
 
 const LIMIT = 64 * 1024 * 1024, META = 2 * 1024 * 1024;
 const INVALID = 'Structure GLB invalide ou non prise en charge.';
@@ -404,7 +404,16 @@ function write(m,rig,clips,keep,profile){
     // Keep an existing node transform as a common parent of mesh and rig.
     delete node.mesh;
     const skinNode=d.nodes.push({mesh:0,skin:0,name:'Studio_Mesh'})-1;
-    node.children=[skinNode,root[0]];
+    // A neutral wrapper does not need to parent a skinned mesh (glTF
+    // NODE_SKINNED_MESH_NON_ROOT). Keep transforms of non-neutral inputs.
+    const neutral=d.scenes[0].nodes.includes(m.mesh) && !node.matrix &&
+      (!node.translation||node.translation.every(n=>n===0)) &&
+      (!node.rotation||Math.abs(node.rotation[3])===1) &&
+      (!node.scale||node.scale.every(n=>n===1));
+    if(neutral){
+      node.children=[root[0]];
+      d.scenes[0].nodes.push(skinNode)
+    }else node.children=[skinNode,root[0]];
     d.skins=[{name:'Studio_Skeleton',joints:ids,skeleton:root[0],inverseBindMatrices:add(matrices,'MAT4')}];
   } else {
     check(!rig,'Ce modèle possède déjà un squelette.');
