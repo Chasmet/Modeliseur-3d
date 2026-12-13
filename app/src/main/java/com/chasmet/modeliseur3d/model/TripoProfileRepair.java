@@ -77,16 +77,47 @@ final class TripoProfileRepair {
         TripoHeadShape.shade(h,shape.p,normals,shape.ids,offsets,incident,strength);
     }
 
-    static boolean sculpt(TripoGlbRetouch.Surface shape,TripoHeadFrame h,float strength){
+    static boolean sculpt(TripoGlbRetouch.Surface shape,TripoHeadFrame h,float strength,float[] original){
         float[] shell=shape.p.clone();
         if(!TripoHeadShape.apply(h,shell,shape.ids,strength,true)
-                ||TripoDetailRefiner.verifyShell(shape.p,shell,shape.ids)==null)return false;
+                ||verifyCombined(original,shape.p,shell,shape.ids)==null)return false;
         int changed=0;
         for(int i=0;i<shell.length;i+=3)
             if(shell[i]!=shape.p[i]||shell[i+1]!=shape.p[i+1]||shell[i+2]!=shape.p[i+2])changed++;
         if(changed<24)return false;
         System.arraycopy(shell,0,shape.p,0,shell.length);
         return true;
+    }
+
+    // A safe rotation relative to the polished face can still accumulate
+    // with an earlier one on thin triangles. Check the original winding too.
+    static boolean aligned(float[] p,float[] q,int[] ids){
+        for(int t=0;t<ids.length;t+=3){
+            if((t&8191)==0&&Thread.currentThread().isInterrupted())throw new CancellationException();
+            int a=3*ids[t],b=3*ids[t+1],c=3*ids[t+2];
+            double ux=(double)p[b]-p[a],uy=(double)p[b+1]-p[a+1],uz=(double)p[b+2]-p[a+2];
+            double vx=(double)p[c]-p[a],vy=(double)p[c+1]-p[a+1],vz=(double)p[c+2]-p[a+2];
+            double x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+            ux=(double)q[b]-q[a];uy=(double)q[b+1]-q[a+1];uz=(double)q[b+2]-q[a+2];
+            vx=(double)q[c]-q[a];vy=(double)q[c+1]-q[a+1];vz=(double)q[c+2]-q[a+2];
+            double i=uy*vz-uz*vy,j=uz*vx-ux*vz,k=ux*vy-uy*vx;
+            double dot=x*i+y*j+z*k;
+            if(!(dot>0 && dot*dot>.0025*(x*x+y*y+z*z)*(i*i+j*j+k*k)))return false;
+        }
+        return true;
+    }
+
+    static TripoSurfaceCrossings.Report verifyCombined(float[] original,float[] fitted,float[] shell,int[] ids){
+        for(int attempt=0;attempt<5;attempt++){
+            if(!aligned(original,shell,ids)){
+                for(int i=0;i<shell.length;i++)shell[i]=fitted[i]+.65f*(shell[i]-fitted[i]);
+                continue;
+            }
+            TripoSurfaceCrossings.Report scan=TripoDetailRefiner.verifyShell(fitted,shell,ids);
+            if(scan==null||!aligned(original,shell,ids))return null;
+            return scan;
+        }
+        return null;
     }
 
     static float protectTop(float[] p,TripoHeadFrame h){

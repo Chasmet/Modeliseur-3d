@@ -103,7 +103,7 @@ public final class TripoGlbRetouch {
                 progress.check();progress.update("Estimation des profils et de la nuque…");
                 head=detail.frame(shape.p,true);
                 if(head!=null){
-                    sculpted=scan.verified&&scan.remaining==0&&TripoProfileRepair.sculpt(shape,head,strength);
+                    sculpted=scan.verified&&scan.remaining==0&&TripoProfileRepair.sculpt(shape,head,strength,before);
                     head.textureOnly=!sculpted;
                 }
             }

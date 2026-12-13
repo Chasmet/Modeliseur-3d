@@ -45,6 +45,17 @@ public class TripoHeadProfileTest {
         }
     }
 
+    @Test public void successiveTiltsMustAlsoRespectTheInputNormal(){
+        int[] ids={0,1,2};
+        float[] original={0,0,0,1,0,0,0,1,0};
+        float[] tilted={0,0,0,1,0,0,0,.5f,.866f};
+        float[] finalTilt={0,0,0,1,0,0,0,-.5f,.866f};
+        assertTrue(TripoHeadShape.safe(original,tilted,0,3,6));
+        assertTrue(TripoHeadShape.safe(tilted,finalTilt,0,3,6));
+        assertFalse(TripoProfileRepair.aligned(original,finalTilt,ids));
+        assertTrue(TripoProfileRepair.aligned(original,tilted,ids));
+    }
+
     @Test public void centreOfTheBackIsNotMistakenForTheFace(){
         assertEquals(1,TripoHeadShape.mask(0,0,-1),0);
         assertEquals(0,TripoHeadShape.mask(0,0,1),0);
