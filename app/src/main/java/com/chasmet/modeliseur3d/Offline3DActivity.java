@@ -45,7 +45,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> batchPicker=registerForActivityResult(
             new ActivityResultContracts.OpenMultipleDocuments(),this::reviewPhotos);
     private TextView modeHelp,status,depthLabel;private ImageView preview;private SeekBar depth,tolerance;
-    private Button selectDetail,detectFaceDetail;private CheckBox assistDetail;private SeekBar detailStrength;private TextView detailLabel;private TripoDetailRegion detailRegion;
+    private Button selectDetail,detectFaceDetail;private CheckBox assistDetail,faceRelief;private SeekBar detailStrength;private TextView detailLabel;private TripoDetailRegion detailRegion;
     private Spinner textureQuality;private SeekBar photoFidelity;private TextView photoFidelityLabel;private CheckBox fineDetail,maximumPower,tripoInputBoost,adaptiveMesh;private Button photoCheck;
     private Spinner quality,shape,engine;private Button inspect,compare,cancel;private CheckBox ai,depthAi,smoothing;private Button generate,open,export,choose,rotate,gallery;
     private final ImageView[] previews=new ImageView[4];
@@ -234,6 +234,8 @@ public final class Offline3DActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> v,View row,int pos,long id){updatePowerHint();}
             public void onNothingSelected(AdapterView<?> v){}
         });
+        selectDetail=button(p,"Améliorer un visage / détail",this::selectDetail);
+        styleButton(selectDetail,0xFF00645E,0xFFFFFFFF);
         showAdvanced=button(p,"Afficher les réglages avancés",()->{
             boolean expand=advanced.getVisibility()!=View.VISIBLE;
             advanced.setVisibility(expand?View.VISIBLE:View.GONE);
@@ -269,10 +271,14 @@ public final class Offline3DActivity extends AppCompatActivity {
         photoFidelityLabel=text(options,"Fidélité de la photo visible : "+prefs().getInt("photoFidelity",100)+" %",16);
         photoFidelity=new SeekBar(this);photoFidelity.setMax(100);photoFidelity.setProgress(Math.max(0,Math.min(100,prefs().getInt("photoFidelity",100))));options.addView(photoFidelity);
         photoFidelity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar bar,int value,boolean user){photoFidelityLabel.setText("Fidélité de la photo visible : "+value+" % · une image");}public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}});
-        selectDetail=button(options,"Améliorer un visage / détail",this::selectDetail);
         detectFaceDetail=button(options,"Détecter mon visage automatiquement · hors ligne",this::detectFaceDetail);
         assistDetail=new CheckBox(this);assistDetail.setText("Assistant gros plan · TripoSR + Depth Anything");assistDetail.setChecked(prefs().getBoolean("assistDetail",false));options.addView(assistDetail);
         try{String saved=prefs().getString("detailRegion","");if(!saved.isEmpty())detailRegion=TripoDetailRegion.fromJson(new org.json.JSONArray(saved));}catch(Exception ignored){assistDetail.setChecked(false);}
+        faceRelief=new CheckBox(this);
+        faceRelief.setText("Relief du visage · 468 repères hors ligne");
+        faceRelief.setChecked(prefs().getBoolean("faceRelief",true));
+        options.addView(faceRelief);
+        assistDetail.setOnClickListener(v->buttons());
         detailLabel=text(options,"Relief du détail : "+prefs().getInt("detailStrength",70)+" %",16);
         detailStrength=new SeekBar(this);detailStrength.setMax(100);detailStrength.setProgress(prefs().getInt("detailStrength",70));options.addView(detailStrength);
         detailStrength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar bar,int value,boolean user){detailLabel.setText("Relief du détail : "+value+" % · 0 % conserve uniquement la texture du gros plan");}public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}});
@@ -377,6 +383,8 @@ public final class Offline3DActivity extends AppCompatActivity {
         depth.setVisibility(single?View.GONE:View.VISIBLE);depthLabel.setVisibility(single?View.GONE:View.VISIBLE);
         depth.setEnabled(!busy&&!single&&(multiple||shape.getSelectedItemPosition()!=2));depthAi.setEnabled(!busy&&!learned&&(multiple||shape.getSelectedItemPosition()!=2));depthAi.setVisibility(learned?View.GONE:View.VISIBLE);fusionDepth.setVisibility(fusion360?View.VISIBLE:View.GONE);fusionDepth.setEnabled(fusion360&&!busy&&!managed);
         selectDetail.setVisibility(single?View.VISIBLE:View.GONE);detectFaceDetail.setVisibility(single?View.VISIBLE:View.GONE);assistDetail.setVisibility(single?View.VISIBLE:View.GONE);detailLabel.setVisibility(single?View.VISIBLE:View.GONE);detailStrength.setVisibility(single?View.VISIBLE:View.GONE);
+        faceRelief.setVisibility(single&&!managed?View.VISIBLE:View.GONE);
+        faceRelief.setEnabled(!busy&&!managed&&single&&detailRegion!=null&&assistDetail.isChecked());
         selectDetail.setEnabled(!busy&&!managed&&single&&source().isFile());detectFaceDetail.setEnabled(!busy&&!managed&&single&&source().isFile());assistDetail.setEnabled(!busy&&!managed&&single&&detailRegion!=null);detailStrength.setEnabled(!busy&&!managed&&single&&detailRegion!=null);
         tripoInputBoost.setEnabled(!busy&&!managed&&learned);tripoInputBoost.setVisibility(learned?View.VISIBLE:View.GONE);adaptiveMesh.setEnabled(!busy&&!managed&&(single||fusion360));adaptiveMesh.setVisibility(single||fusion360?View.VISIBLE:View.GONE);textureQuality.setEnabled(!busy&&!managed&&learned);fineDetail.setEnabled(!busy&&!managed&&(single||fusion360));maximumPower.setEnabled(!busy&&!managed&&(single||fusion360));maximumPower.setVisibility(single||fusion360?View.VISIBLE:View.GONE);
         photoFidelity.setEnabled(!busy&&!managed&&single);photoFidelityLabel.setVisibility(single?View.VISIBLE:View.GONE);photoFidelity.setVisibility(single?View.VISIBLE:View.GONE);fineDetail.setVisibility(single||fusion360?View.VISIBLE:View.GONE);photoCheck.setEnabled(!busy&&!managed);
@@ -544,6 +552,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 detailRegion=detected;
                 prefs().edit().putString("detailRegion",detected.json().toString())
                         .putString("detailCutoutKey",selectedKey).putBoolean("assistDetail",true).apply();
+                faceRelief.setChecked(true);prefs().edit().putBoolean("faceRelief",true).apply();
                 assistDetail.setChecked(true);quality.setSelection(2);textureQuality.setSelection(2);
                 fineDetail.setChecked(true);photoFidelity.setProgress(100);buttons();
                 status.setText("Visage trouvé sur le téléphone. Vérifie le cadre avec Améliorer un visage / détail, puis lance TripoSR.");
@@ -559,16 +568,19 @@ public final class Offline3DActivity extends AppCompatActivity {
             ui(()->{
                 if(isFinishing()){image.recycle();return;}
                 LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);int pad=Math.round(16*getResources().getDisplayMetrics().density);content.setPadding(pad,0,pad,0);
-                text(content,"Glisse le cadre ou ses coins autour du visage. Garde les yeux, le nez et la bouche dans le cadre. Tu peux aussi choisir une main ou un détail d’objet.",15);
+                text(content,"Encadre un seul visage de face, du front au menton, avec les deux joues. Pour un objet ou une main, choisis Autre détail.",15);
                 TripoDetailSelector selector=new TripoDetailSelector(this,image,selectedKey.equals(prefs().getString("detailCutoutKey",""))?detailRegion:null);
                 int height=Math.min(Math.round(getResources().getDisplayMetrics().heightPixels*.52f),pad*28);content.addView(selector,new LinearLayout.LayoutParams(-1,height));
-                var dialog=new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Gros plan à améliorer").setView(content).setPositiveButton("Appliquer le mode visage",null).setNegativeButton("Annuler",null).create();dialog.setOnDismissListener(d->image.recycle());dialog.show();
-                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
-                    try{detailRegion=selector.region();prefs().edit().putString("detailRegion",detailRegion.json().toString()).putString("detailCutoutKey",selectedKey).putBoolean("assistDetail",true).apply();
+                var dialog=new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Gros plan à améliorer").setView(content).setPositiveButton("Visage",null).setNeutralButton("Autre détail",null).setNegativeButton("Annuler",null).create();dialog.setOnDismissListener(d->image.recycle());dialog.show();
+                View.OnClickListener applyCrop=v->{
+                    boolean isFace=v==dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+                    try{detailRegion=selector.region();faceRelief.setChecked(isFace);prefs().edit().putString("detailRegion",detailRegion.json().toString()).putBoolean("faceRelief",isFace).putString("detailCutoutKey",selectedKey).putBoolean("assistDetail",true).apply();
                         quality.setSelection(2);textureQuality.setSelection(2);fineDetail.setChecked(true);photoFidelity.setProgress(100);assistDetail.setChecked(true);buttons();
                         status.setText("Gros plan prêt · qualité Précis · texture dédiée · "+TripoComputePolicy.summary(this)+". Appuie sur Générer sur ce téléphone.");dialog.dismiss();
                     }catch(IllegalArgumentException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
-                });
+                };
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(applyCrop);
+                dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener(applyCrop);
             });
         });
     }
@@ -646,6 +658,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         int kind=shape.getSelectedItemPosition(),t=tolerance.getProgress()+8;boolean single=engine.getSelectedItemPosition()==2,learned=engine.getSelectedItemPosition()!=1,multiple=!single&&fourViews.isChecked(),useAi=ai.isChecked(),useDepth=!learned&&depthAi.isChecked()&&(multiple||kind!=2);float profileScale=.65f+depth.getProgress()*.007f;float thickness=.025f+depth.getProgress()*.0035f;
         boolean smooth=smoothing.isChecked();final boolean useFusionDepth=fusion360&&fusionDepth.isChecked();final boolean boostInput=learned&&(isMcp()||tripoInputBoost.isChecked());
         final TripoDetailRegion requestedRegion=single&&assistDetail.isChecked()?detailRegion:null;final float requestedStrength=detailStrength.getProgress()/100f;
+        final boolean fitFace=requestedRegion!=null&&requestedStrength>0&&faceRelief.isChecked()&&!isMcp();
         int texture=isMcp()?1024:new int[]{512,768,1024}[textureQuality.getSelectedItemPosition()];
         if(!isMcp()&&selected==0)texture=Math.min(texture,512);
         if(!isMcp()&&selected==1&&selected!=requested)texture=Math.min(texture,768);
@@ -711,8 +724,13 @@ public final class Offline3DActivity extends AppCompatActivity {
                             if(requestedStrength>0)detailDepth=TripoDetailDepth.estimate(this,bitmaps[0],appliedRegion,new File(getFilesDir(),"offline-workshop-detail-depth.bin"),prefs().getString(key("cutoutKey",0),""),new TripoSREngine.Progress(){public void update(String value){message(value);}public void check(){checkpoint();}});
                         }else message("Le détourage a changé : sélectionne à nouveau le gros plan. Génération TripoSR standard pour cette image.");
                     }
+                    TripoFaceRelief face=fitFace&&detailDepth!=null
+                            ?TripoFaceLandmarks.optional(this,bitmaps[0],appliedRegion,new TripoSREngine.Progress(){
+                                public void update(String value){message(value);}
+                                public void check(){checkpoint();}
+                            }):null;
                     checkpoint();message("Affinage du détail et texture dédiée…");
-                    result=TripoSRSingleViewVolume.buildDetailed(learnedField,bitmaps[0],smooth,finishOptions,appliedRegion,detailDepth,requestedStrength);
+                    result=TripoSRSingleViewVolume.buildDetailed(learnedField,bitmaps[0],smooth,finishOptions,appliedRegion,detailDepth,requestedStrength,face);
                 }else if(learned){
                     File[] caches=new File[4];String[] keys=new String[4];for(int slot=0;slot<4;slot++){caches[slot]=learnedCache(slot);keys[slot]=TripoSREngine.CACHE_VERSION+":"+prefs().getString(key("cutoutKey",slot),"")+boostCacheTag;}
                     int neuralDetail=new int[]{64,88,112}[selected];
@@ -738,6 +756,8 @@ public final class Offline3DActivity extends AppCompatActivity {
                 MeshQualityReport measurement=MeshQualityReport.inspect(result.mesh);
                 String measured=measurement.summary()+" · texture "+result.texture.getWidth()+" × "+result.texture.getHeight()+"\n"+result.method;
                 provenance.put("detailRegion",appliedRegion==null?org.json.JSONObject.NULL:appliedRegion.json()).put("detailStrength",requestedStrength).put("computeThreads",TripoComputePolicy.threads(this)).put("qualityReport",measurement.summary()).put("textureWidth",result.texture.getWidth()).put("textureHeight",result.texture.getHeight()).put("photoFidelity",finishOptions.photoWeight).put("fineDetail",finishOptions.preserveFineDetail).put("maximumPower",finishOptions.maximumPower).put("triangleBudget",finishOptions.triangleBudget());
+                provenance.put("faceReliefRequested",fitFace)
+                        .put("faceReliefUsed",result.method.contains(TripoFaceRelief.METHOD));
                 provenance.put("requestedQuality",requested).put("effectiveQuality",selected)
                         .put("preExportMs",android.os.SystemClock.elapsedRealtime()-started);
                 ExternalViewerGlbExporter.write(part,result.mesh,result.texture,provenance);
@@ -747,7 +767,8 @@ public final class Offline3DActivity extends AppCompatActivity {
                 try(Writer info=new OutputStreamWriter(new FileOutputStream(new File(output.getPath()+".json")),java.nio.charset.StandardCharsets.UTF_8)){info.write(provenance.toString());}catch(IOException ignored){}
                 prefs().edit().putString("lastQualityReport",measured).putString("last",id).apply();
                 DiagnosticLog.record("OK",measured+" · durée totale "+(android.os.SystemClock.elapsedRealtime()-started)+" ms");
-                int triangles=result.mesh.getTriangleCount();String method=result.method;long seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000;
+                int triangles=result.mesh.getTriangleCount();String method=(fitFace&&!result.method.contains(TripoFaceRelief.METHOD)
+                        ?"Relief du visage non appliqué. Vérifie le cadrage et la force du détail.\n":"")+result.method;long seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000;
                 if(isMcp()){
                     message("Modèle créé sur le téléphone. Synchronisation du GLB avec ChatGPT…");
                     McpBridgeSession.uploadResult(this,mcpCommandId,output);
@@ -820,6 +841,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 .putInt("shape",shape.getSelectedItemPosition()).putBoolean("depthAi",depthAi.isChecked())
                 .putBoolean("ai",ai.isChecked()).putBoolean("tripoInputBoost",tripoInputBoost.isChecked())
                 .putBoolean("adaptiveMesh",adaptiveMesh.isChecked()).putBoolean("assistDetail",assistDetail.isChecked())
+                .putBoolean("faceRelief",faceRelief.isChecked())
                 .putInt("detailStrength",detailStrength.getProgress()).putInt("textureQuality",textureQuality.getSelectedItemPosition())
                 .putInt("photoFidelity",photoFidelity.getProgress()).putBoolean("fineDetail",fineDetail.isChecked());
             if(engine.getSelectedItemPosition()==1)edit.putBoolean("fourViews",fourViews.isChecked());

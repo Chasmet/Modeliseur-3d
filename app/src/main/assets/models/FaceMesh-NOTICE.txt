@@ -1,0 +1,9 @@
+Face Mesh (468 points) — Google / The MediaPipe Authors.
+Licence Apache 2.0, texte joint dans FaceMesh-LICENSE.txt.
+https://github.com/google-ai-edge/mediapipe/tree/master/mediapipe/modules/face_landmark
+Modèle https://storage.googleapis.com/mediapipe-assets/face_landmark.tflite
+Conversion locale du graphe TFLite vers ONNX FP32 par tools/offline-models/fetch_face.py.
+Topologie https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj
+SHA-256 de la source 8bac80443397e113f41a8b565ea72c59390bc031d9defab289dba7bc0c54e618.
+Seuls les indices de 898 faces sont conservés, base zéro, entiers 16 bits en
+ordre réseau, encodés en base64. Aucun sommet canonique ne remplace le visage.

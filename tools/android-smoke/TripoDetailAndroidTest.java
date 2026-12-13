@@ -154,6 +154,10 @@ public final class TripoDetailAndroidTest {
                 ((androidx.appcompat.app.AlertDialog)dialogs.get(dialogs.size()-1)).getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
             }
             assertEquals(2,((Spinner)ReflectionHelpers.getField(activity,"quality")).getSelectedItemPosition());assertTrue(((CheckBox)ReflectionHelpers.getField(activity,"assistDetail")).isChecked());assertNotNull(ReflectionHelpers.getField(activity,"detailRegion"));assertTrue(app.getSharedPreferences("offline_workshop",0).getBoolean("assistDetail",false));
+            CheckBox face=ReflectionHelpers.getField(activity,"faceRelief");
+            assertTrue(face.isChecked());assertTrue(face.isEnabled());
+            CheckBox assist=ReflectionHelpers.getField(activity,"assistDetail");
+            assist.performClick();assertFalse(face.isEnabled());
         }finally{source.delete();}
     }
     @Test public void powerfulPhoneGetsMoreCpuThreadsButMemoryPressureKeepsTheSafeBudget(){

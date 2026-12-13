@@ -96,7 +96,9 @@ public final class LocalMcpGeneration {
                             finishOptions.neuralResolution(detail),progress);
                     progress.check(); progress.update("Maillage détaillé et texture…");
                     OfflineDepthField detailDepth=region==null||strength==0?null:TripoDetailDepth.estimate(context,images[0],region,new File(folder,"service-detail-depth.bin"),id+":hd",progress);
-                    progress.check();result = TripoSRSingleViewVolume.buildDetailed(field,images[0],smooth,finishOptions,region,detailDepth,strength);
+                    TripoFaceRelief face=detailDepth!=null&&options!=null&&options.optBoolean("face_relief",false)
+                            ?TripoFaceLandmarks.optional(context,images[0],region,progress):null;
+                    progress.check();result = TripoSRSingleViewVolume.buildDetailed(field,images[0],smooth,finishOptions,region,detailDepth,strength,face);
                 } else if (learned) {
                     File[] caches = new File[4]; String[] keys = new String[4];
                     for (int i=0;i<4;i++) { caches[i]=new File(folder,"service-manual-triposr-"+i+".bin"); keys[i]=TripoSREngine.CACHE_VERSION+":"+id+":"+i; }
@@ -118,6 +120,8 @@ public final class LocalMcpGeneration {
                         .put("textureMode",learned&&!four?"visible-photo-neural-hidden":"existing");
                 MeshQualityReport measurement=MeshQualityReport.inspect(result.mesh);
                 String measured=measurement.summary()+" · texture "+result.texture.getWidth()+" × "+result.texture.getHeight()+"\n"+result.method;
+                metadata.put("faceReliefRequested",options!=null&&options.optBoolean("face_relief",false))
+                        .put("faceReliefUsed",result.method.contains(TripoFaceRelief.METHOD));
                 metadata.put("detailRegion",region==null?JSONObject.NULL:region.json()).put("detailStrength",strength).put("computeThreads",TripoComputePolicy.threads(context)).put("qualityReport",measurement.summary()).put("textureWidth",result.texture.getWidth()).put("textureHeight",result.texture.getHeight()).put("maximumPower",finishOptions.maximumPower).put("triangleBudget",finishOptions.triangleBudget());
                 context.getSharedPreferences("offline_workshop",Context.MODE_PRIVATE).edit().putString("lastQualityReport",measured).apply();
                 com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("OK",measured);

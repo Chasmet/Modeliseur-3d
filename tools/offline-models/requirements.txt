@@ -2,3 +2,5 @@
 onnx==1.17.0
 onnxruntime==1.20.0
 numpy==2.3.5
+tflite==2.18.0
+flatbuffers==25.12.19
