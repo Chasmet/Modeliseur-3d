@@ -34,7 +34,8 @@ public final class PlayLicense {
     private final SharedPreferences cache;
     private final BillingClient billing;
     private final Set<String> acknowledging = new HashSet<>();
-    private boolean connecting, owned;
+    private boolean connecting;
+    private volatile boolean owned;
     private ProductDetails product;
     private ProductDetails.OneTimePurchaseOfferDetails offer;
     private String status = "Connectez-vous à Google Play pour acheter ou restaurer votre licence.";
