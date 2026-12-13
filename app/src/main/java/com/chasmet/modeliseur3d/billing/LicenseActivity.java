@@ -120,10 +120,33 @@ public final class LicenseActivity extends AppCompatActivity {
         restore.setOnClickListener(v -> PlayLicense.get(this).connect());
         enter = new Button(this); enter.setAllCaps(false); content.addView(enter);
         enter.setOnClickListener(v -> {
-            if (PlayLicense.get(this).owned() || TrialStore.remaining(this) > 0) {
+            if (PlayLicense.get(this).owned() || ReviewAccess.active() || TrialStore.remaining(this) > 0) {
                 finish();
             }
         });
+        if (ReviewAccess.configured(com.chasmet.modeliseur3d.BuildConfig.SYNC3D_REVIEW_CODE_SHA256)) {
+            Button review = new Button(this);
+            review.setAllCaps(false); review.setText(R.string.review_access);
+            content.addView(review);
+            review.setOnClickListener(v -> {
+                if (ReviewAccess.active()) {
+                    ReviewAccess.end(); updateScreen(); return;
+                }
+                android.widget.EditText code = new android.widget.EditText(this);
+                code.setSingleLine(true);
+                code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                code.setHint(R.string.review_code);
+                new AlertDialog.Builder(this).setTitle(R.string.review_access).setView(code)
+                    .setNegativeButton(R.string.license_cancel,null)
+                    .setPositiveButton(R.string.review_unlock,(d,w)->{
+                        String submitted=code.getText().toString();
+                        code.setText("");
+                        if (ReviewAccess.unlock(submitted,com.chasmet.modeliseur3d.BuildConfig.SYNC3D_REVIEW_CODE_SHA256)) {
+                            updateScreen();
+                        } else Toast.makeText(this,R.string.review_invalid,Toast.LENGTH_SHORT).show();
+                    }).show();
+            });
+        }
         Button export = new Button(this);
         export.setAllCaps(false); export.setText(getString(R.string.license_export));
         export.setOnClickListener(v -> exportSavedModels()); content.addView(export);
@@ -134,16 +157,17 @@ public final class LicenseActivity extends AppCompatActivity {
     private void updateScreen() {
         PlayLicense license = PlayLicense.get(this);
         long left = TrialStore.remaining(this);
+        boolean reviewActive = ReviewAccess.active();
         boolean owned = license.owned();
         long sec = (left + 999) / 1000;
-        remaining.setText(owned ? getString(R.string.license_active) : left == 0 ? getString(R.string.license_expired) :
+        remaining.setText(reviewActive ? getString(R.string.review_active) : owned ? getString(R.string.license_active) : left == 0 ? getString(R.string.license_expired) :
             getString(R.string.license_remaining, sec/3600, (sec/60)%60, sec%60));
-        status.setText(license.statusResource());
+        status.setText(reviewActive ? R.string.review_active : license.statusResource());
         buy.setText(owned ? getString(R.string.license_already) : license.price().isEmpty() ?
             getString(R.string.license_unavailable) : getString(R.string.license_buy, license.price()));
-        buy.setEnabled(license.canBuy());
-        enter.setText(owned ? getString(R.string.license_enter) : getString(R.string.license_continue));
-        enter.setEnabled(owned || left > 0);
+        buy.setEnabled(!reviewActive && license.canBuy());
+        enter.setText(owned || reviewActive ? getString(R.string.license_enter) : getString(R.string.license_continue));
+        enter.setEnabled(owned || reviewActive || left > 0);
     }
     @Override protected void onResume() {
         super.onResume(); PlayLicense.get(this).connect(); ui.removeCallbacks(tick); tick.run();
