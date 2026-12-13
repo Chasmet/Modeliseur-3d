@@ -1,4 +1,8 @@
-# Modéliseur 3D 6.11.0 · Cadrage du visage en plein écran
+# Modéliseur 3D 6.12.0 · Côtés et dos
+
+Dans **Mes créations → Retoucher un GLB TripoSR**, laisse **Côtés et dos** activé pour corriger une copie de ton modèle d’origine. Pour une nouvelle création à partir d’une photo, l’option apparaît avec le relief du visage. [Mode d’emploi](release-notes/6.12.0.md) · [Détails techniques](docs/TRIPO_PROFILS_6120.md)
+
+## Modéliseur 3D 6.11.0 · Cadrage du visage en plein écran
 
 Dans **1 photo · TripoSR**, touche **Améliorer un visage / détail**. Agrandis le visage avec deux doigts, règle chaque bord avec la loupe et vérifie les **Repères** avant de valider. Le moteur contrôle le maillage après le gros plan et protège le visage pendant l’ajustement des profils. [Guide du cadrage et de la finition](docs/TRIPO_CADRAGE_6110.md).
 

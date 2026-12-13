@@ -179,7 +179,7 @@ public final class TripoSRPhotoTexture {
             if(y> -1.34f&&y<1.35f){
                 float x=(point[0]-head.cx)/head.rx,z=(point[2]-head.cz)/head.rz;
                 int tinted=palette.shade(x,y,z,neural,colour,facing);
-                if(Math.abs(x)>.65f&&Math.abs(z)<.45f&&y<.24f&&y>-.64f){
+                if(!head.textureOnly&&Math.abs(x)>.65f&&Math.abs(z)<.45f&&y<.24f&&y>-.64f){
                     float ear=head.earWeight(x,y,z);
                     if(ear>0)tinted=palette.ear(tinted,head.ear(x,y,z),ear,y,z);
                 }
@@ -191,6 +191,11 @@ public final class TripoSRPhotoTexture {
 
     public static OfflineImageVolume.Result bake(MeshData mesh,TripoSRRefinedField field,Bitmap photo,String method,
             TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head){
+        return bake(mesh,field,photo,method,options,region,head,head!=null);
+    }
+
+    static OfflineImageVolume.Result bake(MeshData mesh,TripoSRRefinedField field,Bitmap photo,String method,
+            TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles){
         int cell=options.effectiveTextureCell(),columns=region==null?3:4;
         Maps maps=new Maps(mesh);
         // Keep the original camera registration: ears and skull relaxation can
@@ -204,6 +209,7 @@ public final class TripoSRPhotoTexture {
         float[] bounds=maps.bounds,p=mesh.getPositions(),n=mesh.getNormals();int[] original=mesh.getIndices();
         TripoHeadTexture palette=palette(head,source,camera,options.photoWeight);
         float[] outP=new float[original.length*3],outN=new float[outP.length],uv=new float[original.length*2];int[] ids=new int[original.length];int count=0;MeshEdgeMap remap=new MeshEdgeMap();
+        int[] welded=profiles?new int[original.length]:null;
         float[] projected=new float[2],transform=new float[5];
         for(int t=0;t<original.length;t+=3){
             if((t&3071)==0)check();float nx=0,ny=0,nz=0,x=0,y=0,z=0;for(int k=0;k<3;k++){int at=original[t+k]*3;nx+=n[at];ny+=n[at+1];nz+=n[at+2];x+=p[at]/3;y+=p[at+1]/3;z+=p[at+2]/3;}int v=view(nx,ny,nz);
@@ -222,7 +228,7 @@ public final class TripoSRPhotoTexture {
             }
             for(int k=0;k<3;k++){
                 int index=original[t+k],at=index*3;long key=1+(((long)index<<3)|v);int cached=remap.get(key);if(cached>=0){ids[t+k]=cached;continue;}
-                int dst=count++;remap.putIfAbsent(key,dst);ids[t+k]=dst;System.arraycopy(p,at,outP,dst*3,3);System.arraycopy(n,at,outN,dst*3,3);
+                int dst=count++;if(welded!=null)welded[dst]=index;remap.putIfAbsent(key,dst);ids[t+k]=dst;System.arraycopy(p,at,outP,dst*3,3);System.arraycopy(n,at,outN,dst*3,3);
                 float u=clamp(coordinate(p[at+axisU(v)],axisU(v),flipU(v),bounds)),vv=clamp(coordinate(p[at+axisV(v)],axisV(v),flipV(v),bounds));
                 if(v==6){source.project(p[at],p[at+1],camera,projected,transform);u=clamp((projected[0]-region.left)/(region.right-region.left));vv=clamp((projected[1]-region.top)/(region.bottom-region.top));}
                 uv[dst*2]=((v%columns)*cell+2.5f+u*(cell-5))/(cell*columns);uv[dst*2+1]=((v/columns)*cell+2.5f+vv*(cell-5))/(cell*2);
@@ -262,9 +268,58 @@ public final class TripoSRPhotoTexture {
                 atlas.setPixels(row,0,cell,(v%columns)*cell,(v/columns)*cell+y,cell,1);
             }
             if(options.adaptiveMeshing)TripoHiddenTextureDenoiser.improve(atlas,cell,columns);
-            return new OfflineImageVolume.Result(new MeshData(Arrays.copyOf(outP,count*3),Arrays.copyOf(outN,count*3),Arrays.copyOf(uv,count*2),ids),atlas,method+" · profondeur de texture interpolée · photo "+Math.round(options.photoWeight*100)+" % sur surfaces visibles + couleurs IA cachées · atlas continu "+(cell*columns)+" × "+(cell*2)+(region==null?"":" · zone détail : texture dédiée "+cell+" × "+cell+" · projection stable")+(palette==null?"":" · raccord chromatique des tempes et du crâne"));
+            if(profiles&&TripoHiddenMaterial.improve(atlas,.90f,TripoProfileRepair.protectTop(p,head))>0)
+                method+=" · "+TripoSRSingleViewVolume.MATERIAL_METHOD;
+            if(profiles&&TripoChartBlend.correct(atlas,uv,ids,welded,count,.90f)>0)
+                method+=" · "+TripoSRSingleViewVolume.SEAM_METHOD;
+            return new OfflineImageVolume.Result(new MeshData(Arrays.copyOf(outP,count*3),Arrays.copyOf(outN,count*3),Arrays.copyOf(uv,count*2),ids),atlas,method+" · profondeur de texture interpolée · photo "+Math.round(options.photoWeight*100)+" % sur surfaces visibles + couleurs IA cachées · atlas continu "+(cell*columns)+" × "+(cell*2)+(region==null?"":" · zone détail : texture dédiée "+cell+" × "+cell+" · projection stable")+(palette==null?"":" · "+TripoSRSingleViewVolume.COLOR_METHOD));
         }catch(RuntimeException|Error e){atlas.recycle();throw e;}
     }
+    // Keep the original atlas coordinates. Evaluate each chart against its own
+    // old depth buffer, before moving the shell. Paint both sides of UV seams
+    // using the same continuous object-space mask, including the detail chart.
+    static int profileAtlas(MeshData mesh,Bitmap atlas,TripoProfileRepair.Detail detail,
+                            TripoHeadFrame head,float strength){
+        TripoHeadTexture palette=detail.palette(atlas,head,strength);
+        if(palette==null)return 0;
+        Maps maps=new Maps(mesh);
+        float[] b=maps.bounds,point=new float[3],surf=new float[2];
+        int cell=atlas.getHeight()/2,changed=0;
+        int[] row=new int[cell];
+        for(int chart=0;chart<7;chart++){
+            int v=chart==6?0:chart,ad=depthAxis(v),au=axisU(v),av=axisV(v);
+            float jump=6*(b[ad+3]-b[ad])/(MAP-1);
+            for(int y=0;y<cell;y++){
+                check();
+                float vv=clamp((y-2f)/(cell-5));
+                float line=chart==6?detail.top-vv*detail.height:
+                        b[av]+(flipV(v)?1-vv:vv)*(b[av+3]-b[av]);
+                if(av==1&&Math.abs(line-head.cy)>1.36f*head.ry)continue;
+                int col=chart%4*cell,py=chart/4*cell+y;
+                atlas.getPixels(row,0,cell,col,py,cell,1);
+                boolean dirty=false;
+                for(int x=0;x<cell;x++){
+                    if(row[x]==0xff303030)continue;
+                    float uu=clamp((x-2f)/(cell-5));
+                    point[au]=chart==6?detail.left+uu*detail.width:
+                            b[au]+(flipU(v)?1-uu:uu)*(b[au+3]-b[au]);
+                    point[av]=line;
+                    if(au==0&&Math.abs(point[0]-head.cx)>1.36f*head.rx)continue;
+                    float u=chart==6?coordinate(point[0],0,false,b):uu;
+                    float w=chart==6?coordinate(point[1],1,true,b):vv;
+                    if(!SurfaceDepthSampler.sample(maps.depths[v],maps.normalZ[v],MAP,u,w,jump,surf))continue;
+                    point[ad]=surf[0]*sign(v);
+                    float z=(point[2]-head.cz)/head.rz;
+                    if(z>.9f)continue;
+                    int c=paint(head,palette,point,row[x],0,0,strength);
+                    if(row[x]!=c){row[x]=c;dirty=true;changed++;}
+                }
+                if(dirty)atlas.setPixels(row,0,cell,col,py,cell,1);
+            }
+        }
+        return changed;
+    }
+
     /** Repaint only front-visible texels in existing planar charts. Both the
      * rear view and the full-resolution detail patch are kept byte for byte. */
     static int reproject(MeshData mesh,Bitmap atlas,Bitmap image,TripoDetailRegion region){

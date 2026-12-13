@@ -50,9 +50,10 @@ public final class TripoGlbRetouch {
                 if(ids[t]==ids[t+1]||ids[t+1]==ids[t+2]||ids[t+2]==ids[t])
                     throw new IOException("Triangle sans surface dans le GLB.");
         }
-        void scatter(MeshData mesh,float strength){
+        void scatter(MeshData mesh,float strength,TripoHeadFrame frame){
             float[] normals=OfflineMeshFinisher.normals(p,ids);
             TripoSurfacePolish.shade(p,ids,normals,strength);
+            if(frame!=null)TripoProfileRepair.shade(this,frame,normals,strength);
             for(int i=0;i<index.length;i++){
                 System.arraycopy(p,index[i]*3,mesh.getPositions(),i*3,3);
                 System.arraycopy(normals,index[i]*3,mesh.getNormals(),i*3,3);
@@ -60,38 +61,14 @@ public final class TripoGlbRetouch {
         }
     }
 
-    // The seventh chart is the original selected crop. Recover its natural aspect
-    // using the projection of its own vertices, not the square atlas cell.
-    private static boolean restoreFace(Context context,TripoLocalGlb model,Surface shape,float strength)throws Exception{
-        int cell=model.texture.getHeight()/2;
-        if(model.texture.getWidth()!=4*cell||model.extras.optBoolean("faceReliefUsed"))return false;
-        float[] uv=model.mesh.getTexCoords(),front=new float[shape.p.length/3*2];
-        Arrays.fill(front,-1);
-        double su=0,sv=0,sx=0,sy=0,suu=0,svv=0,sxu=0,syv=0;int n=0;
-        for(int i=0;i<shape.index.length;i++){
-            int at=shape.index[i];
-            float u=(uv[2*i]*4*cell-2*cell-2.5f)/(cell-5);
-            float v=(uv[2*i+1]*2*cell-cell-2.5f)/(cell-5);
-            if(u<0||u>1||v<0||v>1)continue;
-            front[2*at]=u;front[2*at+1]=v;
-            double x=shape.p[3*at],y=shape.p[3*at+1];
-            su+=u;sv+=v;sx+=x;sy+=y;suu+=u*u;svv+=v*v;sxu+=x*u;syv+=y*v;n++;
-        }
-        if(n<100||n*suu-su*su<1||n*svv-sv*sv<1)return false;
-        float width=(float)((n*sxu-sx*su)/(n*suu-su*su));
-        float height=(float)((sy*sv-n*syv)/(n*svv-sv*sv));
-        if(!(width>0&&height>0))return false;
-        Bitmap patch=Bitmap.createBitmap(model.texture,2*cell+2,cell+2,cell-4,cell-4);
-        try{
-            TripoFaceRelief face=TripoFaceLandmarks.estimateDetail(context,patch,width/height);
-            if(face==null)return false;
-            return face.fit(shape.p,shape.ids,front,width,.74f*strength);
-        }finally{patch.recycle();}
-    }
-
     /** Destination must be a new private staging file. Caller promotes it after cancellation checks. */
     public static JSONObject write(Context app,File input,File staging,Bitmap reference,boolean face,
                                    float strength,TripoSREngine.Progress progress)throws Exception{
+        return write(app,input,staging,reference,face,false,strength,progress);
+    }
+
+    public static JSONObject write(Context app,File input,File staging,Bitmap reference,boolean face,
+                                   boolean profiles,float strength,TripoSREngine.Progress progress)throws Exception{
         if(!(strength>0&&strength<=1))throw new IllegalArgumentException("Force de retouche invalide.");
         progress.check();progress.update("Lecture du relief et de la texture…");
         TripoLocalGlb model=TripoLocalGlb.read(input);
@@ -104,15 +81,32 @@ public final class TripoGlbRetouch {
             int moved=TripoSurfacePolish.apply(shape.p,shape.ids,strength);
             progress.check();
             boolean fitted=false;
+            boolean priorFace=info.optBoolean("faceReliefUsed");
+            boolean priorHead=info.optBoolean("headCompletionUsed");
+            TripoProfileRepair.Detail detail=null;
+            if((face&&!priorFace)||(profiles&&priorFace&&!priorHead)){
+                progress.update("Repérage du visage dans le gros plan intégré…");
+                detail=TripoProfileRepair.read(app,model,shape);
+            }
             float[] base=null;
-            if(face&&!info.optBoolean("faceReliefUsed")){
-                progress.update("Vérification du visage dans la texture intégrée…");
+            if(face&&!priorFace&&detail!=null){
                 base=shape.p.clone();
-                fitted=restoreFace(app,model,shape,strength)&&adjust(before,base,shape.p,shape.ids);
+                fitted=detail.face.fit(shape.p,shape.ids,detail.front,detail.width,.74f*strength)&&adjust(before,base,shape.p,shape.ids);
             }
 
             progress.check();progress.update("Contrôle des croisements entre les triangles…");
             TripoSurfaceCrossings.Report scan=TripoSurfaceCrossings.repair(before,shape.p,shape.ids);
+            TripoHeadFrame head=null;
+            boolean sculpted=false;
+            int sidePixels=0,bodyPixels=0,seamPixels=0;
+            if(profiles&&detail!=null&&priorFace&&!priorHead){
+                progress.check();progress.update("Estimation des profils et de la nuque…");
+                head=detail.frame(shape.p,true);
+                if(head!=null){
+                    sculpted=scan.verified&&scan.remaining==0&&TripoProfileRepair.sculpt(shape,head,strength);
+                    head.textureOnly=!sculpted;
+                }
+            }
             if(!scan.verified){fitted=false;moved=0;}
             else {
                 moved=0;
@@ -124,7 +118,7 @@ public final class TripoGlbRetouch {
                         if(shape.p[i]!=base[i]&&shape.p[i]!=before[i])retained++;
                     fitted=retained>=24;
                 }
-                shape.scatter(model.mesh,strength);
+
             }
             progress.check();
             int painted=0;
@@ -133,6 +127,18 @@ public final class TripoGlbRetouch {
                 painted=TripoSRPhotoTexture.reproject(model.mesh,model.texture,reference,
                         TripoDetailRegion.fromJson(info.optJSONArray("detailRegion")));
             }
+            if(profiles){
+                progress.check();progress.update("Raccord des couleurs sur les côtés et le dos…");
+                if(head!=null)sidePixels=TripoSRPhotoTexture.profileAtlas(model.mesh,model.texture,detail,head,strength);
+                if(!info.optBoolean("hiddenMaterialUsed"))
+                    bodyPixels=TripoHiddenMaterial.improve(model.texture,strength,TripoProfileRepair.protectTop(shape.p,head));
+            }
+            if(profiles&&!info.optBoolean("seamsAdjusted")){
+                progress.check();progress.update("Harmonisation des raccords de texture…");
+                seamPixels=TripoChartBlend.correct(model.texture,model.mesh.getTexCoords(),
+                        model.mesh.getIndices(),shape.index,shape.index.length,strength);
+            }
+            if(scan.verified)shape.scatter(model.mesh,strength,sculpted?head:null);
             MeshQualityReport report=MeshQualityReport.inspect(model.mesh);
             if(report.degenerateTriangles!=0)throw new IOException("Triangles invalides après retouche. Original conservé.");
             String version=app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName;
@@ -140,7 +146,18 @@ public final class TripoGlbRetouch {
             if(name.isEmpty())name="TripoSR";
             String summary="Retouche du GLB · "+(scan.verified?moved+" sommets modifiés · croisements détectés "+scan.original+" → "+scan.remaining:"relief conservé, contrôle non disponible")
                     +(fitted?" · "+TripoFaceRelief.METHOD:face&&!info.optBoolean("faceReliefUsed")?" · visage non confirmé":"")
-                    +(painted>0?" · photo de face recalée":" · texture d’origine conservée");
+                    +(painted>0?" · photo de face recalée":sidePixels+bodyPixels+seamPixels==0?" · texture d’origine conservée":"")
+                    +(sculpted?" · "+TripoSRSingleViewVolume.HEAD_METHOD:"")
+                    +(sidePixels>0?" · "+TripoSRSingleViewVolume.COLOR_METHOD:"")
+                    +(bodyPixels>0?" · "+TripoSRSingleViewVolume.MATERIAL_METHOD:"")
+                    +(seamPixels>0?" · "+TripoSRSingleViewVolume.SEAM_METHOD:"")
+                    +(profiles&&!sculpted&&!priorHead?" · forme du crâne conservée":"");
+            info.put("seamsAdjusted",info.optBoolean("seamsAdjusted")||seamPixels>0).put("seamPixels",seamPixels);
+            info.put("profileRepairRequested",profiles).put("profileRepairPixels",sidePixels)
+                    .put("profileShapeUsed",sculpted).put("hiddenMaterialPixels",bodyPixels)
+                    .put("headCompletionUsed",priorHead||sculpted)
+                    .put("headColorUsed",info.optBoolean("headColorUsed")||sidePixels>0)
+                    .put("hiddenMaterialUsed",info.optBoolean("hiddenMaterialUsed")||bodyPixels>0);
             info.put("crossingsVerified",scan.verified);
             if(scan.verified)info.put("crossingsBefore",scan.original).put("crossingsAfter",scan.remaining);
             info.put("sourceAppVersion",info.optString("appVersion")).put("appVersion",version)

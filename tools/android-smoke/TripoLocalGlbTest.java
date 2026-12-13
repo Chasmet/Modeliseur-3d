@@ -187,7 +187,8 @@ public final class TripoLocalGlbTest {
                     org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.net.Uri.class,android.net.Uri.fromFile(file)),
                     org.robolectric.util.ReflectionHelpers.ClassParameter.from(float.class,.9f),
                     org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
-                    org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false));
+                    org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,false),
+                    org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,true));
             java.util.concurrent.ExecutorService worker=org.robolectric.util.ReflectionHelpers.getField(activity,"worker");
             worker.submit(()->{}).get(25,java.util.concurrent.TimeUnit.SECONDS);
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
