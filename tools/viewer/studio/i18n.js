@@ -2723,6 +2723,306 @@ const dictionary = {
     "Combo no disponible para este modelo. Elige otro.",
     "السلسلة غير متاحة لهذا النموذج. اختر سلسلة أخرى.",
     "Combo indisponível neste modelo. Escolha outro."
+  ],
+  "Parc trop chargé. Retire un modèle ou réduis son maillage ou ses textures.": [
+    "Park overloaded. Remove a model or reduce its mesh or textures.",
+    "Parque sobrecargado. Quita un modelo o reduce su malla o texturas.",
+    "الحديقة مكتظة. أزل نموذجًا أو قلل شبكته أو قوامه.",
+    "Parque sobrecarregado. Remova um modelo ou reduza sua malha ou texturas."
+  ],
+  "Place ton modèle à la place du cheval d’essai. Ouvre ensuite un bipède pour le piloter.": [
+    "Replace the demo horse with your model. Then open a biped to ride it.",
+    "Sustituye el caballo de prueba por tu modelo. Abre un bípedo para montarlo.",
+    "استبدل حصان التجربة بنموذجك ثم افتح شخصية ثنائية الأرجل لركوبه.",
+    "Substitua o cavalo de teste por seu modelo. Depois abra um bípede para montá-lo."
+  ],
+  "Place ton modèle à la place du dragon d’essai. Ouvre ensuite un bipède pour le piloter.": [
+    "Replace the demo dragon with your model. Then open a biped to ride it.",
+    "Sustituye el dragón de prueba por tu modelo. Abre un bípedo para montarlo.",
+    "استبدل تنين التجربة بنموذجك ثم افتح شخصية ثنائية الأرجل لركوبه.",
+    "Substitua o dragão de teste por seu modelo. Depois abra um bípede para montá-lo."
+  ],
+  "Place ton modèle à la place du véhicule d’essai. Ouvre ensuite un bipède pour le piloter.": [
+    "Replace the demo vehicle with your model. Then open a biped to drive it.",
+    "Sustituye el vehículo de prueba por tu modelo. Abre un bípedo para conducirlo.",
+    "استبدل مركبة التجربة بنموذجك ثم افتح شخصية ثنائية الأرجل لقيادتها.",
+    "Substitua o veículo de teste por seu modelo. Depois abra um bípede para pilotá-lo."
+  ],
+  "Place ce modèle dans le décor puis ouvre un autre personnage. Les visiteurs marins nagent dans le lac.": [
+    "Place this model in the scene, then open another character. Marine visitors swim in the lake.",
+    "Coloca este modelo en la escena y abre otro personaje. Los visitantes marinos nadan en el lago.",
+    "ضع هذا النموذج في المشهد ثم افتح شخصية أخرى. تسبح الزوار البحرية في البحيرة.",
+    "Coloque este modelo no cenário e abra outro personagem. Visitantes marinhos nadam no lago."
+  ],
+  "Ajouté. Ouvre un autre GLB ou démarre la manette.": [
+    "Added. Open another GLB or start the controller.",
+    "Añadido. Abre otro GLB o inicia el mando.",
+    "تمت الإضافة. افتح GLB آخر أو شغّل وحدة التحكم.",
+    "Adicionado. Abra outro GLB ou inicie o controle."
+  ],
+  "Visiteur indisponible": [
+    "Visitor unavailable",
+    "Visitante no disponible",
+    "الزائر غير متاح",
+    "Visitante indisponível"
+  ],
+  "Touche deux boutons pour échanger leurs places dans ce mode. Les flèches d’esquive gardent leur direction.": [
+    "Tap two buttons to swap positions in this mode. Dodge arrows keep their direction.",
+    "Pulsa dos botones para intercambiar posiciones. Las flechas de esquiva conservan su dirección.",
+    "اضغط زرين لتبديل موضعيهما في هذا الوضع. تحتفظ أسهم التفادي باتجاهها.",
+    "Toque em dois botões para trocar suas posições. As setas de esquiva mantêm a direção."
+  ],
+  "Rétablir les touches de ce mode": [
+    "Reset controls for this mode",
+    "Restablecer controles de este modo",
+    "استعادة أدوات التحكم لهذا الوضع",
+    "Restaurar controles deste modo"
+  ],
+  "Le navigateur conserve ce réglage pour cette session seulement.": [
+    "The browser keeps this setting for this session only.",
+    "El navegador conserva este ajuste solo durante esta sesión.",
+    "يحتفظ المتصفح بهذا الإعداد لهذه الجلسة فقط.",
+    "O navegador mantém este ajuste somente nesta sessão."
+  ],
+  "Joystick à droite": [
+    "Joystick on right",
+    "Joystick a la derecha",
+    "عصا التحكم يمينًا",
+    "Joystick à direita"
+  ],
+  "Joystick à gauche": [
+    "Joystick on left",
+    "Joystick a la izquierda",
+    "عصا التحكم يسارًا",
+    "Joystick à esquerda"
+  ],
+  "Sprint par appui": [
+    "Tap-to-sprint",
+    "Esprint por toque",
+    "عدو بالضغط",
+    "Corrida por toque"
+  ],
+  "Sprint maintenu": [
+    "Hold-to-sprint",
+    "Esprint mantenido",
+    "عدو بالضغط المطول",
+    "Corrida ao segurar"
+  ],
+  "Départ": [
+    "Start",
+    "Inicio",
+    "بداية",
+    "Início"
+  ],
+  "Avance tout droit pour franchir les obstacles.": [
+    "Move straight ahead to cross obstacles.",
+    "Avanza recto para superar obstáculos.",
+    "تقدم مباشرة لاجتياز العوائق.",
+    "Avance em linha reta para transpor obstáculos."
+  ],
+  "Barrière": [
+    "Barrier",
+    "Barrera",
+    "حاجز",
+    "Barreira"
+  ],
+  "Avance droit vers la barrière pour la franchir.": [
+    "Move straight toward the barrier to cross it.",
+    "Avanza recto hacia la barrera para superarla.",
+    "تقدم مباشرة نحو الحاجز لاجتيازه.",
+    "Avance diretamente até a barreira para transpô-la."
+  ],
+  "Fossé": [
+    "Gap",
+    "Foso",
+    "فجوة",
+    "Vala"
+  ],
+  "Avance vers le fossé pour sauter automatiquement.": [
+    "Move toward the gap to jump automatically.",
+    "Avanza hacia el foso para saltar automáticamente.",
+    "تقدم نحو الفجوة للقفز تلقائيًا.",
+    "Avance até a vala para saltar automaticamente."
+  ],
+  "Plateforme": [
+    "Platform",
+    "Plataforma",
+    "منصة",
+    "Plataforma"
+  ],
+  "Monte dessus au bord et laisse-toi transporter.": [
+    "Step onto it at the edge and ride along.",
+    "Sube por el borde y déjate transportar.",
+    "اصعد عليها عند الحافة ودعها تنقلك.",
+    "Suba pela borda e deixe-se transportar."
+  ],
+  "Arbre": [
+    "Tree",
+    "Árbol",
+    "شجرة",
+    "Árvore"
+  ],
+  "Grimpe puis déplace-toi sur la branche.": [
+    "Climb, then move along the branch.",
+    "Trepa y muévete por la rama.",
+    "تسلق ثم تحرك على الغصن.",
+    "Suba e mova-se pelo galho."
+  ],
+  "Liane": [
+    "Vine",
+    "Liana",
+    "كرمة",
+    "Cipó"
+  ],
+  "Prends de l’élan et lâche au bon moment.": [
+    "Build momentum and release at the right moment.",
+    "Toma impulso y suelta en el momento adecuado.",
+    "اكتسب الزخم وأفلت في الوقت المناسب.",
+    "Pegue impulso e solte no momento certo."
+  ],
+  "Mur": [
+    "Wall",
+    "Muro",
+    "جدار",
+    "Muro"
+  ],
+  "Grimpe en haut du mur ou lâche la prise.": [
+    "Climb to the top of the wall or release your grip.",
+    "Sube al muro o suelta el agarre.",
+    "تسلق إلى قمة الجدار أو أفلت قبضتك.",
+    "Suba até o topo do muro ou solte o apoio."
+  ],
+  "Falaise": [
+    "Cliff",
+    "Acantilado",
+    "جرف",
+    "Penhasco"
+  ],
+  "Monte jusqu’au sommet de la falaise.": [
+    "Climb to the top of the cliff.",
+    "Sube hasta la cima del acantilado.",
+    "تسلق إلى قمة الجرف.",
+    "Suba até o topo do penhasco."
+  ],
+  "Monte ou tire le joystick vers toi pour redescendre.": [
+    "Climb or pull the joystick toward you to descend.",
+    "Sube o tira del joystick hacia ti para bajar.",
+    "تسلق أو اسحب عصا التحكم نحوك للنزول.",
+    "Suba ou puxe o joystick para descer."
+  ],
+  "Accroche-toi, puis monte ou descends.": [
+    "Grab on, then climb or descend.",
+    "Agárrate y sube o baja.",
+    "تعلق ثم اصعد أو انزل.",
+    "Segure-se e suba ou desça."
+  ],
+  "Pont suspendu": [
+    "Suspension bridge",
+    "Puente colgante",
+    "جسر معلق",
+    "Ponte suspensa"
+  ],
+  "Traverse la rivière.": [
+    "Cross the river.",
+    "Cruza el río.",
+    "اعبر النهر.",
+    "Atravesse o rio."
+  ],
+  "Relief": [
+    "Terrain relief",
+    "Relieve",
+    "تضاريس",
+    "Relevo"
+  ],
+  "Teste les changements de pente.": [
+    "Test slope changes.",
+    "Prueba los cambios de pendiente.",
+    "اختبر تغيرات الانحدار.",
+    "Teste mudanças de inclinação."
+  ],
+  "Lac": [
+    "Lake",
+    "Lago",
+    "بحيرة",
+    "Lago"
+  ],
+  "Plonge ou remonte pour varier la profondeur.": [
+    "Dive or surface to vary depth.",
+    "Sumérgete o sube para variar la profundidad.",
+    "اغص أو اصعد لتغيير العمق.",
+    "Mergulhe ou suba para variar a profundidade."
+  ],
+  "Piste": [
+    "Runway",
+    "Pista",
+    "مدرج",
+    "Pista"
+  ],
+  "La piste se prolonge devant toi.": [
+    "The runway extends ahead of you.",
+    "La pista se extiende ante ti.",
+    "يمتد المدرج أمامك.",
+    "A pista se estende à sua frente."
+  ],
+  "Nage en profondeur et teste les esquives dans le lac.": [
+    "Swim at depth and test dodges in the lake.",
+    "Nada en profundidad y prueba esquivas en el lago.",
+    "اسبح في العمق واختبر التفادي في البحيرة.",
+    "Nade em profundidade e teste esquivas no lago."
+  ],
+  "Dirige au joystick. Depuis un bipède, tu peux aussi embarquer et descendre.": [
+    "Steer with the joystick. With a biped, you can also board and dismount.",
+    "Dirige con joystick. Con un bípedo también puedes embarcar y bajar.",
+    "وجّه بعصا التحكم. مع شخصية ثنائية الأرجل يمكنك أيضًا الصعود والنزول.",
+    "Dirija com o joystick. Com um bípede, você também pode embarcar e descer."
+  ],
+  "Retour au lac": [
+    "Return to lake",
+    "Volver al lago",
+    "العودة للبحيرة",
+    "Voltar ao lago"
+  ],
+  "Prêt pour la plongée.": [
+    "Ready to dive.",
+    "Listo para sumergirse.",
+    "جاهز للغوص.",
+    "Pronto para mergulhar."
+  ],
+  "Replacer": [
+    "Reposition",
+    "Recolocar",
+    "إعادة التموضع",
+    "Reposicionar"
+  ],
+  "Véhicule replacé.": [
+    "Vehicle repositioned.",
+    "Vehículo recolocado.",
+    "تمت إعادة تموضع المركبة.",
+    "Veículo reposicionado."
+  ],
+  "Choisis un départ ou explore librement au joystick. Les deux premiers sauts sont automatiques.": [
+    "Choose a start or explore freely with the joystick. The first two jumps are automatic.",
+    "Elige un inicio o explora libremente con joystick. Los dos primeros saltos son automáticos.",
+    "اختر بداية أو استكشف بحرية بعصا التحكم. القفزتان الأوليان تلقائيتان.",
+    "Escolha um início ou explore livremente com o joystick. Os dois primeiros saltos são automáticos."
+  ],
+  "Montures et véhicules": [
+    "Mounts and vehicles",
+    "Monturas y vehículos",
+    "مطايا ومركبات",
+    "Montarias e veículos"
+  ],
+  "Touche le bouton doré pour embarquer.": [
+    "Tap the gold button to board.",
+    "Pulsa el botón dorado para embarcar.",
+    "اضغط الزر الذهبي للصعود.",
+    "Toque no botão dourado para embarcar."
+  ],
+  "Grimpe et équilibre": [
+    "Climbing and balance",
+    "Escalada y equilibrio",
+    "تسلق وتوازن",
+    "Escalada e equilíbrio"
   ]
 };
 const langs=['en','es','ar','pt'];
