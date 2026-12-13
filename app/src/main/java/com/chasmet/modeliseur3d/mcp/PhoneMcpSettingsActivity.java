@@ -55,7 +55,7 @@ public final class PhoneMcpSettingsActivity extends AppCompatActivity {
         com.chasmet.modeliseur3d.SyncUi.icon(heading,com.chasmet.modeliseur3d.R.drawable.sync_lien,false);
         layout.addView(heading);
         text(layout,"Serveur MCP du téléphone",16);
-        text(layout,"Les images, le calcul 3D et les modèles restent sur ce téléphone. Qualité Précis + IS-Net par défaut, comme dans l’atelier manuel.",16);
+        text(layout,"Le calcul 3D s’effectue sur le téléphone. Si tu actives Sync Lien, les images reçues et les GLB peuvent transiter par le relais ou être accessibles à un client MCP autorisé. N’active ce service que pour une connexion de confiance.",16);
         direct=new CheckBox(this);direct.setText("Serveur direct sur ce téléphone · sans relais");
         direct.setChecked(PhoneMcpSettings.direct(this));layout.addView(direct);
         button(layout,"Configurer la connexion automatiquement",this::enableAutomatic);
@@ -200,8 +200,8 @@ public final class PhoneMcpSettingsActivity extends AppCompatActivity {
     }
     private void battery() {
         if(Build.VERSION.SDK_INT<23) {refresh();return;}
-        try {startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}
-        catch(RuntimeException e) {startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}
+        try {startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}
+        catch(RuntimeException e) {startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
     }
     @Override protected void onResume() {super.onResume();if(state!=null)refresh();}
     @Override protected void onDestroy() {screen.removeCallbacksAndMessages(null);files.shutdownNow();super.onDestroy();}
