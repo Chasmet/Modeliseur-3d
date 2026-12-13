@@ -74,6 +74,10 @@ tasks.register('downloadAnimeSegmentationModel') {
     }
 }
 
+def reviewCodeHash = System.getenv('SYNC3D_REVIEW_CODE_SHA256') ?: ''
+if (!reviewCodeHash.matches('(?:[a-f0-9]{64})?')) {
+    throw new GradleException('SYNC3D_REVIEW_CODE_SHA256 must be a SHA-256 hex digest')
+}
 def playBillingPublicKey = System.getenv('SYNC3D_BILLING_PUBLIC_KEY') ?: ''
 if (!playBillingPublicKey.matches('[A-Za-z0-9+/=]*')) {
     throw new GradleException('SYNC3D_BILLING_PUBLIC_KEY invalide (Base64 attendu)')
@@ -152,6 +156,7 @@ android {
         versionCode 83
         versionName '6.19.0'
 
+        buildConfigField 'String', 'SYNC3D_REVIEW_CODE_SHA256', '"' + reviewCodeHash + '"'
         buildConfigField 'String', 'SYNC3D_BILLING_PUBLIC_KEY', '"' + playBillingPublicKey + '"'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
