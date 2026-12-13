@@ -2,14 +2,12 @@ SYNC3D — COMPOSANTS TIERS
 
 1. IS-Net Anime / Anime Segmentation
 Projet d'origine : SkyTNT/anime-segmentation
-Modèle embarqué : variante ONNX FP32 publiée par onnx-community/anime-seg-ONNX
-Taille du modèle embarqué : 176 068 431 octets
-Licence du projet et du modèle d'origine : Apache License 2.0.
-Source officielle : https://huggingface.co/skytnt/anime-seg
-Conversion : https://huggingface.co/onnx-community/anime-seg-ONNX/tree/25f233dc9f60e116dc79a5ba7e9575585388a36f
-La provenance et les droits de redistribution de cette conversion précise restent à confirmer avant publication commerciale.
-
-Le réseau est utilisé localement pour détourer les personnages dessinés. La variante FP32 remplace la variante INT8 dont l'opérateur ConvInteger n'était pas disponible sur certains téléphones Android.
+Poids ONNX officiels : https://huggingface.co/skytnt/anime-seg
+Fichier isnetis.onnx, révision a0a563c41338cbe0d23dfb4bfc3e243c518e5768.
+SHA-256 : f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99
+Taille : 176 069 933 octets.
+Licence : Apache License 2.0 (texte dans licenses/isnet-anime-Apache-2.0.txt).
+Le réseau effectue le détourage local. La version Google Play utilise le fichier ONNX publié par l'auteur, sans modification de ses poids. Deux tests synthétiques sur CPU ont comparé ses masques à la conversion précédente, avec erreur maximale nulle. Cela ne constitue pas un test de qualité sur Android.
 
 2. Depth Anything V2 Small
 Projet : DepthAnything/Depth-Anything-V2
