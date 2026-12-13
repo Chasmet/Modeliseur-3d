@@ -2207,6 +2207,48 @@ const dictionary = {
     "Desactiva la altura si tu juego ya gestiona la trayectoria vertical. Afecta la copia exportada y la vista previa. El mando siempre conserva un salto visible.",
     "عطّل الارتفاع إذا كانت لعبتك تدير المسار العمودي. يؤثر الإعداد على النسخة المصدرة والمعاينة. تحتفظ وحدة التحكم بقفزة مرئية دائمًا.",
     "Desative a altura se o jogo já controla a trajetória vertical. Afeta a cópia exportada e a prévia. O controle sempre mantém um salto visível."
+  ],
+  "Pour essayer une monture, choisis un bipède puis Sync Terrain · Tester. Approche-toi ou touche la carte pour choisir un point de départ. Le décor reste indépendant du GLB exporté.": [
+    "To try a mount, choose a biped then Sync Playground · Test. Approach it or tap the map to select a starting point. The scene is independent of the exported GLB.",
+    "Para probar una montura, elige un bípedo y Sync Terreno · Probar. Acércate o toca el mapa para elegir un punto de partida. La escena es independiente del GLB exportado.",
+    "لتجربة مطية اختر ثنائي الأرجل ثم Sync الساحة · اختبار. اقترب أو اضغط الخريطة لاختيار نقطة البداية. المشهد مستقل عن ملف GLB المصدر.",
+    "Para testar uma montaria, escolha um bípede e Sync Terreno · Testar. Aproxime-se ou toque no mapa para escolher um ponto de partida. O cenário é independente do GLB exportado."
+  ],
+  "Sync Motion anime tes GLB. Avec Sync Auto, sélectionne les mouvements à exporter. Avec Sync Terrain, teste-les à la manette.": [
+    "Sync Motion animates your GLB files. Select motions to export with Sync Auto. Test them using the controller in Sync Playground.",
+    "Sync Motion anima tus GLB. Con Sync Auto, selecciona los movimientos que exportar. Pruébalos con el mando en Sync Terreno.",
+    "يحرّك Sync Motion ملفات GLB. اختر الحركات للتصدير باستخدام Sync Auto واختبرها بوحدة التحكم في Sync الساحة.",
+    "Sync Motion anima seus GLBs. Selecione os movimentos para exportar no Sync Auto. Teste-os com o controle no Sync Terreno."
+  ],
+  "Tout est coché au départ. Touche Aucun pour repartir de zéro, puis coche tes mouvements. La flèche de lecture joue un aperçu sans changer la sélection.": [
+    "Everything is selected initially. Tap None to start over, then select your motions. The play arrow previews a motion without changing the selection.",
+    "Todo está marcado al principio. Pulsa Ninguno para empezar de cero y elige tus movimientos. La flecha reproduce una vista previa sin cambiar la selección.",
+    "كل الحركات محددة في البداية. اضغط لا شيء للبدء من جديد ثم اختر حركاتك. يعرض سهم التشغيل معاينة دون تغيير التحديد.",
+    "Tudo está marcado inicialmente. Toque em Nenhum para começar do zero e selecione seus movimentos. A seta reproduz uma prévia sem alterar a seleção."
+  ],
+  "Avec Sync Packs, sélectionne plusieurs gestes en une seule fois. Avec Sync Manuel, règle la vitesse de chaque animation et vérifie le squelette.": [
+    "With Sync Packs, select multiple motions at once. In Sync Manual, adjust each animation speed and check the skeleton.",
+    "Con Sync Packs, elige varios movimientos a la vez. En Sync Manual, ajusta la velocidad de cada animación y revisa el esqueleto.",
+    "اختر عدة حركات دفعة واحدة في Sync الحزم. اضبط سرعة كل حركة وتحقق من الهيكل في Sync اليدوي.",
+    "No Sync Packs, selecione vários movimentos de uma vez. No Sync Manual, ajuste a velocidade de cada animação e confira o esqueleto."
+  ],
+  "À la manette, dirige le joystick du pouce gauche et maintiens Sprint à droite. Dans Gestes → Touches, permute les boutons, change le joystick de côté ou active le sprint par appui.": [
+    "Use the joystick with your left thumb and hold Sprint on the right. In Gestures → Controls, swap buttons, switch joystick side or enable tap-to-sprint.",
+    "Usa el joystick con el pulgar izquierdo y mantén Esprint a la derecha. En Gestos → Controles, intercambia botones, cambia el joystick de lado o activa el esprint por toque.",
+    "استخدم عصا التحكم بالإبهام الأيسر واضغط مطولًا على العدو السريع يمينًا. في الإيماءات ← أدوات التحكم بدّل الأزرار أو جهة العصا أو فعّل العدو بالضغط.",
+    "Use o joystick com o polegar esquerdo e segure Corrida rápida à direita. Em Gestos → Controles, troque os botões, mude o lado do joystick ou ative corrida por toque."
+  ],
+  "Avec le singe, ouvre Arbres pour t’accrocher. Avance le long des branches ou choisis Grimper. Pour les oiseaux et les dragons, Vol lance le décollage et Atterrir lance la descente.": [
+    "With the ape, open Trees to grab on. Move along branches or choose Climb. For birds and dragons, Flight starts takeoff and Land starts descent.",
+    "Con el simio, abre Árboles para agarrarte. Avanza por las ramas o elige Trepar. Para aves y dragones, Vuelo inicia el despegue y Aterrizar el descenso.",
+    "مع القرد افتح الأشجار للتعلق. تحرك على الأغصان أو اختر تسلق. للطيور والتنانين يبدأ الطيران الإقلاع ويبدأ الهبوط النزول.",
+    "Com o macaco, abra Árvores para se agarrar. Avance pelos galhos ou escolha Subir. Para aves e dragões, Voo inicia a decolagem e Pousar inicia a descida."
+  ],
+  "Dans Sync Parc, ajoute un cheval, un dragon, un véhicule ou un visiteur. Sur le terrain, la carte donne accès aux ateliers. Avance vers la barrière et le petit vide pour les franchir automatiquement. Près d’une prise ou d’un véhicule, touche le bouton qui apparaît.": [
+    "In Sync Park, add a horse, dragon, vehicle or visitor. The playground map gives access to workshops. Move toward the barrier or small gap to cross automatically. Near a grip or vehicle, tap the button that appears.",
+    "En Sync Parque, añade un caballo, dragón, vehículo o visitante. El mapa del terreno da acceso a los talleres. Avanza hacia la barrera o hueco para cruzar automáticamente. Cerca de un agarre o vehículo, pulsa el botón que aparece.",
+    "في Sync الحديقة أضف حصانًا أو تنينًا أو مركبة أو زائرًا. تتيح خريطة الساحة الوصول إلى الورش. تقدم نحو الحاجز أو الفجوة الصغيرة لاجتيازهما تلقائيًا. قرب نقطة إمساك أو مركبة اضغط الزر الظاهر.",
+    "No Sync Parque, adicione cavalo, dragão, veículo ou visitante. O mapa do terreno dá acesso às oficinas. Avance até a barreira ou pequeno vão para atravessar automaticamente. Perto de um apoio ou veículo, toque no botão que aparece."
   ]
 };
 const langs=['en','es','ar','pt'];
@@ -2216,6 +2258,11 @@ export function localizeStatic(){
   const lang=language();document.documentElement.lang=lang;
   // Do not mirror 3D coordinates, controller axes or spatial left/right actions.
   if(lang==='ar')document.body.classList.add('locale-ar');
+  // Translate full help paragraphs before their individual inline emphasis nodes.
+  for(const p of document.querySelectorAll('#helpPanel p,#parkPanel p')){
+    const original=p.textContent.trim(), translated=t(original);
+    if(translated!==original)p.textContent=translated;
+  }
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
   for(const node of nodes){
