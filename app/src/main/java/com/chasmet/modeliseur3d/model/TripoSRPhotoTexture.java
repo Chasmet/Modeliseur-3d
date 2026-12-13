@@ -135,6 +135,13 @@ public final class TripoSRPhotoTexture {
         FrontProjection(MeshData mesh,Bitmap image,TripoDetailRegion region){maps=new Maps(mesh,true);photo=new Photo(image,maps,region);photo.register(maps);}
         public boolean source(float x,float y,float[] out){return photo.project(x,y,maps,out,transform);}
         public boolean visible(float x,float y,float z){return maps.visibleFront(x,y,z);}
+        public float width(TripoDetailRegion region) {
+            float[] a=new float[2],b=new float[2];
+            float mid=(region.top+region.bottom)*.5f;
+            if(!photo.unproject(region.left,mid,maps,a,transform) ||
+                    !photo.unproject(region.right,mid,maps,b,transform))return 0;
+            return b[0]-a[0];
+        }
         public float height(){return maps.bounds[4]-maps.bounds[1];}
     }
     public static FrontProjection frontProjection(MeshData mesh,Bitmap image,TripoDetailRegion region){return new FrontProjection(mesh,image,region);}

@@ -1,3 +1,24 @@
+# Modéliseur 3D 6.8.0 · Relief du visage hors ligne
+
+**Nouveau dans 1 photo** — Touche **Améliorer un visage / détail**, cadre un visage de face et choisis **Visage**. Le calcul local combine les 468 repères de Face Mesh, TripoSR et Depth Anything V2. Pour une autre zone, choisis **Autre détail**. [Fonctionnement et contrôles](docs/TRIPO_VISAGE_680.md).
+
+Application Android ARM64. Les modèles TripoSR, IS-Net et Depth Anything V2 sont embarqués dans l’APK. Les fonctions de reconstruction et de lecture des GLB déjà enregistrés restent utilisables en mode avion. Le catalogue distant, les mises à jour GitHub et la connexion facultative à ChatGPT nécessitent un réseau.
+
+## Créer un modèle
+
+- **1 photo** ouvre TripoSR. Cadre le sujet entier sur un fond simple ou utilise un PNG transparent. Pour donner plus de place à un visage dans la texture, ouvre les réglages avancés et sélectionne un gros plan. L’IA estime les parties cachées.
+- **4 photos** ouvre Fusion 360°. Utilise une seule pose et une distance constante. Sélectionne les quatre fichiers ensemble, puis touche deux vignettes pour échanger leurs places. Vérifie la face, le dos et les profils droit et gauche avant de valider. Compare les silhouettes avant le calcul long.
+- **Rapide** sert à vérifier les formes, **Équilibré** est le préréglage initial de Fusion et **Précis** affine le maillage. Le résultat varie selon la mémoire disponible. L’atelier peut limiter le calcul si Android signale un manque de mémoire, une chauffe ou le mode économie d’énergie.
+- Laisse l’atelier ouvert. Touche le statut pour lire les détails. Après le calcul, ouvre le résultat dans le lecteur ou exporte le fichier GLB. Les anciens GLB restent dans **Mes créations**. Les photos de travail sont communes aux modes de l’atelier.
+
+## Installation et contrôles
+
+Utilise l’[APK signé des versions officielles](https://github.com/Chasmet/Modeliseur-3d/releases/latest) ou **Réglages → Vérifier les mises à jour**. Ne désinstalle pas l’application. Le package reste `com.chasmet.modeliseur3d` et le code de version passe de 69 à 70. Les artefacts de test de la branche principale peuvent avoir une autre signature.
+
+Les [notes de version](release-notes/6.7.0.md) et le [protocole de test Android](docs/ATELIER_LOCAL_670.md) décrivent le parcours de validation. Les sections historiques ci-dessous conservent les détails des précédentes versions.
+
+---
+
 # Modéliseur 3D 6.6.4 — amélioration locale TripoSR
 
 Cette version conserve les moteurs et les modèles précédents. Dans l'atelier **TripoSR · 1 seule image**, la nouvelle case **Précision 3D adaptative + finition des faces cachées** est activée par défaut. Elle recherche une grille de maillage adaptée au budget de triangles au lieu de multiplier les réductions fixes de 20 %. Un filtre de couleur léger, bilatéral, ne traite que les vues cachées estimées par l'IA : la face photographiée et le gros plan ne sont pas lissés par ce filtre.
