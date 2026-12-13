@@ -13,9 +13,9 @@ def segmentationModelTemporary = file(
         'src/main/assets/models/isnet_anime_fp32.onnx.part'
 )
 def segmentationModelUrl =
-        'https://huggingface.co/onnx-community/anime-seg-ONNX/resolve/25f233dc9f60e116dc79a5ba7e9575585388a36f/onnx/model.onnx?download=true'
+        'https://huggingface.co/skytnt/anime-seg/resolve/a0a563c41338cbe0d23dfb4bfc3e243c518e5768/isnetis.onnx?download=true'
 def segmentationModelSha256 =
-        '6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba'
+        'f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99'
 def ciDebugKeystorePath = System.getenv('MODELISEUR_DEBUG_KEYSTORE')
 def hasCiDebugKeystore = ciDebugKeystorePath != null
         && !ciDebugKeystorePath.trim().isEmpty()
