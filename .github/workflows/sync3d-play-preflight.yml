@@ -37,7 +37,7 @@ jobs:
           npm ci --prefix tools/viewer --ignore-scripts
           npm run studio --prefix tools/viewer
       - name: Compile sources and run trial tests (no model payload, no release)
-        run: ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest --tests 'com.chasmet.modeliseur3d.billing.TrialClockTest'
+        run: ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
