@@ -19,6 +19,7 @@
   <div id="sources" class="row">
     <button id="open" class="dark"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/></svg>Importer du téléphone</button>
     <button id="creations" class="soft">Mes créations</button>
+    <button id="park" class="soft" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zm6-3v15m8-12v15"/></svg>Parc<b id="parkCount"></b></button>
     <input type="file" id="file" hidden>
   </div>
   <div id="notice" role="status" hidden></div>
@@ -84,6 +85,15 @@
       <div id="families"></div>
       <button id="newDemo" class="soft">Essayer un modèle du studio</button>
     </div>
+    <div id="parkPanel" hidden>
+      <p class="sub" id="parkHint"></p>
+      <button class="primary" id="parkAdd"></button>
+      <p id="parkStatus" role="status"></p>
+      <div id="parkList"></div>
+      <div class="row"><button id="parkDemo" class="soft">Modèles d’essai</button><button id="parkImport" class="dark">Importer un GLB</button></div>
+      <p class="sub">Les copies restent dans le décor pendant cette session. Exporte tes animations avant de changer de modèle. Ouvrir reprend le squelette avec la liste du studio.</p>
+      <p class="sub">Pour essayer une monture, choisis un bipède puis <b>Tester à la manette</b>. Approche-toi ou touche la carte pour choisir un point de départ. Le décor reste indépendant du GLB exporté.</p>
+    </div>
     <div id="helpPanel" hidden>
       <p>Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.</p>
       <button id="browse" class="dark">Autre sélecteur de fichiers</button>
@@ -93,6 +103,8 @@
       <p>Avec Coups, règle les poings et les pieds séparément. Pour les exporter, coche Série poings ou Série pieds dans Action. Le pack Séries de coups sélectionne les deux.</p>
       <p>À la manette, dirige le joystick du pouce gauche et maintiens <b>Sprint</b> à droite. Dans <b>Gestes → Touches</b>, permute les boutons, change le joystick de côté ou active le sprint par appui.</p>
       <p>Avec le singe, ouvre <b>Arbres</b> pour t’accrocher. Avance le long des branches ou choisis <b>Grimper</b>. Pour les oiseaux et les dragons, <b>Vol</b> lance le décollage et <b>Atterrir</b> lance la descente.</p>
+      <p>Dans <b>Parc</b>, ajoute un cheval, un dragon, un véhicule ou un visiteur. Sur le terrain, la carte donne accès aux ateliers. Avance vers la barrière et le petit vide pour les franchir automatiquement. Près d’une prise ou d’un véhicule, touche le bouton qui apparaît.</p>
+      <p>Les profils marins démarrent dans le lac. En manette, utilise Plonger et Remonter. Les véhicules ont leurs propres commandes. Pour refaire un ancien squelette sur une copie, ouvre Manuel puis Ajuster.</p>
       <p>Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Le décor et les commandes restent dans la manette.</p>
       <p id="meta" class="sub"></p>
       <button id="demo" class="soft">Reprendre le robot d’essai</button>
@@ -103,6 +115,7 @@
       <div id="sliders"></div>
       <label><input type="checkbox" id="lift" checked>Saut avec hauteur</label>
       <p class="sub">Désactive la hauteur si ton jeu gère déjà la trajectoire verticale. Le réglage agit sur la copie exportée et l’aperçu. La console conserve toujours un saut visible.</p>
+      <button id="rerig" class="soft" hidden>Créer une copie avec un nouveau squelette</button>
       <button id="reorient" class="soft" hidden>Revoir la position du modèle</button>
       <button id="defaultRig" class="soft">Valeurs de départ</button>
     </div>

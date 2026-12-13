@@ -2,16 +2,11 @@ import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {robot} from './robot.js';
+import {sampleBody,make,measureSupport,attach,parkInstance} from './pipeline.js';
+import {parkMenu,slots} from './park.js';
 import {inspect,writeGLB,staticCopy} from './codec.js';
-import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile,treeClips} from './profiles.js';
+import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile,treeClips,isBiped,isMarine,isMechanical,groundDemo} from './profiles.js';
 import {buildPicker,orientationHint} from './picker.js';
-import {animalRig} from './animal-rig.js';
-import {animalClip} from './animal-motions.js';
-import {animalDemo} from './animal-demo.js';
-import {bipedDemo} from './biped-demo.js';
-import {autoRig} from './rig.js';
-import {makeClip,floorSamples} from './motions.js';
 import {editSeries,readSeries} from './combat.js';
 import {openConsole} from './console.js';
 
@@ -76,7 +71,7 @@ function rotate(profile){
   if(!orbit)return;
   side=profile;$('angle').textContent=side?'Trois quarts':'Côté';
   // Center the model above the console button.
-  const animal=isAnimal(project?.profile),wide=hasWings(project?.profile);
+  const animal=project&&!isBiped(project.profile),wide=hasWings(project?.profile)||isMechanical(project?.profile);
   const height=animal?project.height:1.8;
   const range=animal?Math.max(wide?4.3:3.85,(wide?5.5:4.7)/camera.aspect):Math.max(4.05,3.8/camera.aspect);
   const yaw=profile?Math.PI/2:wide?.47:animal?.9:.39;
@@ -257,7 +252,7 @@ function frameModel(p){
   model.updateMatrixWorld(true);
   const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3());
   const size=box.getSize(new T.Vector3());
-  const scale=isAnimal(p.profile)
+  const scale=!isBiped(p.profile)
     ? Math.min(1.7/Math.max(size.y,.00001),2.64/Math.max(.00001,size.x,size.z))
     : 1.8/Math.max(.00001,size.y);
   p.height=size.y*scale;
@@ -277,13 +272,8 @@ function frameModel(p){
   showProfile(p.profile);
   $('fileName').textContent=p.name+' · '+p.bones.length+' articulations';
   $('meta').textContent=num(p.m.index.length/3)+' triangles · '+(p.demo?'Modèle d’essai':p.rig?'Squelette estimé':'Squelette importé');
-  $('combat').disabled=$('consoleStart').disabled=false;count();
+  $('park').disabled=$('combat').disabled=$('consoleStart').disabled=false;count();
   select(active);rotate(side)
-}
-function make(p,id,speed=1,lift=p.lift,config=p.combat){
-  if(isAnimal(p.profile))return animalClip(id,p.bones,p.profile,{speed,lift});
-  const pattern=id==='combo'?config.punch:id==='kick_combo'?config.kick:undefined;
-  return makeClip(id,p.bones,{speed,lift,support:p.support,pattern,profile:p.profile})
 }
 function closeRecovery(){
   if(!recovery)return;
@@ -316,7 +306,7 @@ function showProfile(profile){
   const title=profiles[profile].title;
   $('profileName').textContent=title;
   $('profile').setAttribute('aria-label','Type de corps · '+title);
-  $('combat').hidden=isAnimal(profile)||!!recovery;
+  $('combat').hidden=!isBiped(profile)||!!recovery;$('park').hidden=!!recovery;
   if(recovery){
     $('fitProfile').textContent=title;
     $('why').textContent=orientationHint(profile,recovery.replace);
@@ -367,9 +357,9 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     await nextPaint();if(key!==pending)return;
     const r=retryPose?.r;
     let profile=preferred??project?.profile??'human';
-    const fixture=demo&&!isAnimal(profile)?(profile==='human'?robot():bipedDemo(profile)):null;
+    const fixture=demo?sampleBody(profile):null;
     let m=r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
-      inspect(demo?(fixture?.buffer??animalDemo(profile)):await input());
+      inspect(demo?fixture.buffer:await input());
     if(key!==pending)return;
     if(!redo&&!demo&&!r){
       // A tagged GLB restores its actual body type. A static mesh always
@@ -391,8 +381,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     if(retryPose?.assisted||(redo&&project.rig?.assisted))adjust.assisted=true;
     let rig;
     try{
-      rig=redo&&project.demo&&!isAnimal(profile)?project.rig:
-        fixture?.rig??(m.bones.length?null:isAnimal(profile)?animalRig(m.pos,m.index,profile,adjust):autoRig(m.pos,m.index,adjust))
+      rig=redo&&project.demo&&isBiped(profile)?project.rig:attach(m,profile,adjust,fixture)
     }catch(e){
       if(e.name!=='RigPoseError'||redo)throw e;
       if(!r)await recover(m,name,profile,key);
@@ -400,15 +389,23 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       return
     }
     const bones=rig?.bones??m.bones;
-    const data=rig??m.skinData;
-    const support=isAnimal(profile)?null:floorSamples(m.pos,data?.joints,data?.weights,bones);
+    const support=measureSupport(m,rig,profile);
     const similar=changeBody&&ids.join(' ')===cat.ids.join(' ');
     const p={m,rig,bones,support,profile,adjust,combat:redo||similar?project.combat:readSeries(m.doc.animations),
       name,demo:redo?project.demo:demo,lift:opts?.lift??(similar?project.lift:true),
       show:!!(rig?.assisted||redo&&project.show),
       speed:redo||similar?project.speed:Object.fromEntries(cat.ids.map(k=>[k,1]))};
     busy('Préparation des '+cat.ids.length+' animations…');await nextPaint();if(key!==pending)return;
-    const all=cat.ids.map(id=>make(p,id));
+    const all=[];
+    let slice=performance.now();
+    for(const id of cat.ids){
+      all.push(make(p,id));
+      if(performance.now()-slice>80){
+        busy('Mouvements · '+all.length+' / '+cat.ids.length);await nextPaint();
+        if(key!==pending)return;
+        slice=performance.now()
+      }
+    }
     const buffer=writeGLB(m,rig,all,false,profile);
     const instance=await new GLTFLoader().parseAsync(buffer,'');
     if(key!==pending){release(instance.scene);return}
@@ -424,7 +421,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     if(!redo){
       ({groups,ids,titles,cyclic,packs,matches}=cat);
       if(!similar){
-        active=hasWings(profile)?'fly':isAnimal(profile)?'walk':'run';side=false;
+        active=groundDemo(profile);side=false;
         selection=new Set(ids);$('keep').checked=false;
       }
       buildList();search(false);switchTab(!!rig?.assisted)
@@ -439,12 +436,14 @@ function consoleClip(clip){
   const c=clip.clone(),rate=project.speed[c.name];
   // The controller drives altitude itself. Keep vertical movement in the
   // exported flight when requested, but never stack both trajectories.
-  const air=hasWings(project.profile)&&['fly','hover','flap','glide','takeoff','touchdown','air_strike','talon_dive'].includes(c.name);
-  if(air&&project.lift||!project.lift&&['jump','jump_forward','attack_melee','ground_slam'].includes(c.name)){
-    const src=make(project,c.name,1,!air);
-    const dst=c.tracks.find(t=>t.name.endsWith('.position'));
-    const pos=src.tracks.find(t=>t.path==='translation');
-    if(dst&&pos)dst.values=pos.values.slice()
+  const air=(hasWings(project.profile)||isMechanical(project.profile))&&['fly','hover','flap','glide','takeoff','touchdown','air_strike','talon_dive'].includes(c.name);
+  const physics=air||project.profile==='heli'||c.name==='jump'||c.name==='vault';
+  if(physics&&project.lift||!project.lift&&['jump_forward','attack_melee','ground_slam'].includes(c.name)){
+    const src=make(project,c.name,1,!physics);
+    for(const tr of src.tracks.filter(t=>t.path==='translation')){
+      const dst=c.tracks.find(t=>t.name===project.bindings.get(tr.bone+'/'+tr.path));
+      if(dst)dst.values=tr.values.slice()
+    }
   }
   if(rate!==1){for(const tr of c.tracks)tr.scale(1/rate);c.resetDuration()}
   return c
@@ -506,7 +505,12 @@ async function launch(){
     const model=clone(project.model);
     const clips=[...project.clips.values()].map(consoleClip);
     $('console').hidden=false;document.body.classList.add('locked');
-    controller=openConsole({host:$('console'),model,clips,profile:project.profile,labels:titles,loops:cyclic,bones:project.bones,onExit:stopConsole,combat:project.combat,onCombat:tuneCombat});
+    const load=async kind=>{
+      if(isMechanical(project.profile)&&kind===project.profile)
+        return {model:clone(project.model),clips,bones:project.bones,custom:!project.demo};
+      return parkInstance(kind,slots.get(kind))
+    };
+    controller=openConsole({load,host:$('console'),model,clips,profile:project.profile,labels:titles,loops:cyclic,bones:project.bones,onExit:stopConsole,combat:project.combat,onCombat:tuneCombat});
     $('work').hidden=true
   }catch(e){
     $('console').hidden=true;document.body.classList.remove('locked');select(active);error(e)
@@ -518,17 +522,26 @@ function closeSheet(){
 function openSheet(type){
   if(!project&&type!=='help'&&type!=='profile')return;
   stopQueue();pause();mode=type;
-  $('profilePanel').hidden=type!=='profile';
+  $('profilePanel').hidden=type!=='profile';$('parkPanel').hidden=type!=='park';
+  if(type==='park')parkMenu(project,entry=>{
+    closeSheet();prepare(()=>entry.buffer,entry.name,null,null,entry.profile)
+  });
   $('helpPanel').hidden=type!=='help';$('adjustments').hidden=type!=='adjust';
   $('packsPanel').hidden=type!=='packs';$('accept').parentNode.hidden=type!=='adjust';
-  $('sheetTitle').textContent=({profile:demoPicker?'Modèles d’essai':'Type de corps',help:'Aide et import',adjust:'Ajuster le personnage',packs:'Sélections rapides'})[type];
+  $('sheetTitle').textContent=({park:'Mon parc',profile:demoPicker?'Modèles d’essai':'Type de corps',help:'Aide et import',adjust:'Ajuster le personnage',packs:'Sélections rapides'})[type];
   $('sheet').hidden=false;document.body.classList.add('locked');$('sheet').firstElementChild.scrollTop=0;
   if(type==='adjust'){
-    const manual=!!project.rig&&(!project.demo||isAnimal(project.profile));
+    const manual=!!project.rig&&(!project.demo||!isBiped(project.profile));
     $('reorient').hidden=project.demo||!!project.m.bones.length;
     $('defaultRig').hidden=!manual;
     $('rigHelp').textContent=manual?'Décale les articulations selon la hauteur du modèle. La largeur règle l’écartement entre les deux épaules.':'Les articulations de ce modèle sont déjà définies. Importe un GLB statique pour ajuster ses repères.';
     if(manual&&isAnimal(project.profile))$('rigHelp').textContent='Ajuste les pattes et le corps, puis vérifie la pose avec le bouton Squelette.';
+    if(manual&&isMarine(project.profile))$('rigHelp').textContent='Ajuste les nageoires, le corps et la queue selon la silhouette. Pour la pieuvre, contrôle les huit bras.';
+    if(manual&&isMechanical(project.profile))$('rigHelp').textContent='Vérifie le siège et les pièces mobiles. Un modèle à roues séparées de la carrosserie donne de meilleurs résultats.';
+    const labels=isMarine(project.profile)?['Nageoires ou bras','Axe du corps','Queue ou extrémités','Envergure']:
+      isMechanical(project.profile)?['Hauteur des commandes','Hauteur du siège','Avance du siège','Largeur de voie']:Object.values(sliders).map(a=>a[0]);
+    Object.keys(sliders).forEach((key,i)=>$(key).parentElement.querySelector('label').firstChild.textContent=labels[i]);
+    $('rerig').hidden=!project.m.bones.length;
     $('sliders').hidden=!manual;
     for(const k of Object.keys(sliders)){$(k).value=Math.round(project.adjust[k]*100);$(k).oninput()}
     $('lift').checked=project.lift;$('accept').disabled=false;$('accept').textContent='Appliquer et revoir en 3D'
@@ -573,6 +586,17 @@ function startUI(){
   $('profile').onclick=()=>openProfiles(!recovery&&!!project?.demo);
   $('fitProfile').onclick=()=>openProfiles();
   $('newDemo').onclick=()=>openProfiles(true);
+  $('park').onclick=()=>openSheet('park');
+  $('parkDemo').onclick=()=>{closeSheet();openProfiles(true)};
+  $('parkImport').onclick=()=>{closeSheet();$('open').click()};
+  $('rerig').onclick=()=>{
+    const p=project;
+    closeSheet();
+    try{
+      const m=staticCopy(p.m);
+      recover(m,p.name+'-copie',p.profile,++pending,true).catch(error)
+    }catch(e){error(e)}
+  };
   $('reorient').onclick=()=>{closeSheet();prepare(()=>project.m.bin.buffer,project.name)};
   $('auto').onclick=()=>switchTab(false);
   $('manual').onclick=()=>switchTab(true);

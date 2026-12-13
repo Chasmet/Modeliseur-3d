@@ -1,6 +1,10 @@
 import * as T from 'three';
 
-import {treeClips} from './profiles.js';
+import {treeClips,isBiped,isMarine,isMechanical,profiles,baseProfile} from './profiles.js';
+import {createTerrain} from './terrain.js';
+import {createMounts,mountPads} from './mounts.js';
+import {travelMenu} from './destinations.js';
+import {guests,slots} from './park.js';
 import {setupControls} from './controls.js';
 import {canopy} from './canopy.js';
 import {beatWindow,primateMetrics} from './motions.js';
@@ -39,12 +43,15 @@ const PATHS={
   tail_sweep:'M4 16q17 7 16-6Q19 3 13 6q-5 4 0 6M4 16l2-4m-2 4 4 4',
   swing:'M2 4h20M6 4l-2 12h10l4-12M3 20q10 3 18-5',
   hang:'M3 4h18M6 4v7l6 3 6-3V4m-6 10v7m-3-1 3-3 3 3',
+  map:'M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zm6-3v17m8-14v17',
+  leave:'M10 4H4v16h6m-2-8h13m-5-5 5 5-5 5',
+  touch:'M4 13l4 4 9-10m1 6v7H4V4h9',
   speed:'M6 6l6 6-6 6M13 6l6 6-6 6'
 };
-const iconAlias={climb:'up',grab:'hang',drop:'down',brachiate:'swing',ground_slam:'punch',chest_beat:'punch',wing_slap:'flap',charge:'speed',air_strike:'attack_melee',talon_dive:'attack_melee'};
+const iconAlias={takeoff:'fly',touchdown:'down',rear:'up',horse_kick:'kick',climb:'up',grab:'hang',drop:'down',brachiate:'swing',ground_slam:'punch',chest_beat:'punch',wing_slap:'flap',charge:'speed',air_strike:'attack_melee',talon_dive:'attack_melee'};
 const icon=key=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(PATHS[key]||PATHS[iconAlias[key]]||PATHS.more)+'"/></svg>';
 const allModes=[
-  ['foot','À pied','Esquive avec ← ou →, ou dirige le joystick et touche Esquive.'],
+  ['foot','À pied','Avance vers la barrière ou ouvre le plan des ateliers.'],
   ['tree','Arbres','Avance au joystick pour changer de prise. Grimper rejoint le tronc.'],
   ['car','Conduite','Dirige au joystick · Maintiens Accélérer pour avancer'],
   ['fly','Vol','Déplace-toi au joystick et ajuste la hauteur'],
@@ -63,55 +70,7 @@ const KEYMAP={
   ShiftLeft:'speed',ShiftRight:'speed',KeyE:'up',KeyC:'down',KeyR:'gas',KeyF:'brake'
 };
 
-// An animated sheet with vertex normals. Shade in the vertex stage to keep
-// the cost bounded even on a high-density phone. A clear patch around the
-// swimmer keeps the submerged limbs visible from above.
-function waterSurface(){
-  const uniforms={time:{value:0},focus:{value:new T.Vector2()},clear:{value:0}};
-  const water=new T.Mesh(new T.PlaneGeometry(230,230,174,174),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms,
-    vertexShader:`
-      uniform float time,clear;
-      uniform vec2 focus;
-      varying vec2 xz;
-      varying vec4 tint;
-      void main(){
-        vec3 p=(modelMatrix*vec4(position,1.)).xyz;
-        xz=p.xz;
-        vec3 phase=vec3(dot(p.xz,vec2(1.48,.61))+time*1.95,
-                        dot(p.xz,vec2(-.52,1.15))-time*1.26,
-                        dot(p.xz,vec2(.65,-.44))+time*.88);
-        vec3 amp=vec3(.014,.019,.016);
-        p.y+=dot(sin(phase),amp);
-        vec3 slope=cos(phase)*amp;
-        vec3 n=normalize(vec3(-dot(slope,vec3(1.48,-.52,.65)),1.,-dot(slope,vec3(.61,1.15,-.44))));
-        vec3 v=normalize(cameraPosition-p);
-        float horizon=1.-clamp(abs(dot(n,v)),0.,1.);
-        float foam=smoothstep(.02,.057,n.x-n.z*.85);
-        float gloss=pow(max(dot(n,normalize(v+normalize(vec3(-.25,.84,-1.)))),0.),270.);
-        vec3 blue=mix(vec3(.015,.39,.55),vec3(.055,.7,.74),clamp(.42+7.*n.z+.38*foam,0.,1.));
-        blue=mix(blue,vec3(.64,.89,.97),pow(horizon,3.8))+vec3(.82,.93,.97)*gloss;
-        float nearBody=1.-smoothstep(.75,3.2,distance(focus,p.xz));
-        tint=vec4(blue,mix(.72+.2*horizon,.31,nearBody*clear));
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-      }`,
-    fragmentShader:`
-      uniform float time;
-      varying vec2 xz;
-      varying vec4 tint;
-      void main(){
-        float phase=xz.y*17.+sin(xz.x*3.1+time)+time*2.7;
-        float crest=sin(phase)+sin(xz.x*5.-xz.y*10.-time*1.3);
-        float flash=smoothstep(1.58,2.,crest)*(1.-smoothstep(.55,1.9,fwidth(phase)));
-        gl_FragColor=vec4(tint.rgb+flash*vec3(.11,.12,.1),tint.a);
-      }`
-  }));
-  water.rotation.x=-Math.PI*.5;water.frustumCulled=false;
-  water.renderOrder=1;
-  return water
-}
-
-const waterY=t=>.92+.016*Math.cos(t*2.15);
+const waterY=t=>.016*Math.cos(t*2.15);
 function waterTrail(parent){
   // Droplets and ripples are emitted in world space, so turning leaves the
   // earlier part of the wake behind. Two reusable buffers, two draw calls.
@@ -196,120 +155,7 @@ function waterTrail(parent){
   }
 }
 
-// Static scenery is batched per shape, not per tree, stone or road marking.
-function buildWorld(scene) {
-  const land=new T.Group(),sea=new T.Group(),air=new T.Group(),ocean=new T.Group();
-  scene.add(land,sea,air,ocean);
-  let seed=127;
-  const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-  const geos={
-    box:new T.BoxGeometry(1,1,1),cyl:new T.CylinderGeometry(1,1,1,12),
-    taper:new T.CylinderGeometry(.6,1,1,10),peak:new T.ConeGeometry(1,1,7),
-    rock:new T.DodecahedronGeometry(1),hoop:new T.TorusGeometry(1,.038,6,40),
-    disc:new T.CylinderGeometry(1,1,1,80)
-  };
-  const batches=new Map(),tmp=new T.Object3D();
-  function place(parent,kind,color,x,y,z,sx,sy,sz,yaw=0) {
-    const key=parent.id+'-'+kind;
-    if(!batches.has(key))batches.set(key,{parent,kind,items:[]});
-    tmp.position.set(x,y,z);tmp.rotation.set(0,yaw,0);tmp.scale.set(sx,sy,sz);tmp.updateMatrix();
-    batches.get(key).items.push([tmp.matrix.clone(),new T.Color(color)]);
-  }
-  scene.background=new T.Color(0xbde6f6);
-  scene.fog=new T.FogExp2(0xc3ebee,.012);
-  scene.add(new T.HemisphereLight(0xfffaf0,0xb7d2ea,1.92));
-  const sun=new T.DirectionalLight(0xfff0d7,2.1);sun.position.set(-30,47,24);scene.add(sun);
-  const sky=new T.Mesh(new T.SphereGeometry(226,24,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,
-    vertexShader:'varying vec3 ray; void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'varying vec3 ray;void main(){float h=clamp(normalize(ray).y*2.7,0.,1.);gl_FragColor=vec4(mix(vec3(.82,.962,.97),vec3(.18,.61,.90),pow(h,.68)),1.);}'
-  }));
-  scene.add(sky);
-  // A road along the shore, with a large infield and a fixed visible start line.
-  place(land,'disc',0xe8c390,0,-.8,0,63,1.4,63);
-  place(land,'disc',0x66ac7a,0,-.19,0,58,.28,58);
-  place(land,'box',0x455b68,0,-.057,0,10,.1,112);
-  for(const s of [-1,1]){
-    place(land,'box',0xfcf1da,s*4.76,-.003,0,.09,.009,111);
-    for(let i=-27;i<=27;i++){
-      place(land,'box',i%2===0?0xf08b4d:0xf5ebd8,s*4.96,.008,i*2,.24,.055,2);
-      if(i%2===0)place(land,'box',0xb7cfca,s*2.28,0,i*2,.075,.012,1.7);
-    }
-    for(let i=-5;i<=5;i++){
-      const x=s*5.7,z=i*10+4;
-      place(land,'taper',0x243b4b,x,.66,z,.105,1.42,.105);
-      place(land,'cyl',0xffdc90,x,1.38,z,.088,.26,.088);
-      place(land,'cyl',0x304656,x,1.55,z,.11,.08,.11);
-    }
-    for(let i=-8;i<=8;i++){
-      const x=s*(9+rand()*2.5),z=i*5.7,h=2.8+rand()*4.6;
-      place(land,'cyl',0x775541,x,h*.26,z,.18,h*.52,.18);
-      place(land,'peak',0x226f5b,x,h*.54,z,h*.215,h*.68,h*.215);
-      place(land,'peak',0x329174,x,h*.78,z,h*.166,h*.57,h*.166);
-      place(land,'cyl',0x518d69,x+.18,-.045,z-.18,1.45,.02,1.2);
-    }
-    for(let i=0;i<60;i++){
-      const x=s*(12+rand()*37),z=rand()*84-42,r=rand()*1.8+.6;
-      if(x*x+z*z<3200)place(land,'rock',i%4?0x78b766:0xa5aaa0,x,.2,z,r,r*.75,r*.87,rand()*TAU);
-    }
-  }
-  for(const z of [-32,32]){
-    for(const s of [-1,1]) {
-      place(land,'box',0x254556,5.6*s,3,z,.63,6,.69);
-      place(land,'box',0x75edcf,5.6*s,4.1,z,.66,1.1,.72);
-    }
-    place(land,'box',0x234352,0,6,z,11.85,.9,.72);
-    for(let i=-5;i<=5;i++)place(land,'box',i%2?0xa9efdc:0xfbb17b,i,6,z,.5,.5,.75);
-    for(let i=-9;i<=9;i++)place(land,'box',0xf3f2d9,i*.48,.001,z+(i%2===0?.24:-.24),.476,.016,.476);
-  }
-  for(let i=0;i<54;i++){
-    const a=TAU*i/54,h=rand()*22+6,r=87+rand()*18,x=Math.cos(a)*r,z=Math.sin(a)*r;
-    place(scene,'peak',i%3?0x537989:0x588f99,x,h*.34-1,z,13,h,15,a);
-    if(i%3===0)place(scene,'peak',0xf1ffff,x,h*.68-.95,z,4.36,h*.32,5.08,a);
-    if(i%2===0)place(scene,'rock',0xffffff,x*.75,20+rand()*21,z*.75,9,1.7,5,a);
-  }
-  // Waypoints in the air and floating lane buoys in the swimming zone.
-  for(let i=0;i<9;i++){
-    const z=12-i*7.5,y=5+Math.sin(.72*i)*1.8;
-    place(air,'hoop',i%2?0xeb893d:0x43cbb7,0,y,z,2.15,2.15,2.15);
-  }
-  for(let i=-13;i<=13;i++)for(const s of [-1,1]){
-    place(sea,'taper',i%2?0xffab5b:0xec6254,s*3,.83,i*4,.34,.8,.34);
-    place(sea,'cyl',0xfdf6e6,s*3,1.04,i*4,.28,.14,.28);
-  }
-  place(sea,'disc',0x488892,0,-3.65,0,72,.2,72);
-  for(let i=0;i<240;i++){
-    const x=rand()*112-56,z=rand()*112-56,r=.13+rand()*.78;
-    place(sea,'rock',i%3?0x286878:0x709a91,x,-3.52,z,r,r*.79,r*1.35,rand()*TAU);
-  }
-  for(let i=0;i<640;i++){
-    const x=rand()*124-62,z=rand()*124-62;
-    place(ocean,'box',i%3?0x78d5d4:0xd9fbf5,x,0,z,rand()*1.5+.22,.013,.032,rand()*.45);
-  }
-  const water=waterSurface(),trail=waterTrail(sea);
-  ocean.add(water);
-  const seaFog=new T.FogExp2(0x207688,.14),airFog=scene.fog;
-  const surface=new T.MeshLambertMaterial({flatShading:true});
-  for(const {parent,kind,items} of batches.values()){
-    const batch=new T.InstancedMesh(geos[kind],surface,items.length);
-    items.forEach(([matrix,color],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color)});
-    parent.add(batch);
-  }
-  let residue=false;
-  return (mode,t,dt,p,yaw,speed,depth,contacts,immersed)=>{
-    land.visible=mode!=='swim';sea.visible=mode==='swim';air.visible=mode==='fly';
-    ocean.position.y=sea.visible?waterY(t):-1.08;
-    ocean.position.x=.31*Math.sin(t*.8);ocean.position.z=.29*Math.cos(t*.56);
-    const u=water.material.uniforms;
-    u.time.value=t;u.focus.value.set(p.x,p.z);u.clear.value=sea.visible?1:0;
-    scene.fog=immersed?seaFog:airFog;
-    sky.visible=!immersed;
-    scene.background.setHex(immersed?0x207688:0xbde6f6);
-    if(sea.visible||residue)trail(dt,t,sea.visible?p:null,yaw,speed,depth,contacts);
-    residue=sea.visible;
-  };
-}
-
+// The original free-driving kart remains available alongside the parked fleet.
 function vehicle(){
   const car=new T.Group(),wheels=[],axles=[];
   const cube=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(1,1,1,20);
@@ -355,17 +201,25 @@ function vehicle(){
 
 const strikeClips={punch:{G:'punch_left',D:'punch_right'},kick:{G:'kick_left',D:'kick'}};
 /** A local playground. No scene object supplied by the editor is disposed here. */
-export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'GDGD'},onCombat,profile='human',labels=LABELS,loops=cyclic,bones=[]}){
-  const animal=['quad','beast','bird','dragon'].includes(profile);
+export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',kick:'GDGD'},onCombat,profile='human',labels=LABELS,loops=cyclic,bones=[]}){
+  const marine=isMarine(profile),pilot=isMechanical(profile),biped=isBiped(profile);
+  const animal=!biped;
   const winged=animal&&['bird','dragon'].includes(profile);
   const ape=profile==='ape';
   const airAttack=profile==='bird'?'talon_dive':'air_strike';
-  const modes=allModes.filter(([id])=>id==='tree'?ape:!animal||(id!=='car'&&(id!=='fly'||winged)))
+  const modes=pilot?[]:marine?[['swim','En immersion','Explore le lac. Plonge ou remonte avec les deux flèches.']]:allModes.filter(([id])=>id==='tree'?ape:!animal||(id!=='car'&&(id!=='fly'||winged)))
     .map(([id,title,help])=>[id,animal&&id==='foot'?'Au sol':title,help]);
   const pads={...layouts};
   const common=[['jump','Saut'],['speed','Sprint']];
-  if(animal){
+  for(const [kind,pad] of Object.entries(mountPads))pads['r-'+kind]=pilot?pad.filter(([k])=>k!=='leave'):pad;
+  if(marine){
+    const unique=['fan','prowl','spin','sound','jet','tuck','coil'].find(id=>labels[id]);
+    pads.swim=[['up','Remonter'],['down','Plonger'],['speed','Sprint'],['attack_melee',labels.attack_melee],
+      ['dodge_left','Esquive G'],['dodge_right','Esquive D']];
+    if(unique)pads.swim.push([unique,labels[unique]])
+  }else if(animal&&!pilot){
     const hits={
+      horse:[['rear','Cabrer'],['horse_kick','Ruade'],['eat','Brouter']],
       quad:[['attack_melee','Bondir'],['bite','Mordre'],['claw','Patte']],
       beast:[['claw','Griffer'],['charge','Charger'],['bite','Mordre']],
       bird:[['attack_melee','Bec'],['wing_slap','Coup d’aile'],['look','Observer']],
@@ -380,16 +234,18 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   host.innerHTML='<div class="vc-over"><div class="vc-top">'+
     '<button data-back aria-label="Retour au studio">'+icon('back')+'</button>'+
     '<div class="vc-status"><span data-state>Repos</span><span data-speed>0 km/h</span></div>'+
+    '<button data-map aria-label="Plan et accès rapide">'+icon('map')+'</button>'+
     '<button data-camera aria-label="Changer de vue">'+icon('orbit')+'</button>'+
     '<button data-gestures>'+icon('more')+'Gestes</button></div>'+
     '<div class="vc-nav" aria-label="Situation">'+modes.map(([id,text])=>'<button data-mode="'+id+'">'+icon(id)+text+'</button>').join('')+'</div>'+
-    '<div class="vc-hint" hidden></div><div class="vc-foot">'+
+    '<div class="vc-hint" hidden></div><button hidden data-interact>'+icon('touch')+'<span></span></button><div class="vc-foot">'+
     '<div data-pad role="group" aria-label="Joystick de déplacement">'+
     '<svg viewBox="0 0 100 100"><path d="M44 11l6-6 6 6m33 33 6 6-6 6M44 89l6 6 6-6M11 44l-6 6 6 6"/></svg><div data-puck></div></div>'+
     '<div class="vc-actions"></div></div></div>'+
     '<div hidden class="vc-sheet"><div class="vc-sheet-body" role="dialog" aria-modal="true" aria-label="Tester un geste">'+
     '<div class="vc-sheet-top"><strong>Tester un geste</strong><button data-close aria-label="Fermer">'+icon('close')+'</button></div>'+
     '<div class="vc-tabs"><button data-moves>Gestes</button><button data-keys>Touches</button></div>'+
+    '<div data-destinations hidden></div>'+
     '<div data-custom hidden></div><div data-list>'+
     '<p>Choisis un geste. Les commandes changent selon ton personnage.</p>'+
     '<div class="vc-grid"></div><button data-reset>Revenir au départ</button>'+
@@ -401,7 +257,15 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   $('.vc-nav').style.setProperty('--modes',modes.length);
   const pad=$('[data-pad]'),puck=$('[data-puck]'),sheet=$('.vc-sheet'),hint=$('.vc-hint');
   const controls=setupControls(host,profile,pads,renderPad);
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.05,320),world=buildWorld(scene);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.05,320);
+  const terrain=createTerrain(scene),trail=waterTrail(scene);
+  let fleet,visitors,terrainAction=null,manualJump=false,prompt='',nearRide='',ready=false;
+  const interact=$('[data-interact]'),destinations=$('[data-destinations]');
+  const stateLabel=$('[data-state]'),statusLabel=$('[data-speed]');
+  const riding=()=>mode.startsWith('r-');
+  const map=$('[data-map]');
+  map.title='Plan et accès rapide';
+  const currentTitle=()=>riding()?profiles[mode.slice(2)].title:modes.find(([id])=>id===mode)?.[1]||'Manette';
   const {car,roll}=vehicle(),base=new T.Group(),pose=new T.Group(),anchor=new T.Group();
   scene.add(base);base.add(pose,car);pose.add(anchor);anchor.add(model);
   model.updateWorldMatrix(true,true);
@@ -410,7 +274,7 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   const scale=animal?Math.min(1.64/Math.max(.00001,size.y),2.62/span):1.8/Math.max(.00001,size.y);
   const height=size.y*scale;
   const strides={};
-  if(animal&&bones.length)for(const id of ['walk','run','sprint'])strides[id]=animalStride(id,bones,profile)*scale;
+  if(animal&&!marine&&!pilot&&bones.length)for(const id of ['walk','run','sprint'])strides[id]=animalStride(id,bones,baseProfile(profile))*scale;
   anchor.scale.setScalar(scale);anchor.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
   const metrics=ape?primateMetrics(bones):null;
   const trees=ape?canopy(scene,metrics,scale,anchor):null;
@@ -436,7 +300,7 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   const keys=new Set(),holds=new Map(),unlisten=[];
   const on=(obj,name,fn,opts)=>{obj.addEventListener(name,fn,opts);unlisten.push(()=>obj.removeEventListener(name,fn,opts))};
   let raf=0,last=0,elapsed=0,disposed=false,suspended=false,manualPause=false,configuring=false;
-  let mode='foot',name='',action=null,special=null,crouching=false,landing=false;
+  let mode=pilot?'r-'+profile:marine?'swim':'foot',name='',action=null,special=null,crouching=false,landing=false;
   let heading=0,orbit=0,pitch=.185,speed=0,altitude=0,steer=0,cameraLock=0;
   let depth=0,stroke='swim',bankAngle=0,waterOffset=0,range=0,lastDodge=1;
   let dodgeHint=0,immersed=false,fast=false,airMove=null,airChoice='';
@@ -570,13 +434,36 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     b.setAttribute('aria-label',brasse?'Passer au crawl':'Passer à la brasse');
     b.innerHTML='<span class="'+(brasse?'':'vc-active')+'">Crawl</span><span class="'+(brasse?'vc-active':'')+'">Brasse</span>';
   }
+  function context(label='',kind=''){
+    if(prompt===label&&nearRide===kind)return;
+    prompt=label;nearRide=kind;interact.hidden=!label;
+    interact.querySelector('span').textContent=label;
+    if(label)hint.hidden=true
+  }
+  interact.onclick=()=>{
+    if(suspended||mode!=='foot')return;
+    if(nearRide){fleet?.enter(nearRide);return}
+    if(terrain.interact()){special=null;queue.length=0;crouching=false;hint.hidden=true}
+  };
   function tap(id){
     hint.hidden=true;
-    if(mode==='foot'&&id==='speed'){
+    if((mode==='foot'||marine||riding()&&mode==='r-horse')&&id==='speed'){
       if(controls.opts.latch){
         fast=!fast;$('[data-op=speed]').setAttribute('aria-pressed',String(fast))
       }
       return
+    }
+    if(riding()){fleet?.tap(id);return}
+    if(marine){
+      if(!['up','down','speed'].includes(id)&&bank.has(id))perform(id);
+      return
+    }
+    if(mode==='foot'&&terrainAction?.locked){
+      if(id==='jump'&&terrainAction.context)terrain.interact();
+      return
+    }
+    if(mode==='foot'&&id==='jump'){
+      manualJump=true;special=null;queue.length=0;crouching=false;return
     }
     if(ape&&mode==='foot'&&id==='grab'){switchMode('tree');return}
     if(mode==='tree'){trees.choose(id);return}
@@ -624,8 +511,29 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     use(id,true,true);
     airMove={id,start:altitude,duration:action.getClip().duration};
   }
+  function setSpawn(key){
+    const spot=terrain.spawns[key]||terrain.spawns.start;
+    base.position.set(spot.x,Math.max(0,terrain.ground(spot.x,spot.z)),spot.z);
+    heading=spot.heading;orbit=heading+Math.PI;range=0;
+    base.rotation.y=heading;followLag.set(0,0,0)
+  }
+  function ridingChanged(kind){
+    if(disposed)return;
+    terrain.reset();context();manualJump=false;terrainAction=null;
+    resetInput();special=null;speed=altitude=0;crouching=false;cameraLock=0;
+    mode=kind?'r-'+kind:'foot';trees?.hide();car.visible=false;
+    heading=base.rotation.y;pitch=kind?.26:.18;
+    orbit=heading+Math.PI;
+    $('.vc-nav').hidden=!!kind;
+    all('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+    renderPad();
+    if(kind)notify('Dirige au joystick · '+(kind==='horse'?'Sprint pour galoper':kind==='dragon'?'Décoller pour voler':'Accélère pour avancer'),2)
+  }
   function switchMode(next,quiet=false){
     if(!modes.some(([id])=>id===next))return;
+    context();terrain.reset();manualJump=false;terrainAction=null;
+    if(fleet?.active){if(pilot)return;fleet.reset()}
+    const prevMode=mode;
     const takeOff=mode==='foot'&&winged&&next==='fly',oldHeading=heading,oldOrbit=orbit;
     resetInput();mode=next;special=null;speed=0;steer=0;crouching=false;
     followLag.set(0,0,0);dodgeHint=0;depth=0;bankAngle=0;range=0;immersed=false;
@@ -633,9 +541,16 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     contacts.forEach(c=>{c.last=0;c.ready=0});
     trees?.hide();landing=false;airMove=null;airChoice='';cameraLock=0;
     altitude=mode==='fly'&&!winged?3.5:0;
-    heading=mode==='foot'?0:Math.PI;pitch=mode==='car'?.34:mode==='swim'?.57:animal?.26:.18;
-    orbit=mode==='tree'?-2.37:animal&&mode==='foot'?.64:0;
+    heading=Math.PI;pitch=mode==='car'?.34:mode==='swim'?.57:animal?.26:.18;
+    orbit=mode==='tree'?-2.37:0;
     if(takeOff){heading=oldHeading;orbit=oldOrbit}
+    if(mode==='swim'){
+      if(!terrain.water(base.position.x,base.position.z))setSpawn('water');
+      if(marine){depth=3.1;pitch=.12;waterOffset=-height*.5}
+    }else if(mode!=='fly'&&terrain.water(base.position.x,base.position.z))setSpawn('start');
+    if(mode==='car'&&prevMode!=='car')setSpawn('runway');
+    if(mode==='tree')setSpawn('start');
+    if(mode==='foot'&&prevMode==='tree')base.position.y=terrain.ground(base.position.x,base.position.z);
     if(mode==='tree'){
       base.position.z=clamp(base.position.z,-40,40);
       base.position.x=clamp(base.position.x,-32,32);
@@ -655,7 +570,7 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   }
   function renderPad(){
     const footMode=mode==='foot',actions=$('.vc-actions');
-    $('.vc-sheet-top strong').textContent='Manette · '+modes.find(([id])=>id===mode)[1];
+    $('.vc-sheet-top strong').textContent='Manette · '+currentTitle();
     actions.dataset.mode=mode;
     actions.innerHTML=controls.get(mode).map(([id,title])=>'<button data-op="'+id+'">'+
       (id==='stroke'?'':strikeClips[id]?'<span>'+icon(id)+title+'</span><small aria-hidden="true"></small>':icon(id)+title)+'</button>').join('')+
@@ -681,7 +596,7 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
         if(suspended||e.button!==0)return;
         e.preventDefault();b.setPointerCapture(e.pointerId);
         b.classList.add('vc-pressed');holds.set(e.pointerId,op);
-        if(mode==='foot'||mode==='tree'||op==='foot'||op===airAttack)tap(op);
+        if(mode==='foot'||mode==='tree'||op==='foot'||op===airAttack||riding()||marine)tap(op);
         else{hint.hidden=true;if(op==='up'||op==='down')landing=false}
       };
       b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
@@ -699,15 +614,25 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   }
   $('[data-keys]').onclick=()=>tab(true);
   $('[data-moves]').onclick=()=>tab(false);
-  function drawer(open){
+  function drawer(open,plan=false){
     resetInput();sheet.hidden=!open;last=0;
-    if(open){tab(false);$('[data-close]').focus()}else{$('[data-gestures]').focus();schedule()}
+    if(open){
+      destinations.hidden=!plan;
+      $('.vc-tabs').hidden=plan;
+      $('.vc-sheet-top strong').textContent=plan?'Plan du terrain':'Manette · '+currentTitle();
+      tab(false);
+      if(plan)$('[data-list]').hidden=true;
+      else if(riding())tab(true);
+      $('[data-moves]').disabled=riding();
+      $('[data-close]').focus()
+    }else{$('[data-gestures]').focus();schedule()}
   }
   $('.vc-grid').innerHTML=Object.keys(labels).filter(k=>bank.has(k)&&!['drive','fly','hover','swim','swim_idle','swim_dive','breaststroke'].includes(k))
     .map(k=>'<button data-clip="'+k+'">'+labels[k]+'</button>').join('');
   for(const b of all('[data-clip]'))b.onclick=()=>{
     drawer(false);
     const id=b.dataset.clip;
+    if(marine){perform(id);notify('Déplace-toi pour reprendre la nage.',1.8);return}
     if(ape&&treeClips.includes(id)){
       if(mode!=='tree'||id==='grab')switchMode('tree');
       if(id!=='grab')trees.choose(id);
@@ -721,6 +646,7 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     }
     switchMode('foot',true);heading=orbit;
     if(id==='dodge_left'||id==='dodge_right')evade(id==='dodge_left'?1:-1);
+    else if(id==='jump')tap(id);
     else perform(id);
     notify('Bouge pour reprendre la main.',1.8);
   };
@@ -730,10 +656,22 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     else if(next==='foot'&&mode==='tree')tap('drop');
     else if(next!==mode)switchMode(next)
   };
+  $('[data-map]').onclick=()=>drawer(true,true);
+  function travel(key,help){
+    drawer(false);
+    if(pilot){fleet?.reset();orbit=0;range=0;notify(help);return}
+    if(fleet?.active)fleet.reset();
+    if(terrain.mounts[key])fleet?.park(key);
+    switchMode(key==='water'?'swim':'foot',true);
+    setSpawn(key);
+    if(!ready&&terrain.mounts[key])notify('Préparation des montures…');
+    else notify(help)
+  }
+  travelMenu(destinations,profile,terrain,travel);
   $('[data-gestures]').onclick=()=>drawer(true);
   $('[data-close]').onclick=()=>drawer(false);
   sheet.onclick=e=>{if(e.target===sheet)drawer(false)};
-  $('[data-reset]').onclick=()=>{drawer(false);base.position.set(0,0,0);switchMode('foot')};
+  $('[data-reset]').onclick=()=>{fleet?.reset();travel(marine?'water':'start','Retour au départ.')};
   $('[data-back]').onclick=()=>onExit();
   $('[data-camera]').onclick=()=>{
     if(special?.dodge)return;
@@ -769,19 +707,23 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=e=>{if(e.pointerId===lookId)lookId=null};
   on(window,'keydown',e=>{
     if(disposed||suspended||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.code==='KeyM'&&!e.repeat){drawer(sheet.hidden,true);return}
     if(e.code==='Escape'){
       e.preventDefault();if(!sheet.hidden)drawer(false);else onExit();return
     }
     if(!sheet.hidden)return;
     if(!e.repeat&&/^Digit[1-5]$/.test(e.code)){const key=modes[+e.code.slice(-1)-1];if(key)$('[data-mode="'+key[0]+'"]').click();return}
+    if(e.code==='KeyT'&&!interact.hidden&&!e.repeat){interact.click();return}
     if(e.code==='Space'||KEYMAP[e.code]||['KeyX','KeyB','KeyV'].includes(e.code)){
       e.preventDefault();if(e.repeat)return;hint.hidden=true;
       keys.add(e.code);
+      if(riding()&&e.code==='Space')tap(mode==='r-horse'?'jump':altitude>.1?'touchdown':'takeoff');
+      if(marine&&e.code==='KeyX')tap('attack_melee');
       if(mode==='fly'&&winged&&e.code==='KeyX')tap(airAttack);
       if(mode==='tree'&&e.code==='Space')tap('drop');
       if(['KeyE','KeyC','Space'].includes(e.code))landing=false;
       if(mode==='foot'){
-        const id={Space:'jump',KeyC:'crouch',KeyX:animal||ape?'attack_melee':'punch',KeyB:ape?'ground_slam':animal?null:'kick',KeyV:'dodge'}[e.code];
+        const id={Space:'jump',KeyC:'crouch',KeyX:profile==='horse'?'horse_kick':animal||ape?'attack_melee':'punch',KeyB:ape?'ground_slam':animal?null:'kick',KeyV:'dodge'}[e.code];
         if(id)tap(id)
       }
     }
@@ -796,14 +738,15 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     for(const bone of waterAnchors)center+=bone.getWorldPosition(sample).y-p.y;
     if(waterAnchors.length)center/=waterAnchors.length;
     else center=height*(animal?.6:name==='swim_idle'?.78:.49);
-    const immersion=animal?(profile==='bird'?-.095:.035)*height:.041;
-    const goal=waterY(elapsed)-center-immersion;
+    const immersion=marine?0:animal?(profile==='bird'?-.095:.035)*height:.041;
+    const goal=waterY(elapsed)-(marine?height*.5:center)-immersion;
     waterOffset=dt?damp(waterOffset,goal,23,dt):goal;
     p.y=waterOffset-depth;
     for(const contact of contacts)contact.joint.getWorldPosition(contact.pos)
   }
   function update(dt){
     elapsed+=dt;cameraLock=Math.max(0,cameraLock-dt);
+    terrain.update(dt,elapsed,immersed,base.position);
     if(elapsed>hintEnd)hint.hidden=true;
     const x=sideways();
     const y=clamp(my+Number(pressed('forward'))-Number(pressed('back')),-1,1);
@@ -811,8 +754,16 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     if(intensity<.13)intensity=0;
     const sprint=fast||pressed('speed');
     let vx=0,vz=0,slide=false;
-    const p=base.position;
-    if(mode==='tree'){
+    const p=base.position,oldX=p.x,oldZ=p.z;
+    const ride=fleet?.update(dt,{x,y,sprint,pressed});
+    if(ride){
+      ({heading,speed,altitude}=ride);
+      if(stateLabel.textContent!==ride.label)stateLabel.textContent=ride.label;
+      if(cameraLock<=0&&lookId===null)orbit=angled(orbit,heading+Math.PI,4,dt)
+    }else if(pilot){
+      if(!ready){stateLabel.textContent='Préparation';return}
+      stateLabel.textContent='Véhicule indisponible';return
+    }else if(mode==='tree'){
       const state=trees.update(dt,Math.abs(y)>=Math.abs(x)?y:x,()=>action,use,p);
       if(state.done){switchMode('foot',true);heading=Math.PI;orbit=-1.14}
       else{
@@ -832,7 +783,9 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     }else{
       const moving=intensity>0;
       const run=moving&&(sprint||intensity>.72);
-      if(mode==='foot'){
+      if(mode==='foot'&&terrainAction?.locked){
+        speed=intensity*2.35
+      }else if(mode==='foot'){
         if(special?.dodge){
           const d=special.dodge;
           // Integrate an eased offset, not a velocity dependent on the frame
@@ -924,14 +877,25 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
         if(altitude<=.02&&dy<0){switchMode('foot',true);perform('land');speed=0}
       }else{
         const dy=Number(pressed('down'))-Number(pressed('up')||keys.has('Space'));
-        depth=clamp(depth+dy*dt*1.52,0,1.98);
+        const bed=Math.max(0,-terrain.ground(p.x,p.z)-height-.28);
+        depth=clamp(depth+dy*dt*(marine?2.45:1.75),marine?.16:0,bed);
         if(dy===0&&depth<.19)depth=damp(depth,0,9,dt);
         const below=depth>(name==='swim_dive'?.20:.29);
         const targetSpeed=intensity*(sprint?3.15:stroke==='breaststroke'&&!below?1.28:1.75);
         speed=damp(speed,targetSpeed,moving?5.8:4.7,dt);
-        use(below?'swim_dive':moving||speed>.35?stroke:'swim_idle');
-        action.timeScale=name==='swim_idle'?1:clamp(.65+.226*speed+Math.abs(dy)*.19,.7,1.47);
-        const pitchGoal=depth>.055&&depth<1.91?dy*.29:0;
+        if(marine&&special){
+          special.left-=dt;
+          if(special.left<=0||special.rest&&(moving||dy))special=null
+        }
+        if(!special){
+          const cruising=moving||speed>.35;
+          if(marine){
+            use(dy>0?'swim_dive':dy<0?'rise':cruising?(sprint?'sprint':'swim'):'swim_idle');
+            if(moving&&sprint)speed=damp(speed,5.75*intensity,5,dt)
+          }else use(below?'swim_dive':cruising?stroke:'swim_idle');
+          action.timeScale=name==='swim_idle'?1:clamp(.65+.226*speed+Math.abs(dy)*.19,.7,1.47)
+        }
+        const pitchGoal=depth>.055&&depth<bed-.08?dy*(marine?.1:.29):0;
         bankAngle=damp(bankAngle,pitchGoal,6,dt);
         pose.rotation.x=bankAngle;
       }
@@ -941,45 +905,99 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
         vx=Math.sin(heading)*speed;vz=Math.cos(heading)*speed;
       }
     }
-    p.x+=vx*dt;p.z+=vz*dt;
-    const r=Math.hypot(p.x,p.z);
-    if(r>56){
-      p.x*=55.9/r;p.z*=55.9/r;
-      if(mode==='car')speed*=.2;
-      if(hint.hidden)notify('Limite de la zone · Fais demi-tour.',1.7);
+    if(mode==='foot'&&!ride){
+      const dx=p.x-oldX+vx*dt,dz=p.z-oldZ+vz*dt;
+      p.x=oldX;p.z=oldZ;
+      const state=terrain.tick(dt,p,heading,{dx,dz,axis:y,side:x,canClimb:biped,jump:manualJump});
+      manualJump=false;
+      if(state.locked&&state.clip){
+        special=null;crouching=false;queue.length=0;heading=state.heading;
+        use(state.clip,false,terrainAction?.clip!==state.clip);
+        if(Number.isFinite(state.phase)){
+          action.paused=true;action.time=Math.min(.999999,state.phase)*action.getClip().duration
+        }else action.paused=false;
+        if(!cameraLock&&lookId===null&&['branch_hang','vine_swing','climb_tree','climb_rock','climb_ladder','climb_rope'].includes(state.clip)){
+          orbit=angled(orbit,state.clip==='vine_swing'?1.25:.63,3.8,dt)
+        }
+      }
+      if(terrainAction?.locked&&!state.locked&&action)action.paused=false;
+      terrainAction=state;
+      if(p.y<1.5)fleet?.collide(p);
+      if(dt)speed=Math.hypot(p.x-oldX,p.z-oldZ)/dt;
+      const nearby=biped&&!state.locked&&!state.context&&!special&&fleet?.nearby();
+      context(state.context||nearby?.label||'',nearby?.kind||'');
+      if(state.wet){
+        const dir=heading,view=orbit;
+        switchMode('swim',true);heading=dir;orbit=view
+      }
+    }else if(!ride&&mode!=='tree'){
+      const limit=terrain.limit-.4;
+      const nx=clamp(p.x+vx*dt,-limit,limit),nz=clamp(p.z+vz*dt,-limit,limit);
+      const wet=terrain.water(nx,nz);
+      if(mode==='swim'){
+        if(wet){p.x=nx;p.z=nz}
+        else if(!marine&&depth<.24&&terrain.ground(nx,nz)<.38&&!terrain.blocked(nx,nz)){
+          p.set(nx,Math.max(0,terrain.ground(nx,nz)),nz);
+          const dir=heading,view=orbit;
+          switchMode('foot',true);heading=dir;orbit=view
+        }else speed=0
+      }else if(mode==='car'){
+        const ground=terrain.ground(nx,nz);
+        if(!wet&&Math.abs(ground-p.y)<.39&&!terrain.blocked(nx,nz,p.y,.85)){
+          p.set(nx,ground,nz);fleet?.collide(p)
+        }else speed=0
+      }else{
+        if(!terrain.blocked(nx,nz,altitude+.1,.33)){p.x=nx;p.z=nz}
+        else speed=0;
+        p.y=Math.max(0,terrain.ground(p.x,p.z))+altitude
+      }
     }
-    if(mode!=='swim')p.y=altitude;
-    base.rotation.y=heading;pose.position.y=mode==='car'?-.025:0;
+    if(!ride){
+      base.rotation.y=heading;pose.position.y=mode==='car'?-.025:0
+    }
     // Never let a slow frame start a second strike after the finger is lifted.
     if(special?.until&&action.time+dt>=special.until){
       action.time=special.until;action.paused=true
     }
     mixer.update(dt);
     if(mode==='swim')floatBody(dt,p);
-    shade.position.set(p.x,.025,p.z);shade.visible=mode!=='swim';
+    if(ride)fleet.sync();
+    visitors?.update(dt,elapsed,p);
+    shade.position.set(p.x,Math.max(0,terrain.ground(p.x,p.z))+.025,p.z);shade.visible=!ride&&mode!=='swim';
     shade.scale.set(mode==='car'?2.9:1,mode==='car'?2.4:.75,1);
     shade.material.opacity=.33/(1+Math.max(0,altitude)*.27);
     const isPortrait=camera.aspect<1,inWater=mode==='swim';
     const coverage=2*Math.tan(camera.fov*Math.PI/360)*camera.aspect;
     const angle=Math.abs(Math.sin(heading-orbit));
     const fit=mode==='tree'?Math.max(5.2,2.77/coverage):animal?span*scale*1.14/coverage:inWater?(1.25+1.35*angle)/coverage:0;
-    const desired=mode==='car'?Math.max(4.7,3.26/camera.aspect):Math.max(fit,
+    const desired=ride?Math.max(ride.range,ride.range*.76/coverage):mode==='car'?Math.max(4.7,3.26/camera.aspect):Math.max(fit,
       (mode==='fly'?4.8:inWater?3.49:mode==='foot'&&!animal?4.4:3.93)*(isPortrait?1.22:1.04));
     range=range?damp(range,desired,desired>range?14:4,dt):desired;
-    const focusY=mode==='car'?.84:mode==='tree'?1.19:ape&&mode==='foot'?.58:animal?height*.47:mode==='fly'?1.1:isPortrait?.79:1;
+    const focusY=ride?ride.focusY:mode==='car'?.84:mode==='tree'?1.19:ape&&mode==='foot'?.58:animal?height*.47:mode==='fly'?1.1:isPortrait?.79:1;
     followLag.multiplyScalar(Math.exp(-dt*5.2));
     target.set(p.x,inWater?waterY(elapsed)-depth-(isPortrait?.115:0):p.y+focusY,p.z).sub(followLag);
     const tilt=inWater?Math.min(pitch,Math.atan2(1.44,range)+(1-clamp(depth/1.62,0,1))*pitch):pitch;
     cardDir.set(Math.sin(orbit)*Math.cos(tilt),Math.sin(tilt),Math.cos(orbit)*Math.cos(tilt));
     camera.position.copy(target).addScaledVector(cardDir,range);
-    if(inWater)camera.position.y=Math.max(-2.48,camera.position.y);
+    if(inWater)camera.position.y=Math.max(terrain.ground(p.x,p.z)+.6,camera.position.y);
+    // Keep a wall or a tree from occluding the player during traversal.
+    if(!ride&&!inWater&&mode!=='tree'&&p.y<7){
+      for(let d=.7;d<range;d+=.3){
+        sample.copy(target).addScaledVector(cardDir,d);
+        if(terrain.blocked(sample.x,sample.z,sample.y,.08)||sample.y<terrain.ground(sample.x,sample.z)+.1){
+          camera.position.copy(target).addScaledVector(cardDir,Math.max(.7,d-.24));
+          break
+        }
+      }
+    }
     camera.lookAt(target);
     immersed=inWater&&camera.position.y<waterY(elapsed);
-    world(mode,elapsed,dt,p,heading,speed,depth,contacts,immersed);
-    const velocity=mode==='tree'?altitude.toFixed(1).replace('.',',')+' m · ':mode==='fly'?Math.round(altitude)+' m · ':
+    const wake=inWater||fleet?.active==='boat';
+    trail(dt,elapsed,wake?p:null,heading,speed,inWater?depth:0,inWater?contacts:[]);
+    const velocity=mode==='tree'?altitude.toFixed(1).replace('.',',')+' m · ':(mode==='fly'||ride&&altitude>.1)?Math.round(altitude)+' m · ':
       inWater&&depth>.08?'−'+depth.toFixed(1).replace('.',',')+' m · ':'';
     const stats=velocity+Math.round(Math.abs(speed)*3.6)+' km/h';
-    if($('[data-speed]').textContent!==stats)$('[data-speed]').textContent=stats;
+    if(statusLabel.textContent!==stats)statusLabel.textContent=stats;
     renderer.render(scene,camera)
   }
   function frame(t){
@@ -1002,17 +1020,28 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     if(observer)observer.disconnect();
     for(const off of unlisten)off();
     resetInput();mixer.stopAllAction();mixer.uncacheRoot(model);
+    fleet?.dispose();visitors?.dispose();
+    model.traverse(o=>o.skeleton?.dispose());
     model.removeFromParent();
     const geometry=new Set(),materials=new Set();
     scene.traverse(o=>{
       if(o.isInstancedMesh)o.dispose();
       if(o.geometry)geometry.add(o.geometry);
-      if(o.material)materials.add(o.material)
+      if(o.material)for(const m of [o.material].flat())materials.add(m)
     });
-    geometry.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
+    geometry.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose()});
     renderer.dispose();renderer.forceContextLoss();host.replaceChildren()
   }
-  try{switchMode('foot');update(0);visibility()}
+  try{
+    if(pilot){$('.vc-nav').hidden=true;renderPad()}
+    else switchMode(marine?'swim':'foot');
+    visitors=guests(scene,terrain,notify);
+    if(biped||pilot||(!marine&&slots.size)){
+      fleet=createMounts({scene,terrain,load,notify,base,pose,joints,use,profile,onChange:ridingChanged,read:()=>action});
+      fleet.ready.then(()=>{ready=true})
+    }else ready=true;
+    update(0);visibility()
+  }
   catch(e){destroy();throw e}
   return {destroy,dismiss(){if(sheet.hidden)return false;drawer(false);return true},pause(){if(!disposed){manualPause=true;visibility()}},resume(){if(!disposed){manualPause=false;visibility()}}}
 }
