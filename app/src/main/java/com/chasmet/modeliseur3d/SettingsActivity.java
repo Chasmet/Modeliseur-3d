@@ -26,8 +26,6 @@ public final class SettingsActivity extends AppCompatActivity {
         Button language=new Button(this);language.setText(R.string.language_title);language.setAllCaps(false);layout.addView(language);
         language.setOnClickListener(v->SyncLanguage.choose(this));
         TextView version=new TextView(this);version.setText(getString(R.string.settings_version,UpdateManager.currentVersion(this)));layout.addView(version);
-        Button mcp=new Button(this);mcp.setText(getString(R.string.settings_mcp));mcp.setAllCaps(false);layout.addView(mcp);SyncUi.icon(mcp,R.drawable.sync_lien,false);
-        mcp.setOnClickListener(v->startActivity(new Intent(this,com.chasmet.modeliseur3d.mcp.PhoneMcpSettingsActivity.class)));
         Button license=new Button(this);license.setText(getString(R.string.settings_license));license.setAllCaps(false);layout.addView(license);
         license.setOnClickListener(v->startActivity(new Intent(this,com.chasmet.modeliseur3d.billing.LicenseActivity.class)));
         Button credits=new Button(this);
