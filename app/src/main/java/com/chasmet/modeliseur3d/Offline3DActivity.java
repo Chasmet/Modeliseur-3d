@@ -30,7 +30,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     public static final String EXTRA_MCP_QUALITY="mcp_quality";
     public static final String EXTRA_MCP_SMOOTHING="mcp_smoothing";
     private LinearLayout advanced;
-    private Button batch, showAdvanced,retouchGlb;
+    private Button batch, showAdvanced,retouchGlb,animateGlb;
     private TextView elapsed, powerHint, finishTitle;
     private long startedAt;
     private int inputLimit;
@@ -305,6 +305,11 @@ public final class Offline3DActivity extends AppCompatActivity {
         inspect=button(p,"Vérifier le détourage avant de générer",this::inspectCutout);
         text(p,"Mes créations",19).setTypeface(Typeface.DEFAULT_BOLD);
         open=button(p,"Ouvrir mon modèle",()->openModel(lastId));
+        animateGlb=button(p,"Animer ce modèle",()->{
+            if(lastId!=null&&lastId.matches("[a-f0-9]{32}")&&model(lastId).isFile())
+                startActivity(new Intent(this,AnimationStudioActivity.class).putExtra("job",lastId));
+        });
+        animateGlb.setVisibility(isMcp()?View.GONE:View.VISIBLE);
         export=button(p,"Exporter mon GLB",()->exporter.launch("volume-local-"+lastId.substring(0,8)+".glb"));
         retouchGlb=button(p,"Retoucher un GLB TripoSR",this::chooseRetouch);
         retouchGlb.setVisibility(isMcp()?View.GONE:View.VISIBLE);
@@ -407,6 +412,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         generate.setEnabled(!busy&&(multiple?count==4:source().isFile()));inspect.setEnabled(!busy&&(multiple?count>0:source().isFile()));
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(busy&&!cancelled);
         open.setEnabled(!busy&&saved);export.setEnabled(!busy&&saved);gallery.setEnabled(!busy);retouchGlb.setEnabled(!busy&&!managed);
+        animateGlb.setEnabled(!busy&&saved&&!managed);
         depth.setVisibility(single?View.GONE:View.VISIBLE);depthLabel.setVisibility(single?View.GONE:View.VISIBLE);
         depth.setEnabled(!busy&&!single&&(multiple||shape.getSelectedItemPosition()!=2));depthAi.setEnabled(!busy&&!learned&&(multiple||shape.getSelectedItemPosition()!=2));depthAi.setVisibility(learned?View.GONE:View.VISIBLE);fusionDepth.setVisibility(fusion360?View.VISIBLE:View.GONE);fusionDepth.setEnabled(fusion360&&!busy&&!managed);
         selectDetail.setVisibility(single?View.VISIBLE:View.GONE);detectFaceDetail.setVisibility(single?View.VISIBLE:View.GONE);assistDetail.setVisibility(single?View.VISIBLE:View.GONE);detailLabel.setVisibility(single?View.VISIBLE:View.GONE);detailStrength.setVisibility(single?View.VISIBLE:View.GONE);
