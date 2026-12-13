@@ -160,29 +160,7 @@ public final class McpBridgeSession implements AutoCloseable {
     }
 
     static synchronized CloudApi ensureApi(Context context) throws Exception {
-        SharedPreferences p = prefs(context);
-        String server = p.getString(KEY_SERVER, DEFAULT_SERVER);
-        String token = p.getString(KEY_TOKEN, "");
-        if (!token.isEmpty()) {
-            CloudApi existing = new CloudApi(server, token);
-            try {
-                existing.json("/api/heartbeat", null);
-                return existing;
-            } catch (CloudApi.HttpFailure failure) {
-                if (failure.code != 401) throw failure;
-                p.edit().remove(KEY_TOKEN).apply();
-            }
-        }
-
-        CloudApi anonymous = new CloudApi(server, "");
-        JSONObject health = anonymous.json("/health", null);
-        if (!"android_local_triposr".equals(health.optString("generation"))) {
-            throw new IOException("Le relais MCP n'est pas configuré pour les moteurs locaux Android.");
-        }
-        JSONObject registration = anonymous.json("/api/register", new JSONObject());
-        String fresh = registration.getString("token");
-        p.edit().putString(KEY_SERVER, anonymous.base()).putString(KEY_TOKEN, fresh).apply();
-        return new CloudApi(anonymous.base(), fresh);
+        throw new IOException("Le relais personnel est indisponible dans Sync3D Google Play. Utilise Sync Lien en mode direct.");
     }
 
     private static void clearToken(Context context) {
