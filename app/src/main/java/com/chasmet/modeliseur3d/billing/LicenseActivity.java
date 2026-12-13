@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.Locale;
+import com.chasmet.modeliseur3d.R;
 
 public final class LicenseActivity extends AppCompatActivity {
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -55,8 +56,8 @@ public final class LicenseActivity extends AppCompatActivity {
                 final boolean success = ok;
                 runOnUiThread(() -> {
                     if (!isDestroyed()) Toast.makeText(this, success ?
-                        "GLB exporté. Original conservé." :
-                        "Export incomplet ou impossible. Original conservé.",
+                        getString(R.string.license_export_ok) :
+                        getString(R.string.license_export_error),
                         Toast.LENGTH_LONG).show();
                 });
             });
@@ -66,22 +67,22 @@ public final class LicenseActivity extends AppCompatActivity {
         File[] files = folder.listFiles((dir, name) ->
             name.matches("[a-f0-9]{32}\\.glb") && new File(dir, name).isFile());
         if (files == null || files.length == 0) {
-            Toast.makeText(this, "Aucun GLB local enregistré.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.license_no_files), Toast.LENGTH_SHORT).show();
             return;
         }
         Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         String[] labels = new String[files.length];
-        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE);
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", getResources().getConfiguration().getLocales().get(0));
         for (int i = 0; i < files.length; i++) {
             labels[i] = files[i].getName().substring(0, 8) + " · " +
                 format.format(new java.util.Date(files[i].lastModified())) + " · " +
-                String.format(Locale.FRANCE, "%.1f Mo", files[i].length() / 1048576.0);
+                getString(R.string.license_size, files[i].length() / 1048576.0);
         }
-        new AlertDialog.Builder(this).setTitle("Exporter un modèle déjà créé")
+        new AlertDialog.Builder(this).setTitle(getString(R.string.license_export_pick))
             .setItems(labels, (dialog, index) -> {
                 pendingExport = files[index].getName();
                 exportDocument.launch("Sync3D-" + pendingExport.substring(0, 8) + ".glb");
-            }).setNegativeButton("Annuler", null).show();
+            }).setNegativeButton(getString(R.string.license_cancel), null).show();
     }
 
     private final Runnable tick = new Runnable() {
@@ -103,17 +104,17 @@ public final class LicenseActivity extends AppCompatActivity {
         scroll.addView(content);
         setContentView(scroll);
         TextView title = new TextView(this);
-        title.setText("Sync3D · Licence"); title.setTextSize(26); title.setGravity(Gravity.CENTER_HORIZONTAL);
+        title.setText(getString(R.string.license_title)); title.setTextSize(26); title.setGravity(Gravity.CENTER_HORIZONTAL);
         content.addView(title);
         TextView explanation = new TextView(this);
-        explanation.setText("24 heures de découverte gratuite. Achat unique à vie, mises à jour comprises. Aucun abonnement ni paiement automatique.");
+        explanation.setText(getString(R.string.license_intro));
         explanation.setPadding(0,p,0,p); content.addView(explanation);
         remaining = new TextView(this); remaining.setTextSize(20); content.addView(remaining);
         status = new TextView(this); status.setPadding(0,p/2,0,p/2); content.addView(status);
         buy = new Button(this); buy.setAllCaps(false); content.addView(buy);
         buy.setOnClickListener(v -> PlayLicense.get(this).buy(this));
         Button restore = new Button(this);
-        restore.setAllCaps(false); restore.setText("Restaurer mon achat"); content.addView(restore);
+        restore.setAllCaps(false); restore.setText(getString(R.string.license_restore)); content.addView(restore);
         restore.setOnClickListener(v -> PlayLicense.get(this).connect());
         enter = new Button(this); enter.setAllCaps(false); content.addView(enter);
         enter.setOnClickListener(v -> {
@@ -122,10 +123,10 @@ public final class LicenseActivity extends AppCompatActivity {
             }
         });
         Button export = new Button(this);
-        export.setAllCaps(false); export.setText("Exporter mes GLB existants");
+        export.setAllCaps(false); export.setText(getString(R.string.license_export));
         export.setOnClickListener(v -> exportSavedModels()); content.addView(export);
         TextView note = new TextView(this);
-        note.setText("Tes modèles ne sont pas supprimés à l'expiration. Les achats sont gérés par Google Play.");
+        note.setText(getString(R.string.license_note));
         note.setPadding(0,p,0,0); content.addView(note);
     }
     private void updateScreen() {
@@ -133,13 +134,13 @@ public final class LicenseActivity extends AppCompatActivity {
         long left = TrialStore.remaining(this);
         boolean owned = license.owned();
         long sec = (left + 999) / 1000;
-        remaining.setText(owned ? "Licence à vie active" : left == 0 ? "Essai terminé" :
-            String.format(Locale.FRANCE, "Essai restant : %02d h %02d min %02d s", sec/3600, (sec/60)%60, sec%60));
-        status.setText(license.status());
-        buy.setText(owned ? "Licence déjà acquise" : license.price().isEmpty() ?
-            "Achat à vie · Prix Google Play indisponible" : "Acheter à vie · " + license.price());
+        remaining.setText(owned ? getString(R.string.license_active) : left == 0 ? getString(R.string.license_expired) :
+            getString(R.string.license_remaining, sec/3600, (sec/60)%60, sec%60));
+        status.setText(license.statusResource());
+        buy.setText(owned ? getString(R.string.license_already) : license.price().isEmpty() ?
+            getString(R.string.license_unavailable) : getString(R.string.license_buy, license.price()));
         buy.setEnabled(license.canBuy());
-        enter.setText(owned ? "Accéder à Sync3D" : "Continuer l'essai");
+        enter.setText(owned ? getString(R.string.license_enter) : getString(R.string.license_continue));
         enter.setEnabled(owned || left > 0);
     }
     @Override protected void onResume() {
