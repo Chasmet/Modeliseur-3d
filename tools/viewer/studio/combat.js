@@ -1,3 +1,4 @@
+import {t,localizeTree} from './i18n.js';
 // Patterns describe the character's own left (G) and right (D) sides.
 const valid=s=>typeof s==='string'&&/^[GD]{2,8}$/.test(s);
 export function readSeries(animations=[]){
@@ -37,13 +38,13 @@ export function editSeries({combat,start,apply,finish}){
       const token=document.createElement('span');
       token.textContent=c;token.dataset.side=c;beats.append(token)
     }
-    if(!s)beats.textContent='Ajoute un premier coup';
+    if(!s)beats.textContent=t('Ajoute un premier coup');
     el('remix').hidden=!mixed[kind];
     each('[data-add]',b=>b.disabled=s.length>=8);
     el('resetBeats').disabled=el('undoBeat').disabled=!s;
     ok.disabled=!valid(draft.punch)||!valid(draft.kick);
-    error.textContent=!valid(draft.punch)?'Ajoute au moins deux coups de poing.':
-      !valid(draft.kick)?'Ajoute au moins deux coups de pied.':''
+    error.textContent=!valid(draft.punch)?t('Ajoute au moins deux coups de poing.'):
+      !valid(draft.kick)?t('Ajoute au moins deux coups de pied.'):''
   }
   function change(s,mix=false){draft[kind]=s;mixed[kind]=mix;paint()}
   function close(result=[]){
@@ -81,7 +82,7 @@ export function editSeries({combat,start,apply,finish}){
   ok.onclick=()=>{
     if(ok.disabled||closed)return;
     let result;
-    try{result=apply(draft)}catch(e){error.textContent='Série indisponible sur ce modèle. Choisis une autre série.';console.error(e);return}
+    try{result=apply(draft)}catch(e){error.textContent=t('Série indisponible sur ce modèle. Choisis une autre série.');console.error(e);return}
     close(result)
   };
   document.addEventListener('keydown',keys,true);
