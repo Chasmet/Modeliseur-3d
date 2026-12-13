@@ -290,9 +290,9 @@ dependencies {
 }
 
 // Optional desktop integration checks; no test runtime or fixture enters the APK.
-if (providers.gradleProperty('offlineSmoke').isPresent()) {
+if (providers.gradleProperty('offlineSmoke').isPresent() || providers.gradleProperty('sync3dOfflineSmoke').isPresent()) {
     android {
-        sourceSets.test.java.srcDir(rootProject.file('tools/android-smoke'))
+        sourceSets.test.java.srcDir(rootProject.file(providers.gradleProperty('sync3dOfflineSmoke').isPresent() ? 'tools/sync3d-offline-smoke' : 'tools/android-smoke'))
         sourceSets.test.java.exclude '**/Mcp*.java', '**/LocalMcp*.java', '**/Phone*.java', '**/NavigationUpdateTest.java', '**/UpdateInstallationRecoveryTest.java', '**/StudioNavigationTest.java'
         testOptions {
             unitTests.includeAndroidResources = true
