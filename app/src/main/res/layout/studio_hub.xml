@@ -6,9 +6,9 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginBottom="14dp" android:orientation="horizontal" android:gravity="center_vertical">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:textSize="21sp" android:textStyle="bold" android:textColor="#132937" android:text="@string/hub_title" />
+                android:textSize="21sp" android:textStyle="bold" android:textColor="#132937" android:drawableStart="@drawable/sync_logo" android:drawablePadding="8dp" android:text="@string/hub_title" />
             <Button android:id="@+id/hubSettings" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textAllCaps="false" android:text="@string/hub_settings" android:minHeight="48dp"/>
+                android:textAllCaps="false" android:drawableStart="@drawable/sync_reglages" android:drawablePadding="9dp" android:text="@string/hub_settings" android:backgroundTint="#DDE9EF" android:textColor="#10283D" android:maxWidth="164dp" android:minHeight="48dp"/>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
             android:background="@drawable/bg_studio" android:padding="17dp">
@@ -48,7 +48,7 @@
             </LinearLayout>
         </LinearLayout>
         <Button android:id="@+id/hubRecent" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="15dp" android:textAllCaps="false" android:text="@string/hub_recent"
+            android:layout_marginTop="15dp" android:textAllCaps="false" android:drawableStart="@drawable/sync_motion" android:drawablePadding="9dp" android:text="@string/hub_recent" android:backgroundTint="#D8DFFF" android:textColor="#10283D"
             android:textSize="16sp" android:minHeight="55dp" android:visibility="gone" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/hub_tip"
             android:textColor="#425A69" android:textSize="15sp" android:layout_margin="16dp" android:lineSpacingExtra="3dp" />

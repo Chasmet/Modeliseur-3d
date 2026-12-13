@@ -58,7 +58,7 @@ public final class TripoToolsAndroidTest {
         DiagnosticLog.initialize(app);DiagnosticLog.record("TEST","Test de reconstruction token=private-value");
         try(var controller=Robolectric.buildActivity(SettingsActivity.class).setup()){
             SettingsActivity settings=controller.get();ExecutorService worker=ReflectionHelpers.getField(settings,"diagnostics");worker.submit(()->{}).get(30,TimeUnit.SECONDS);shadowOf(Looper.getMainLooper()).idle();
-            View root=settings.getWindow().getDecorView();assertNotNull(text(root,"Diagnostic et logs copiables"));
+            View root=settings.getWindow().getDecorView();assertNotNull(text(root,"Sync Diagnostic"));
             Button copy=(Button)text(root,"Copier tous les logs");assertTrue(copy.isEnabled());copy.performClick();
             String report=((ClipboardManager)settings.getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip().getItemAt(0).getText().toString();
             assertTrue(report.contains("DIAGNOSTIC MODÉLISEUR 3D"));assertTrue(report.contains("Test de reconstruction"));assertFalse(report.contains("private-value"));

@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' blob:; img-src 'self' blob: data:; worker-src 'none'">
-  <title>Modéliseur 3D</title>
+  <title>Sync Vue · Sync 3D</title>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;background:#101725;color:#eef6fa;font:15px system-ui,sans-serif;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+    body{margin:0;background:#10283D;color:#eef6fa;font:15px system-ui,sans-serif;overflow:hidden;height:100vh;display:flex;flex-direction:column}
     [hidden]{display:none!important}
     header{padding:14px 16px 6px;display:flex;align-items:center;gap:8px}
     #info{flex:1;min-width:0}
+    #info strong{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+    .syncIcon{width:20px;height:20px;fill:none;stroke:#69EACF;stroke-width:1.9;stroke-linejoin:round}
     #provenance{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#97e4ce;font-size:13px;font-weight:600}
     #status{font-size:13px;color:#c6d6e5;overflow-wrap:anywhere}
     main{position:relative;flex:1;min-height:0;touch-action:none}
@@ -37,7 +39,7 @@
 </head>
 <body>
   <header>
-    <div id="info"><div id="provenance">LECTEUR GLB</div><div id="status" role="status">Ouverture du modèle…</div></div>
+    <div id="info"><strong><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12 12 27 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Sync Vue</strong><div id="provenance">Fichier GLB</div><div id="status" role="status">Ouverture du modèle…</div></div>
     <button id="panel" aria-expanded="true" aria-controls="tools">Masquer</button>
   </header>
   <main aria-label="Modèle 3D interactif"></main>

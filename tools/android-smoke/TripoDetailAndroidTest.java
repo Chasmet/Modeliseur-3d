@@ -145,12 +145,12 @@ public final class TripoDetailAndroidTest {
         var app=RuntimeEnvironment.getApplication();Bitmap image=photo();File source=new File(app.getFilesDir(),"offline-workshop-image.png");
         try(OutputStream out=new FileOutputStream(source)){assertTrue(image.compress(Bitmap.CompressFormat.PNG,100,out));}image.recycle();
         try(var controller=Robolectric.buildActivity(Offline3DActivity.class,new Intent(app,Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_SINGLE_IMAGE,true)).setup()){
-            Offline3DActivity activity=controller.get();shadowOf(Looper.getMainLooper()).idle();Button preset=(Button)text(activity.getWindow().getDecorView(),"Améliorer un visage / détail");assertNotNull(preset);assertTrue(preset.isEnabled());preset.performClick();
+            Offline3DActivity activity=controller.get();shadowOf(Looper.getMainLooper()).idle();Button preset=(Button)text(activity.getWindow().getDecorView(),"Sync Zoom · Cadrer un détail");assertNotNull(preset);assertTrue(preset.isEnabled());preset.performClick();
             ExecutorService worker=ReflectionHelpers.getField(activity,"worker");worker.submit(()->{}).get(60,TimeUnit.SECONDS);shadowOf(Looper.getMainLooper()).idle();
             android.app.Dialog dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue(dialog.isShowing());
             View panel=dialog.getWindow().getDecorView();
-            assertNotNull(text(panel,"Cadrage précis"));
+            assertNotNull(text(panel,"Sync Zoom"));
             assertNotNull(text(panel,"Repères"));
             assertNotNull(text(panel,"Autre détail"));
             text(panel,"Valider le visage").performClick();

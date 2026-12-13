@@ -229,7 +229,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                     importStopped("Aucune création enregistrée. Choisis un fichier du téléphone ou crée un modèle.");
                     return;
                 }
-                new AlertDialog.Builder(this).setTitle("Mes créations")
+                new AlertDialog.Builder(this).setIcon(R.drawable.sync_galerie).setTitle("Sync Galerie")
                         .setItems(labels, (dialog, index) -> load(list[index], null))
                         .setNegativeButton("Annuler", (dialog, which) -> importStopped(CANCELLED))
                         .setOnCancelListener(dialog -> importStopped(CANCELLED)).show();

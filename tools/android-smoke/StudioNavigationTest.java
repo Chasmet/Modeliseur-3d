@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.view.View;
+import android.widget.TextView;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebSettings;
@@ -45,6 +46,24 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(sdk=28)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class StudioNavigationTest {
+    @Test public void toolsAndLocalNoticesRemainAvailable() throws Exception {
+        try(var controller=Robolectric.buildActivity(StudioHubActivity.class).setup()){
+            var hub=controller.get();
+            assertEquals("Sync 3D",hub.getString(R.string.app_name));
+            assertEquals("Sync Atelier",hub.getString(R.string.hub_creator));
+            assertEquals("Sync Motion",hub.getString(R.string.hub_animator));
+            assertNotNull(((TextView)hub.findViewById(R.id.hubSettings)).getCompoundDrawablesRelative()[0]);
+            for(String file:new String[]{"models/TripoSR-NOTICE.txt","models/TripoSR-LICENSE.txt",
+                    "models/FaceMesh-NOTICE.txt","models/FaceMesh-LICENSE.txt","THIRD_PARTY_NOTICES.txt",
+                    "licenses/three-MIT.txt","licenses/onnx-runtime-MIT.txt",
+                    "licenses/depth-anything-v2-small-NOTICE.txt","licenses/depth-anything-v2-small-Apache-2.0.txt",
+                    "licenses/androidx-exifinterface-Apache-2.0.txt"}){
+                try(InputStream in=hub.getAssets().open(file)){assertTrue(file,in.read()!=-1);}
+            }
+            assertEquals("Sync Photo · Préparation locale",SyncUi.progress("Préparation locale de TripoSR","Sync Photo"));
+        }
+    }
+
     @Test public void bundledStudioIncludesTheControllerAndBothEditableSeries() throws Exception {
         var assets = RuntimeEnvironment.getApplication().getAssets();
         try (InputStream html = assets.open("studio/index.html");

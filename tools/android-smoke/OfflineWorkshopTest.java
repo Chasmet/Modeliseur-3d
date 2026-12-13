@@ -144,7 +144,7 @@ public class OfflineWorkshopTest {
                 ReflectionHelpers.callInstanceMethod(activity,"buttons");
                 assertEquals(slot==3,button(root,"Générer sur ce téléphone").isEnabled());
             }
-            button(root,"Vérifier le détourage").performClick();finishWork(activity);long[] modified=new long[4];
+            button(root,"Sync Découpe · Vérifier les contours").performClick();finishWork(activity);long[] modified=new long[4];
             for(int slot=0;slot<4;slot++){
                 File cutout=new File(app.getFilesDir(),"offline-workshop-cutout"+(slot==0?"":"-"+slot)+".png");assertTrue(cutout.length()>0);modified[slot]=cutout.lastModified();
             }
@@ -180,8 +180,8 @@ public class OfflineWorkshopTest {
                 Bitmap image=fourPhoto(slot);ReflectionHelpers.callInstanceMethod(activity,"saveImage",ReflectionHelpers.ClassParameter.from(Bitmap.class,image),ReflectionHelpers.ClassParameter.from(int.class,slot));image.recycle();
             }
             assertTrue(((CheckBox)ReflectionHelpers.getField(activity,"smoothing")).isChecked());
-            button(root,"Comparer les silhouettes").performClick();finishWork(activity);
-            assertTrue(((TextView)ReflectionHelpers.getField(activity,"status")).getText().toString().contains("Comparaison disponible sans lancer TripoSR"));
+            button(root,"Sync Comparaison · Superposer les vues").performClick();finishWork(activity);
+            assertTrue(((TextView)ReflectionHelpers.getField(activity,"status")).getText().toString().contains("Comparaison disponible sans lancer le calcul"));
             assertNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog());org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
             assertFalse(weights.exists());assertEquals("",prefs.getString("last",""));
             ((CheckBox)ReflectionHelpers.getField(activity,"smoothing")).setChecked(false);controller.pause();
@@ -215,12 +215,12 @@ public class OfflineWorkshopTest {
         try(NoNetwork forbidden=new NoNetwork();var controller=Robolectric.buildActivity(Offline3DActivity.class).setup()){
             Offline3DActivity activity=controller.get();View root=activity.getWindow().getDecorView();
             ((Spinner)ReflectionHelpers.getField(activity,"engine")).setSelection(1);((CheckBox)ReflectionHelpers.getField(activity,"fourViews")).setChecked(false);
-            button(root,"Vérifier le détourage").performClick();finishWork(activity);
+            button(root,"Sync Découpe · Vérifier les contours").performClick();finishWork(activity);
             File cutout=new File(app.getFilesDir(),"offline-workshop-cutout.png");assertTrue(cutout.length()>0);long modified=cutout.lastModified();
             button(root,"Générer sur ce téléphone").performClick();finishWork(activity);
             id=app.getSharedPreferences("offline_workshop",0).getString("last","");assertTrue(id.matches("[a-f0-9]{32}"));
             assertTrue(new File(app.getFilesDir(),"cloud_models/"+id+".glb").length()>0);assertEquals(modified,cutout.lastModified());
-            assertTrue(button(root,"Exporter mon GLB").isEnabled());assertTrue(button(root,"Ouvrir mon modèle").isEnabled());
+            assertTrue(button(root,"Sync Export · Enregistrer le GLB").isEnabled());assertTrue(button(root,"Sync Vue · Ouvrir le modèle").isEnabled());
             File depth=new File(app.getFilesDir(),"offline-workshop-depth.bin");assertEquals(12+128*128*4,depth.length());long depthModified=depth.lastModified();
             ((SeekBar)ReflectionHelpers.getField(activity,"depth")).setProgress(70);
             button(root,"Générer sur ce téléphone").performClick();finishWork(activity);
@@ -236,7 +236,7 @@ public class OfflineWorkshopTest {
         }
         try(NoNetwork forbidden=new NoNetwork();var controller=Robolectric.buildActivity(Offline3DActivity.class).setup()){
             assertEquals(id,ReflectionHelpers.getField(controller.get(),"lastId"));
-            button(controller.get().getWindow().getDecorView(),"Ouvrir mon modèle").performClick();
+            button(controller.get().getWindow().getDecorView(),"Sync Vue · Ouvrir le modèle").performClick();
             assertEquals(id,org.robolectric.Shadows.shadowOf(controller.get()).getNextStartedActivity().getStringExtra("job"));
         }
     }

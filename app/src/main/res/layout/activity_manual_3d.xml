@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="3D locale V5.9.8 — Profils manuels"
+        android:drawableStart="@drawable/sync_profils" android:drawablePadding="9dp" android:text="Sync Profils"
         android:textColor="@color/text_primary"
         android:textSize="24sp"
         android:textStyle="bold" />
@@ -18,7 +18,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Le volume anatomique et l’export GLB propre sont conservés. Les profils droit et gauche peuvent maintenant être tournés ou mis en miroir manuellement, avec l’état affiché directement."
+        android:text="Aligne les quatre photos. Utilise la rotation et le miroir pour corriger les profils avant de créer ton GLB."
         android:textColor="@color/text_secondary"
         android:textSize="14sp" />
 

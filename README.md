@@ -1,3 +1,9 @@
+# Sync 3D · Modéliseur 3D 6.19.0
+
+**Sync Atelier** transforme tes photos en modèles 3D. **Sync Motion** ouvre les animations, le terrain d’essai et les commandes personnalisées. [Retrouver les outils et licences](docs/sync-3d/) · [Détails de l’interface](release-notes/6.19.0.md)
+
+## Historique des versions
+
 # Modéliseur 3D 6.16.0 · Animaux et créatures
 
 Dans **Animation GLB**, choisis un type de corps parmi sept profils. Essaie le vol du dragon, les allures des quadrupèdes, le crawl et la brasse. La manette permet aussi d’esquiver des deux côtés.

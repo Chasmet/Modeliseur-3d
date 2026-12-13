@@ -1,7 +1,7 @@
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#3AFFFFFF">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#B7EBDD" />
+            <solid android:color="#D8DFFF" />
             <corners android:radius="14dp" />
         </shape>
     </item>
