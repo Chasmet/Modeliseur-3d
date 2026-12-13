@@ -71,11 +71,13 @@ public final class TripoSRPhotoTexture {
     }
     private static final class Photo {
         final int w,h;final int[] pixels,left,right;int top,bottom;
+        final TripoPhotoRegistration mapping;
         final TripoDetailRegion region;float stableModelLeft,stableModelRight,stablePhotoLeft,stablePhotoRight;boolean stable;
         Photo(Bitmap image,Maps maps,TripoDetailRegion region){
             this.region=region;
             w=image.getWidth();h=image.getHeight();pixels=new int[w*h];image.getPixels(pixels,0,w,0,0,w,h);left=new int[h];right=new int[h];Arrays.fill(left,w);Arrays.fill(right,-1);top=h;bottom=-1;
             for(int y=0;y<h;y++)for(int x=0;x<w;x++)if((pixels[y*w+x]>>>24)>128){left[y]=Math.min(left[y],x);right[y]=Math.max(right[y],x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+            mapping=new TripoPhotoRegistration(maps.left,maps.right,left,right,top,bottom,w);
         }
         void register(Maps maps){
             if(region==null||bottom<=top)return;
@@ -92,17 +94,17 @@ public final class TripoSRPhotoTexture {
         // constant, so a jagged hair/cheek silhouette cannot stretch individual eyes.
         boolean transform(float vv,Maps maps,float[] out){
             if(bottom<=top)return false;
-            float py=top+vv*(bottom-top);int row=Math.max(0,Math.min(h-1,Math.round(py))),mr=Math.max(0,Math.min(MAP-1,Math.round(vv*(MAP-1))));
-            float ml=0,mrgt=0,pl=0,pr=0,mc=0,pc=0;
-            for(int r=Math.max(0,mr-2);r<=Math.min(MAP-1,mr+2);r++)if(maps.right[r]>maps.left[r]){ml+=maps.left[r];mrgt+=maps.right[r];mc++;}
-            for(int r=Math.max(0,row-2);r<=Math.min(h-1,row+2);r++)if(right[r]>left[r]){pl+=left[r];pr+=right[r];pc++;}
-            if(mc==0||pc==0)return false;ml/=mc;mrgt/=mc;pl/=pc;pr/=pc;
+            float py=top+vv*(bottom-top);
+            float pl=mapping.horizontal(0,vv)*(w-1),pr=mapping.horizontal(1,vv)*(w-1);
             if(stable){
-                float v=py/(h-1),pad=(region.bottom-region.top)*.15f;
-                float weight=clamp(Math.min((v-region.top+pad)/pad,(region.bottom+pad-v)/pad));weight=weight*weight*(3-2*weight);
-                ml+=weight*(stableModelLeft-ml);mrgt+=weight*(stableModelRight-mrgt);pl+=weight*(stablePhotoLeft-pl);pr+=weight*(stablePhotoRight-pr);
+                float v=py/(h-1),pad=Math.max(.045f,(region.bottom-region.top)*.33f);
+                float blend=clamp(Math.min((v-region.top+pad)/pad,(region.bottom+pad-v)/pad));
+                blend=blend*blend*(3-2*blend);
+                float scale=(stablePhotoRight-stablePhotoLeft)/(stableModelRight-stableModelLeft);
+                pl+=blend*(stablePhotoLeft-stableModelLeft*scale-pl);
+                pr+=blend*(stablePhotoLeft+(MAP-1-stableModelLeft)*scale-pr);
             }
-            if(mrgt<=ml||pr<=pl)return false;out[0]=ml;out[1]=mrgt;out[2]=pl;out[3]=pr;out[4]=py;return true;
+            out[0]=0;out[1]=MAP-1;out[2]=pl;out[3]=pr;out[4]=py;return pr>pl;
         }
         boolean project(float x,float y,Maps maps,float[] out,float[] transform){
             float vv=coordinate(y,1,true,maps.bounds);if(!transform(vv,maps,transform))return false;
@@ -262,5 +264,51 @@ public final class TripoSRPhotoTexture {
             if(options.adaptiveMeshing)TripoHiddenTextureDenoiser.improve(atlas,cell,columns);
             return new OfflineImageVolume.Result(new MeshData(Arrays.copyOf(outP,count*3),Arrays.copyOf(outN,count*3),Arrays.copyOf(uv,count*2),ids),atlas,method+" · profondeur de texture interpolée · photo "+Math.round(options.photoWeight*100)+" % sur surfaces visibles + couleurs IA cachées · atlas continu "+(cell*columns)+" × "+(cell*2)+(region==null?"":" · zone détail : texture dédiée "+cell+" × "+cell+" · projection stable")+(palette==null?"":" · raccord chromatique des tempes et du crâne"));
         }catch(RuntimeException|Error e){atlas.recycle();throw e;}
+    }
+    /** Repaint only front-visible texels in existing planar charts. Both the
+     * rear view and the full-resolution detail patch are kept byte for byte. */
+    static int reproject(MeshData mesh,Bitmap atlas,Bitmap image,TripoDetailRegion region){
+        int cell=atlas.getHeight()/2,columns=atlas.getWidth()/cell;
+        Maps maps=new Maps(mesh);
+        Photo photo=new Photo(image,maps,region);
+        photo.register(maps);
+        float[] bounds=maps.bounds,point=new float[3],surface=new float[2],uv=new float[2],transform=new float[5];
+        int[] row=new int[cell];
+        int matched=0,samples=0,total=0;
+        for(int v=0;v<6;v++){
+            if(v==1)continue;
+            int au=axisU(v),av=axisV(v),ad=depthAxis(v);
+            float jump=6*(bounds[ad+3]-bounds[ad])/(MAP-1);
+            for(int y=0;y<cell;y++){
+                check();
+                int col=(v%columns)*cell,line=(v/columns)*cell+y;
+                atlas.getPixels(row,0,cell,col,line,cell,1);
+                float vv=clamp((y-2f)/(cell-5));
+                for(int x=0;x<cell;x++){
+                    float uu=clamp((x-2f)/(cell-5));
+                    if(!SurfaceDepthSampler.sample(maps.depths[v],maps.normalZ[v],MAP,uu,vv,jump,surface))continue;
+                    float weight=photoFacing(surface[1]);
+                    if(weight<.01f)continue;
+                    point[au]=bounds[au]+(flipU(v)?1-uu:uu)*(bounds[au+3]-bounds[au]);
+                    point[av]=bounds[av]+(flipV(v)?1-vv:vv)*(bounds[av+3]-bounds[av]);
+                    point[ad]=surface[0]*sign(v);
+                    if(v!=0&&!maps.visibleFront(point[0],point[1],point[2]))continue;
+                    int c=photo.projected(point[0],point[1],maps,uv,transform);
+                    if((c>>>24)<180)continue;
+                    int old=row[x];
+                    if(v==0&&weight>.85f&&(x&3)==0&&(y&3)==0&&old!=0xff303030){
+                        samples++;
+                        int error=Math.abs((c&255)-(old&255))+Math.abs((c>>8&255)-(old>>8&255))
+                                +Math.abs((c>>16&255)-(old>>16&255));
+                        if(error<112)matched++;
+                    }
+                    row[x]=blend(old,c,weight);total++;
+                }
+                atlas.setPixels(row,0,cell,col,line,cell,1);
+            }
+            if(v==0&&(samples<80||matched<.46f*samples))
+                throw new IllegalArgumentException("La photo de face semble différente. Choisis l’image d’origine ou désactive le recalage.");
+        }
+        return total;
     }
 }

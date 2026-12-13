@@ -38,12 +38,25 @@ public final class TripoSRSingleViewVolume {
         mesh=TripoSRFourViewVolume.removeTinyComponents(mesh);
         OfflineMeshFinisher.Result finished=OfflineMeshFinisher.finish(mesh,smoothing,.4f*(b[5]-b[2])/(h-1));
         MeshData detailed=finished.mesh;String detailMethod="";
+        if(smoothing&&options.adaptiveMeshing){
+            float[] positions=detailed.getPositions();int[] indices=detailed.getIndices();
+            float[] baseline=positions.clone();
+            int moved=TripoSurfacePolish.apply(positions,indices,.9f);
+            TripoSurfaceCrossings.Report checked=TripoSurfaceCrossings.repair(baseline,positions,indices);
+            if(!checked.verified)moved=0;
+            if(checked.verified&&(moved>0||checked.original!=checked.remaining)) {
+                detailed=new MeshData(positions,OfflineMeshFinisher.normals(positions,indices),detailed.getTexCoords(),indices);
+                detailMethod=" · lissage des marches · croisements avant gros plan "+checked.original+" → "+checked.remaining;
+            }
+        }
         TripoHeadFrame head=null;
         if(region!=null&&detailDepth!=null){TripoDetailRefiner.Result refinement=TripoDetailRefiner.refine(detailed,photo,region,detailDepth,detailStrength,options.triangleBudget(),face,headCompletion,smoothing);
             detailed=refinement.mesh;
             head=refinement.head;
-            detailMethod=" · "+refinement.summary()+(head!=null?" · "+HEAD_METHOD:"");
+            detailMethod+=" · "+refinement.summary()+(head!=null?" · "+HEAD_METHOD:"");
         }
+        if(smoothing&&options.adaptiveMeshing)
+            TripoSurfacePolish.shade(detailed.getPositions(),detailed.getIndices(),detailed.getNormals(),.82f);
         return TripoSRPhotoTexture.bake(detailed,field,photo,"TripoSR IA 3D · 1 image · grille centrée "+field.nx+" × "+field.ny+" × "+field.nz+" · maillage "+w+" × "+h+" × "+d+" · budget "+options.triangleBudget()+" triangles"+(closeup?" · réserve gros plan "+(options.triangleBudget()-baseBudget):"")+((w<field.ny||h<field.nz||d<field.nx)?" · grille optimisée selon le budget de triangles":" · détail intégral")+(options.adaptiveMeshing?" · précision adaptative "+selected.attempts+" essais":"")+(options.maximumPower?" · puissance maximale":"")+" · CPU local"+(smoothing?(options.adaptiveMeshing?" · contours sous-voxel et lissage borné":" · lissage léger borné"):" · sans lissage")+" · "+finished.components+" partie(s) séparée(s) · "+finished.boundaryEdges+" bord(s) ouverts"+detailMethod,options,region,head);
     }
 
