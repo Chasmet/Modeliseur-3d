@@ -1,3 +1,4 @@
+import {t,localizeTree} from './i18n.js';
 // Layouts are scoped to a body and a mode. Only indices, never captions or
 // markup, are read from storage. Keep a session fallback for private WebViews.
 const key='studio.controls.v1';
@@ -43,17 +44,18 @@ export function setupControls(host,profile,pads,refresh){
       '<p>Touche deux boutons pour échanger leurs places dans ce mode. Les flèches d’esquive gardent leur direction.</p>'+
       '<div class="vc-order"></div><button data-stock>Rétablir les touches de ce mode</button>'+
       '<p hidden data-storage>Le navigateur conserve ce réglage pour cette session seulement.</p>';
+    localizeTree(container);
     const side=container.querySelector('[data-mirror]'),latch=container.querySelector('[data-latch]');
     const grid=container.querySelector('.vc-order');
     function draw(){
-      side.textContent=opts.mirror?'Joystick à droite':'Joystick à gauche';
+      side.textContent=t(opts.mirror?'Joystick à droite':'Joystick à gauche');
       side.setAttribute('aria-pressed',String(opts.mirror));
-      latch.textContent=opts.latch?'Sprint par appui':'Sprint maintenu';
+      latch.textContent=t(opts.latch?'Sprint par appui':'Sprint maintenu');
       latch.setAttribute('aria-pressed',String(opts.latch));
       grid.replaceChildren();
       get(mode).forEach(([id,label],i)=>{
         const b=document.createElement('button');
-        b.textContent=label;b.dataset.swap=id;b.setAttribute('aria-pressed',String(pick===i));
+        b.textContent=t(label);b.dataset.swap=id;b.setAttribute('aria-pressed',String(pick===i));
         b.onclick=()=>{
           if(pick===-1)pick=i;
           else{
