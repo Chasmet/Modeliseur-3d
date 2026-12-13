@@ -1,0 +1,23 @@
+<resources>
+    <string name="settings_heading">Sync Settings</string>
+    <string name="settings_version">Sync3D · Version %1$s</string>
+    <string name="settings_mcp">Sync Link · Connection and MCP server</string>
+    <string name="settings_license">Sync License · Lifetime purchase and restoration</string>
+    <string name="settings_credits">Sync Credits · Technologies and licenses</string>
+    <string name="settings_attribution">Sync 30 Numérique\nSync Photo, Sync Volume and Sync Fusion use TripoSR (Tripo AI and Stability AI).</string>
+    <string name="settings_updates">Sync Updates</string>
+    <string name="settings_updates_note">Sync3D updates are distributed exclusively through Google Play, at no extra charge.</string>
+    <string name="settings_open_play">Open Google Play</string>
+    <string name="settings_diagnostic">Sync Diagnostics</string>
+    <string name="settings_refresh">Refresh diagnostics</string>
+    <string name="settings_verify_models">Verify AI engine files</string>
+    <string name="settings_copy_logs">Copy all logs</string>
+    <string name="settings_logs_copied">Diagnostics and logs copied</string>
+    <string name="settings_clear_logs">Clear only the log</string>
+    <string name="settings_clear_title">Clear the log?</string>
+    <string name="settings_clear_note">Only log entries are deleted. Photos, models and settings are preserved.</string>
+    <string name="settings_clear">Clear</string>
+    <string name="settings_verifying">Verifying AI engine checksums…</string>
+    <string name="settings_reading">Reading diagnostics…</string>
+    <string name="settings_error">Diagnostics unavailable: %1$s</string>
+</resources>
