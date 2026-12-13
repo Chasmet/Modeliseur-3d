@@ -1,0 +1,2072 @@
+// UI labels only: animation IDs, user names and exported GLB metadata stay unchanged.
+const dictionary = {
+  "Studio local": [
+    "Local studio",
+    "Estudio local",
+    "استوديو محلي",
+    "Estúdio local"
+  ],
+  "Retour": [
+    "Back",
+    "Atrás",
+    "رجوع",
+    "Voltar"
+  ],
+  "Humain": [
+    "Human",
+    "Humano",
+    "إنسان",
+    "Humano"
+  ],
+  "Sync Coups · Enchaînements": [
+    "Sync Combat · Combos",
+    "Sync Combate · Combos",
+    "Sync القتال · سلاسل الضربات",
+    "Sync Combate · Combos"
+  ],
+  "Coups": [
+    "Combat",
+    "Golpes",
+    "الضربات",
+    "Golpes"
+  ],
+  "Sync Aide · Options d’import": [
+    "Sync Help · Import options",
+    "Sync Ayuda · Opciones de importación",
+    "Sync المساعدة · خيارات الاستيراد",
+    "Sync Ajuda · Opções de importação"
+  ],
+  "Sync Import · Importer un GLB": [
+    "Sync Import · Import GLB",
+    "Sync Importar · Importar GLB",
+    "Sync الاستيراد · استيراد GLB",
+    "Sync Importar · Importar GLB"
+  ],
+  "Importer": [
+    "Import",
+    "Importar",
+    "استيراد",
+    "Importar"
+  ],
+  "Sync Galerie · Mes créations": [
+    "Sync Gallery · My creations",
+    "Sync Galería · Mis creaciones",
+    "Sync المعرض · إبداعاتي",
+    "Sync Galeria · Minhas criações"
+  ],
+  "Galerie": [
+    "Gallery",
+    "Galería",
+    "المعرض",
+    "Galeria"
+  ],
+  "Sync Parc · Modèles sur le terrain": [
+    "Sync Park · Playground models",
+    "Sync Parque · Modelos del terreno",
+    "Sync الحديقة · نماذج الساحة",
+    "Sync Parque · Modelos do terreno"
+  ],
+  "Parc": [
+    "Park",
+    "Parque",
+    "الحديقة",
+    "Parque"
+  ],
+  "Personnage en 3D. Glisse pour tourner et pince pour zoomer.": [
+    "3D character. Drag to rotate and pinch to zoom.",
+    "Personaje 3D. Arrastra para girar y pellizca para ampliar.",
+    "شخصية ثلاثية الأبعاد. اسحب للتدوير واضمم الأصابع للتكبير والتصغير.",
+    "Personagem 3D. Arraste para girar e faça pinça para ampliar."
+  ],
+  "Aperçu": [
+    "Preview",
+    "Vista previa",
+    "معاينة",
+    "Prévia"
+  ],
+  "Côté": [
+    "Side",
+    "Lateral",
+    "جانب",
+    "Lateral"
+  ],
+  "Trois quarts": [
+    "Three-quarter",
+    "Tres cuartos",
+    "زاوية مائلة",
+    "Três quartos"
+  ],
+  "Squelette": [
+    "Skeleton",
+    "Esqueleto",
+    "الهيكل العظمي",
+    "Esqueleto"
+  ],
+  "Sync Terrain · Tester": [
+    "Sync Playground · Test",
+    "Sync Terreno · Probar",
+    "Sync الساحة · اختبار",
+    "Sync Terreno · Testar"
+  ],
+  "Mode d’animation": [
+    "Animation mode",
+    "Modo de animación",
+    "وضع التحريك",
+    "Modo de animação"
+  ],
+  "Sync Manuel": [
+    "Sync Manual",
+    "Sync Manual",
+    "Sync اليدوي",
+    "Sync Manual"
+  ],
+  "Pause": [
+    "Pause",
+    "Pausa",
+    "إيقاف مؤقت",
+    "Pausa"
+  ],
+  "Position dans le mouvement": [
+    "Position in motion",
+    "Posición del movimiento",
+    "الموضع في الحركة",
+    "Posição no movimento"
+  ],
+  "Lecture en boucle": [
+    "Loop playback",
+    "Reproducción en bucle",
+    "تكرار التشغيل",
+    "Reprodução em loop"
+  ],
+  "Vitesse": [
+    "Speed",
+    "Velocidad",
+    "السرعة",
+    "Velocidade"
+  ],
+  "Sync Squelette · Ajuster": [
+    "Sync Skeleton · Adjust",
+    "Sync Esqueleto · Ajustar",
+    "Sync الهيكل · ضبط",
+    "Sync Esqueleto · Ajustar"
+  ],
+  "Ajuster": [
+    "Adjust",
+    "Ajustar",
+    "ضبط",
+    "Ajustar"
+  ],
+  "Garder uniquement ce mouvement": [
+    "Keep only this motion",
+    "Conservar solo este movimiento",
+    "الاحتفاظ بهذه الحركة فقط",
+    "Manter apenas este movimento"
+  ],
+  "Animations": [
+    "Animations",
+    "Animaciones",
+    "الحركات",
+    "Animações"
+  ],
+  "Rechercher une animation": [
+    "Search animations",
+    "Buscar animación",
+    "البحث عن حركة",
+    "Buscar animação"
+  ],
+  "Tout": [
+    "All",
+    "Todo",
+    "الكل",
+    "Tudo"
+  ],
+  "Aucun": [
+    "None",
+    "Ninguno",
+    "لا شيء",
+    "Nenhum"
+  ],
+  "Sync Packs · Sélections rapides": [
+    "Sync Packs · Quick selections",
+    "Sync Packs · Selecciones rápidas",
+    "Sync الحزم · اختيارات سريعة",
+    "Sync Packs · Seleções rápidas"
+  ],
+  "Packs": [
+    "Packs",
+    "Paquetes",
+    "الحزم",
+    "Pacotes"
+  ],
+  "Chercher un mouvement…": [
+    "Search motions…",
+    "Buscar movimiento…",
+    "ابحث عن حركة…",
+    "Buscar movimento…"
+  ],
+  "Chercher un mouvement": [
+    "Search motion",
+    "Buscar movimiento",
+    "البحث عن حركة",
+    "Buscar movimento"
+  ],
+  "Mouvements à cocher": [
+    "Motions to select",
+    "Movimientos para seleccionar",
+    "الحركات للاختيار",
+    "Movimentos para selecionar"
+  ],
+  "Aucun mouvement trouvé.": [
+    "No motions found.",
+    "No se encontraron movimientos.",
+    "لم يتم العثور على حركات.",
+    "Nenhum movimento encontrado."
+  ],
+  "Garder aussi les autres animations du fichier": [
+    "Also keep the other animations in the file",
+    "Conservar también las demás animaciones del archivo",
+    "الاحتفاظ أيضًا بالحركات الأخرى في الملف",
+    "Manter também as outras animações do arquivo"
+  ],
+  "Lire la liste": [
+    "Play list",
+    "Reproducir lista",
+    "تشغيل القائمة",
+    "Reproduzir lista"
+  ],
+  "Exporter le GLB": [
+    "Export GLB",
+    "Exportar GLB",
+    "تصدير GLB",
+    "Exportar GLB"
+  ],
+  "Récupérer la dernière copie": [
+    "Retrieve latest copy",
+    "Recuperar última copia",
+    "استعادة آخر نسخة",
+    "Recuperar última cópia"
+  ],
+  "Sync Orientation · Pose": [
+    "Sync Orientation · Pose",
+    "Sync Orientación · Pose",
+    "Sync الاتجاه · الوضعية",
+    "Sync Orientação · Pose"
+  ],
+  "Annuler": [
+    "Cancel",
+    "Cancelar",
+    "إلغاء",
+    "Cancelar"
+  ],
+  "Redresser": [
+    "Straighten",
+    "Enderezar",
+    "تقويم",
+    "Endireitar"
+  ],
+  "Pivoter": [
+    "Tilt",
+    "Pivotar",
+    "إمالة",
+    "Pivotar"
+  ],
+  "Tourner": [
+    "Rotate",
+    "Girar",
+    "تدوير",
+    "Girar"
+  ],
+  "Essayer un squelette assisté": [
+    "Try assisted rigging",
+    "Probar esqueleto asistido",
+    "جرّب الهيكل المساعد",
+    "Testar esqueleto assistido"
+  ],
+  "Animer ce modèle": [
+    "Animate this model",
+    "Animar este modelo",
+    "تحريك هذا النموذج",
+    "Animar este modelo"
+  ],
+  "Fermer": [
+    "Close",
+    "Cerrar",
+    "إغلاق",
+    "Fechar"
+  ],
+  "Essayer un modèle du studio": [
+    "Try a studio model",
+    "Probar modelo del estudio",
+    "جرّب نموذج الاستوديو",
+    "Testar modelo do estúdio"
+  ],
+  "Modèles d’essai": [
+    "Demo models",
+    "Modelos de prueba",
+    "نماذج تجريبية",
+    "Modelos de teste"
+  ],
+  "Importer un GLB": [
+    "Import GLB",
+    "Importar GLB",
+    "استيراد GLB",
+    "Importar GLB"
+  ],
+  "Autre sélecteur de fichiers": [
+    "Alternative file picker",
+    "Otro selector de archivos",
+    "منتقي ملفات آخر",
+    "Outro seletor de arquivos"
+  ],
+  "Reprendre le robot d’essai": [
+    "Restore demo robot",
+    "Volver al robot de prueba",
+    "استعادة الروبوت التجريبي",
+    "Retomar robô de teste"
+  ],
+  "Saut avec hauteur": [
+    "Jump with height",
+    "Salto con altura",
+    "قفز بارتفاع",
+    "Salto com altura"
+  ],
+  "Créer une copie avec un nouveau squelette": [
+    "Create a copy with a new skeleton",
+    "Crear copia con nuevo esqueleto",
+    "إنشاء نسخة بهيكل جديد",
+    "Criar cópia com novo esqueleto"
+  ],
+  "Revoir la position du modèle": [
+    "Review model orientation",
+    "Revisar posición del modelo",
+    "مراجعة اتجاه النموذج",
+    "Rever posição do modelo"
+  ],
+  "Valeurs de départ": [
+    "Reset to defaults",
+    "Valores iniciales",
+    "القيم الافتراضية",
+    "Valores iniciais"
+  ],
+  "Générer": [
+    "Generate",
+    "Generar",
+    "إنشاء",
+    "Gerar"
+  ],
+  "Sync Coups": [
+    "Sync Combat",
+    "Sync Combate",
+    "Sync القتال",
+    "Sync Combate"
+  ],
+  "Fermer sans appliquer": [
+    "Close without applying",
+    "Cerrar sin aplicar",
+    "إغلاق دون تطبيق",
+    "Fechar sem aplicar"
+  ],
+  "Un appui pour un coup. Maintiens pour enchaîner.": [
+    "Tap for one hit. Hold for a combo.",
+    "Pulsa para un golpe. Mantén para encadenar.",
+    "اضغط لضربة واحدة واستمر لسلسلة ضربات.",
+    "Toque para um golpe. Segure para encadear."
+  ],
+  "Poings": [
+    "Punches",
+    "Puños",
+    "اللكمات",
+    "Socos"
+  ],
+  "Pieds": [
+    "Kicks",
+    "Patadas",
+    "الركلات",
+    "Chutes"
+  ],
+  "Gauche seule": [
+    "Left only",
+    "Solo izquierda",
+    "اليسار فقط",
+    "Só esquerda"
+  ],
+  "Droite seule": [
+    "Right only",
+    "Solo derecha",
+    "اليمين فقط",
+    "Só direita"
+  ],
+  "Alterné": [
+    "Alternating",
+    "Alternado",
+    "متناوب",
+    "Alternado"
+  ],
+  "Varié": [
+    "Mixed",
+    "Variado",
+    "متنوع",
+    "Variado"
+  ],
+  "G et D indiquent la gauche et la droite du personnage.": [
+    "G and D refer to the character’s left and right.",
+    "G y D indican izquierda y derecha del personaje.",
+    "يشير G وD إلى يسار الشخصية ويمينها.",
+    "G e D indicam esquerda e direita do personagem."
+  ],
+  "Autre variante": [
+    "Another variation",
+    "Otra variante",
+    "تنويع آخر",
+    "Outra variação"
+  ],
+  "Composer ma série": [
+    "Build my combo",
+    "Crear mi combo",
+    "إنشاء سلسلتي",
+    "Criar minha sequência"
+  ],
+  "Choisis entre 2 et 8 coups, dans l’ordre voulu.": [
+    "Choose 2 to 8 hits in your preferred order.",
+    "Elige de 2 a 8 golpes en el orden deseado.",
+    "اختر من ضربتين إلى ثماني ضربات بالترتيب المطلوب.",
+    "Escolha de 2 a 8 golpes na ordem desejada."
+  ],
+  "+ Gauche": [
+    "+ Left",
+    "+ Izquierda",
+    "+ يسار",
+    "+ Esquerda"
+  ],
+  "+ Droite": [
+    "+ Right",
+    "+ Derecha",
+    "+ يمين",
+    "+ Direita"
+  ],
+  "Effacer le dernier": [
+    "Remove last",
+    "Eliminar último",
+    "حذف الأخيرة",
+    "Apagar último"
+  ],
+  "Vider": [
+    "Clear",
+    "Vaciar",
+    "مسح",
+    "Limpar"
+  ],
+  "Appliquer": [
+    "Apply",
+    "Aplicar",
+    "تطبيق",
+    "Aplicar"
+  ],
+  "Préparation du studio…": [
+    "Preparing studio…",
+    "Preparando estudio…",
+    "إعداد الاستوديو…",
+    "Preparando estúdio…"
+  ],
+  "Active JavaScript pour ouvrir le studio local.": [
+    "Enable JavaScript to open the local studio.",
+    "Activa JavaScript para abrir el estudio local.",
+    "فعّل JavaScript لفتح الاستوديو المحلي.",
+    "Ative JavaScript para abrir o estúdio local."
+  ],
+  "Autre sélecteur": [
+    "Alternative picker",
+    "Otro selector",
+    "منتقي آخر",
+    "Outro seletor"
+  ],
+  "Fermer le message": [
+    "Close message",
+    "Cerrar mensaje",
+    "إغلاق الرسالة",
+    "Fechar mensagem"
+  ],
+  "Impossible de préparer ce fichier. Vérifie le type de corps et la position du modèle.": [
+    "Cannot prepare this file. Check the body type and model orientation.",
+    "No se puede preparar el archivo. Comprueba el tipo de cuerpo y la orientación.",
+    "تعذر إعداد الملف. تحقق من نوع الجسم واتجاه النموذج.",
+    "Não foi possível preparar o arquivo. Verifique o tipo de corpo e a orientação."
+  ],
+  "Aperçu suspendu. Ferme les autres vues 3D si nécessaire.": [
+    "Preview paused. Close other 3D views if needed.",
+    "Vista previa suspendida. Cierra otras vistas 3D si es necesario.",
+    "تم تعليق المعاينة. أغلق المشاهد ثلاثية الأبعاد الأخرى عند الحاجة.",
+    "Prévia suspensa. Feche outras vistas 3D se necessário."
+  ],
+  "Coche un mouvement": [
+    "Select a motion",
+    "Selecciona un movimiento",
+    "اختر حركة",
+    "Selecione um movimento"
+  ],
+  "Exporter GLB": [
+    "Export GLB",
+    "Exportar GLB",
+    "تصدير GLB",
+    "Exportar GLB"
+  ],
+  "Voir": [
+    "Preview",
+    "Ver",
+    "معاينة",
+    "Ver"
+  ],
+  "Retirer le groupe": [
+    "Deselect group",
+    "Deseleccionar grupo",
+    "إلغاء اختيار المجموعة",
+    "Desmarcar grupo"
+  ],
+  "Tout cocher": [
+    "Select all",
+    "Seleccionar todo",
+    "اختيار الكل",
+    "Selecionar tudo"
+  ],
+  "Arrêter": [
+    "Stop",
+    "Detener",
+    "إيقاف",
+    "Parar"
+  ],
+  "Rejouer": [
+    "Replay",
+    "Repetir",
+    "إعادة التشغيل",
+    "Repetir"
+  ],
+  "Lire": [
+    "Play",
+    "Reproducir",
+    "تشغيل",
+    "Reproduzir"
+  ],
+  "articulations": [
+    "joints",
+    "articulaciones",
+    "مفاصل",
+    "articulações"
+  ],
+  "triangles": [
+    "triangles",
+    "triángulos",
+    "مثلثات",
+    "triângulos"
+  ],
+  "Modèle d’essai": [
+    "Demo model",
+    "Modelo de prueba",
+    "نموذج تجريبي",
+    "Modelo de teste"
+  ],
+  "Squelette estimé": [
+    "Estimated skeleton",
+    "Esqueleto estimado",
+    "هيكل تقديري",
+    "Esqueleto estimado"
+  ],
+  "Squelette importé": [
+    "Imported skeleton",
+    "Esqueleto importado",
+    "هيكل مستورد",
+    "Esqueleto importado"
+  ],
+  "Sync Morphologie": [
+    "Sync Body",
+    "Sync Morfología",
+    "Sync البنية",
+    "Sync Morfologia"
+  ],
+  "Créer une copie et animer": [
+    "Create a copy and animate",
+    "Crear copia y animar",
+    "إنشاء نسخة وتحريكها",
+    "Criar cópia e animar"
+  ],
+  "Choisis un modèle d’essai. Tu pourras ensuite importer ton propre GLB.": [
+    "Choose a demo model. You can import your own GLB afterwards.",
+    "Elige un modelo de prueba. Luego podrás importar tu GLB.",
+    "اختر نموذجًا تجريبيًا. يمكنك استيراد ملف GLB الخاص بك لاحقًا.",
+    "Escolha um modelo de teste. Depois você poderá importar seu GLB."
+  ],
+  "Choisis le corps du modèle que tu viens d’ouvrir.": [
+    "Choose the body type of the model you opened.",
+    "Elige el cuerpo del modelo que abriste.",
+    "اختر نوع جسم النموذج الذي فتحته.",
+    "Escolha o tipo de corpo do modelo aberto."
+  ],
+  "Choisis le corps pour adapter la liste, les articulations et la manette.": [
+    "Choose a body type to adapt the list, joints and controller.",
+    "Elige el cuerpo para adaptar lista, articulaciones y mando.",
+    "اختر نوع الجسم لتكييف القائمة والمفاصل ووحدة التحكم.",
+    "Escolha o corpo para adaptar lista, articulações e controle."
+  ],
+  "GLB ouvert": [
+    "GLB opened",
+    "GLB abierto",
+    "تم فتح GLB",
+    "GLB aberto"
+  ],
+  "Orientation": [
+    "Orientation",
+    "Orientación",
+    "الاتجاه",
+    "Orientação"
+  ],
+  "Hauteur des épaules": [
+    "Shoulder height",
+    "Altura de hombros",
+    "ارتفاع الكتفين",
+    "Altura dos ombros"
+  ],
+  "Hauteur du bassin": [
+    "Hip height",
+    "Altura de cadera",
+    "ارتفاع الحوض",
+    "Altura do quadril"
+  ],
+  "Hauteur des genoux": [
+    "Knee height",
+    "Altura de rodillas",
+    "ارتفاع الركبتين",
+    "Altura dos joelhos"
+  ],
+  "Largeur des épaules": [
+    "Shoulder width",
+    "Anchura de hombros",
+    "عرض الكتفين",
+    "Largura dos ombros"
+  ],
+  "Sync Parc": [
+    "Sync Park",
+    "Sync Parque",
+    "Sync الحديقة",
+    "Sync Parque"
+  ],
+  "Sync Démo": [
+    "Sync Demo",
+    "Sync Demo",
+    "Sync التجربة",
+    "Sync Demo"
+  ],
+  "Sync Aide": [
+    "Sync Help",
+    "Sync Ayuda",
+    "Sync المساعدة",
+    "Sync Ajuda"
+  ],
+  "Sync Squelette": [
+    "Sync Skeleton",
+    "Sync Esqueleto",
+    "Sync الهيكل",
+    "Sync Esqueleto"
+  ],
+  "Décale les articulations selon la hauteur du modèle. La largeur règle l’écartement entre les deux épaules.": [
+    "Move joints according to model height. Width adjusts shoulder spacing.",
+    "Desplaza las articulaciones según la altura. La anchura ajusta la separación de hombros.",
+    "حرّك المفاصل حسب ارتفاع النموذج. يضبط العرض المسافة بين الكتفين.",
+    "Desloque as articulações conforme a altura. A largura ajusta a distância dos ombros."
+  ],
+  "Les articulations de ce modèle sont déjà définies. Importe un GLB statique pour ajuster ses repères.": [
+    "This model already has joints. Import a static GLB to adjust its markers.",
+    "Este modelo ya tiene articulaciones. Importa un GLB estático para ajustar sus referencias.",
+    "مفاصل هذا النموذج محددة مسبقًا. استورد GLB ثابتًا لضبط علاماته.",
+    "Este modelo já tem articulações. Importe um GLB estático para ajustar seus pontos."
+  ],
+  "Ajuste les pattes et le corps, puis vérifie la pose avec le bouton Squelette.": [
+    "Adjust legs and body, then check the pose with Skeleton.",
+    "Ajusta patas y cuerpo y verifica la pose con Esqueleto.",
+    "اضبط الأرجل والجسم ثم تحقق من الوضعية بزر الهيكل.",
+    "Ajuste patas e corpo e confira a pose com Esqueleto."
+  ],
+  "Ajuste les nageoires, le corps et la queue selon la silhouette. Pour la pieuvre, contrôle les huit bras.": [
+    "Adjust fins, body and tail to the silhouette. For octopuses, check all eight arms.",
+    "Ajusta aletas, cuerpo y cola según la silueta. En el pulpo, revisa los ocho brazos.",
+    "اضبط الزعانف والجسم والذيل حسب الصورة الظلية. تحقق من أذرع الأخطبوط الثمانية.",
+    "Ajuste nadadeiras, corpo e cauda conforme a silhueta. No polvo, confira os oito braços."
+  ],
+  "Vérifie le siège et les pièces mobiles. Un modèle à roues séparées de la carrosserie donne de meilleurs résultats.": [
+    "Check the seat and moving parts. Separate wheels from the body for better results.",
+    "Revisa asiento y piezas móviles. Las ruedas separadas de la carrocería dan mejores resultados.",
+    "تحقق من المقعد والأجزاء المتحركة. تعطي العجلات المنفصلة عن الهيكل نتائج أفضل.",
+    "Confira o assento e as partes móveis. Rodas separadas da carroceria dão melhores resultados."
+  ],
+  "Nageoires ou bras": [
+    "Fins or arms",
+    "Aletas o brazos",
+    "زعانف أو أذرع",
+    "Nadadeiras ou braços"
+  ],
+  "Axe du corps": [
+    "Body axis",
+    "Eje del cuerpo",
+    "محور الجسم",
+    "Eixo do corpo"
+  ],
+  "Queue ou extrémités": [
+    "Tail or tips",
+    "Cola o extremos",
+    "ذيل أو أطراف",
+    "Cauda ou extremidades"
+  ],
+  "Envergure": [
+    "Span",
+    "Envergadura",
+    "الامتداد",
+    "Envergadura"
+  ],
+  "Hauteur des commandes": [
+    "Control height",
+    "Altura de mandos",
+    "ارتفاع أدوات التحكم",
+    "Altura dos comandos"
+  ],
+  "Hauteur du siège": [
+    "Seat height",
+    "Altura del asiento",
+    "ارتفاع المقعد",
+    "Altura do assento"
+  ],
+  "Avance du siège": [
+    "Seat offset",
+    "Avance del asiento",
+    "إزاحة المقعد",
+    "Avanço do assento"
+  ],
+  "Largeur de voie": [
+    "Track width",
+    "Ancho de vía",
+    "عرض المسار",
+    "Largura da via"
+  ],
+  "Appliquer et revoir en 3D": [
+    "Apply and preview in 3D",
+    "Aplicar y revisar en 3D",
+    "تطبيق ومعاينة ثلاثية الأبعاد",
+    "Aplicar e rever em 3D"
+  ],
+  "Fichier incomplet. Export annulé.": [
+    "Incomplete file. Export canceled.",
+    "Archivo incompleto. Exportación cancelada.",
+    "ملف غير مكتمل. تم إلغاء التصدير.",
+    "Arquivo incompleto. Exportação cancelada."
+  ],
+  "Génération des mouvements…": [
+    "Generating motions…",
+    "Generando movimientos…",
+    "إنشاء الحركات…",
+    "Gerando movimentos…"
+  ],
+  "Préparation de la copie…": [
+    "Preparing copy…",
+    "Preparando copia…",
+    "إعداد النسخة…",
+    "Preparando cópia…"
+  ],
+  "Impossible de préparer la copie.": [
+    "Cannot prepare the copy.",
+    "No se puede preparar la copia.",
+    "تعذر إعداد النسخة.",
+    "Não foi possível preparar a cópia."
+  ],
+  "Copie interrompue. Vérifie l’espace disponible.": [
+    "Copy interrupted. Check available storage.",
+    "Copia interrumpida. Comprueba espacio disponible.",
+    "انقطع النسخ. تحقق من مساحة التخزين.",
+    "Cópia interrompida. Verifique o espaço disponível."
+  ],
+  "Choisis un dossier…": [
+    "Choose a folder…",
+    "Elige una carpeta…",
+    "اختر مجلدًا…",
+    "Escolha uma pasta…"
+  ],
+  "Fichier supérieur à 64 Mio.": [
+    "File exceeds 64 MiB.",
+    "Archivo superior a 64 MiB.",
+    "الملف أكبر من 64 ميبيبايت.",
+    "Arquivo superior a 64 MiB."
+  ],
+  "Fichier inaccessible. Ouvre-le de nouveau.": [
+    "File inaccessible. Open it again.",
+    "Archivo inaccesible. Ábrelo de nuevo.",
+    "الملف غير متاح. افتحه مجددًا.",
+    "Arquivo inacessível. Abra novamente."
+  ],
+  "Le lecteur 3D demande WebGL 2. Vérifie la disponibilité de WebView ou ouvre la démo dans Chrome.": [
+    "The 3D viewer requires WebGL 2. Check WebView support or open the demo in Chrome.",
+    "El visor 3D requiere WebGL 2. Comprueba WebView o abre la demo en Chrome.",
+    "يتطلب العارض ثلاثي الأبعاد WebGL 2. تحقق من WebView أو افتح التجربة في Chrome.",
+    "O visualizador 3D exige WebGL 2. Verifique o WebView ou abra a demo no Chrome."
+  ],
+  "Sync Export": [
+    "Sync Export",
+    "Sync Exportar",
+    "Sync التصدير",
+    "Sync Exportar"
+  ],
+  "Copie": [
+    "Copy",
+    "Copia",
+    "نسخة",
+    "Cópia"
+  ],
+  "Copie prête": [
+    "Copy ready",
+    "Copia lista",
+    "النسخة جاهزة",
+    "Cópia pronta"
+  ],
+  "Mo": [
+    "MB",
+    "MB",
+    "م.ب",
+    "MB"
+  ],
+  "Bipèdes": [
+    "Bipeds",
+    "Bípedos",
+    "ثنائيات الأرجل",
+    "Bípedes"
+  ],
+  "Quatre pattes": [
+    "Quadrupeds",
+    "Cuadrúpedos",
+    "رباعيات الأرجل",
+    "Quadrúpedes"
+  ],
+  "Animaux ailés et créatures fantastiques": [
+    "Winged animals and fantasy creatures",
+    "Animales alados y criaturas fantásticas",
+    "حيوانات مجنحة ومخلوقات خيالية",
+    "Animais alados e criaturas fantásticas"
+  ],
+  "Animaux aquatiques": [
+    "Aquatic animals",
+    "Animales acuáticos",
+    "حيوانات مائية",
+    "Animais aquáticos"
+  ],
+  "Véhicules": [
+    "Vehicles",
+    "Vehículos",
+    "مركبات",
+    "Veículos"
+  ],
+  "Bipède debout": [
+    "Standing biped",
+    "Bípedo erguido",
+    "ثنائي الأرجل واقف",
+    "Bípede em pé"
+  ],
+  "Singe": [
+    "Ape",
+    "Simio",
+    "قرد",
+    "Macaco"
+  ],
+  "Primate à bras longs · sol et arbres": [
+    "Long-armed primate · ground and trees",
+    "Primate de brazos largos · suelo y árboles",
+    "رئيسيات طويلة الذراعين · الأرض والأشجار",
+    "Primata de braços longos · solo e árvores"
+  ],
+  "Humanoïde": [
+    "Humanoid",
+    "Humanoide",
+    "شبيه بالإنسان",
+    "Humanoide"
+  ],
+  "Créature à deux jambes": [
+    "Two-legged creature",
+    "Criatura de dos piernas",
+    "مخلوق بساقين",
+    "Criatura de duas pernas"
+  ],
+  "Animal à 4 pattes": [
+    "Four-legged animal",
+    "Animal de 4 patas",
+    "حيوان بأربع أرجل",
+    "Animal de 4 patas"
+  ],
+  "Renard, chien, chat, cheval": [
+    "Fox, dog, cat, horse",
+    "Zorro, perro, gato, caballo",
+    "ثعلب، كلب، قط، حصان",
+    "Raposa, cão, gato, cavalo"
+  ],
+  "Cheval": [
+    "Horse",
+    "Caballo",
+    "حصان",
+    "Cavalo"
+  ],
+  "Monture, galop et ruade": [
+    "Mount, gallop and kick",
+    "Montura, galope y coz",
+    "ركوب وعدو وركل",
+    "Montaria, galope e coice"
+  ],
+  "Créature à 4 pattes": [
+    "Four-legged creature",
+    "Criatura de 4 patas",
+    "مخلوق بأربع أرجل",
+    "Criatura de 4 patas"
+  ],
+  "Fauve ou créature massive": [
+    "Wild cat or large creature",
+    "Felino o criatura grande",
+    "سنوري أو مخلوق ضخم",
+    "Felino ou criatura grande"
+  ],
+  "Animal ailé": [
+    "Winged animal",
+    "Animal alado",
+    "حيوان مجنح",
+    "Animal alado"
+  ],
+  "Deux pattes et deux ailes": [
+    "Two legs and two wings",
+    "Dos patas y dos alas",
+    "ساقان وجناحان",
+    "Duas patas e duas asas"
+  ],
+  "Dragon": [
+    "Dragon",
+    "Dragón",
+    "تنين",
+    "Dragão"
+  ],
+  "Quatre pattes et deux ailes": [
+    "Four legs and two wings",
+    "Cuatro patas y dos alas",
+    "أربع أرجل وجناحان",
+    "Quatro patas e duas asas"
+  ],
+  "Poisson": [
+    "Fish",
+    "Pez",
+    "سمكة",
+    "Peixe"
+  ],
+  "Nageoires et queue verticale": [
+    "Fins and vertical tail",
+    "Aletas y cola vertical",
+    "زعانف وذيل عمودي",
+    "Nadadeiras e cauda vertical"
+  ],
+  "Requin": [
+    "Shark",
+    "Tiburón",
+    "قرش",
+    "Tubarão"
+  ],
+  "Dos fuselé et aileron": [
+    "Streamlined back and fin",
+    "Dorso aerodinámico y aleta",
+    "ظهر انسيابي وزعنفة",
+    "Dorso afilado e barbatana"
+  ],
+  "Dauphin": [
+    "Dolphin",
+    "Delfín",
+    "دلفين",
+    "Golfinho"
+  ],
+  "Rostre et queue horizontale": [
+    "Rostrum and horizontal tail",
+    "Rostro y cola horizontal",
+    "خطم وذيل أفقي",
+    "Rostro e cauda horizontal"
+  ],
+  "Baleine": [
+    "Whale",
+    "Ballena",
+    "حوت",
+    "Baleia"
+  ],
+  "Corps massif et longues nageoires": [
+    "Large body and long fins",
+    "Cuerpo grande y aletas largas",
+    "جسم ضخم وزعانف طويلة",
+    "Corpo grande e nadadeiras longas"
+  ],
+  "Pieuvre": [
+    "Octopus",
+    "Pulpo",
+    "أخطبوط",
+    "Polvo"
+  ],
+  "Huit bras déployés sous la tête": [
+    "Eight arms extended below the head",
+    "Ocho brazos extendidos bajo la cabeza",
+    "ثمانية أذرع ممتدة تحت الرأس",
+    "Oito braços estendidos sob a cabeça"
+  ],
+  "Tortue marine": [
+    "Sea turtle",
+    "Tortuga marina",
+    "سلحفاة بحرية",
+    "Tartaruga marinha"
+  ],
+  "Carapace et quatre palettes": [
+    "Shell and four flippers",
+    "Caparazón y cuatro aletas",
+    "درع وأربع زعانف",
+    "Casco e quatro nadadeiras"
+  ],
+  "Créature marine": [
+    "Sea creature",
+    "Criatura marina",
+    "مخلوق بحري",
+    "Criatura marinha"
+  ],
+  "Serpent de mer à nageoires": [
+    "Finned sea serpent",
+    "Serpiente marina con aletas",
+    "أفعى بحرية بزعانف",
+    "Serpente marinha com nadadeiras"
+  ],
+  "Voiture": [
+    "Car",
+    "Coche",
+    "سيارة",
+    "Carro"
+  ],
+  "Roues, essieux et direction": [
+    "Wheels, axles and steering",
+    "Ruedas, ejes y dirección",
+    "عجلات ومحاور وتوجيه",
+    "Rodas, eixos e direção"
+  ],
+  "Moto": [
+    "Motorcycle",
+    "Moto",
+    "دراجة نارية",
+    "Moto"
+  ],
+  "Deux roues et fourche pivotante": [
+    "Two wheels and pivoting fork",
+    "Dos ruedas y horquilla pivotante",
+    "عجلتان وشوكة دوارة",
+    "Duas rodas e garfo pivotante"
+  ],
+  "Bateau": [
+    "Boat",
+    "Barco",
+    "قارب",
+    "Barco"
+  ],
+  "Hélice et gouvernail": [
+    "Propeller and rudder",
+    "Hélice y timón",
+    "مروحة ودفة",
+    "Hélice e leme"
+  ],
+  "Avion": [
+    "Plane",
+    "Avión",
+    "طائرة",
+    "Avião"
+  ],
+  "Hélice, train et gouvernes": [
+    "Propeller, landing gear and control surfaces",
+    "Hélice, tren y superficies de control",
+    "مروحة وعجلات هبوط وأسطح تحكم",
+    "Hélice, trem de pouso e superfícies de controle"
+  ],
+  "Hélicoptère": [
+    "Helicopter",
+    "Helicóptero",
+    "مروحية",
+    "Helicóptero"
+  ],
+  "Rotor principal et rotor de queue": [
+    "Main and tail rotors",
+    "Rotor principal y de cola",
+    "دوار رئيسي ودوار ذيل",
+    "Rotor principal e de cauda"
+  ],
+  "Déplacements": [
+    "Movement",
+    "Desplazamientos",
+    "التنقل",
+    "Deslocamentos"
+  ],
+  "Sauts et postures": [
+    "Jumps and poses",
+    "Saltos y posturas",
+    "قفز ووضعيات",
+    "Saltos e posturas"
+  ],
+  "Action": [
+    "Action",
+    "Acción",
+    "الحركة القتالية",
+    "Ação"
+  ],
+  "Exploration": [
+    "Exploration",
+    "Exploración",
+    "الاستكشاف",
+    "Exploração"
+  ],
+  "Nage": [
+    "Swimming",
+    "Natación",
+    "السباحة",
+    "Natação"
+  ],
+  "Gestes": [
+    "Gestures",
+    "Gestos",
+    "الإيماءات",
+    "Gestos"
+  ],
+  "Repos": [
+    "Idle",
+    "Reposo",
+    "راحة",
+    "Repouso"
+  ],
+  "Marche": [
+    "Walk",
+    "Caminar",
+    "مشي",
+    "Caminhada"
+  ],
+  "Course": [
+    "Run",
+    "Correr",
+    "جري",
+    "Corrida"
+  ],
+  "Sprint": [
+    "Sprint",
+    "Esprint",
+    "عدو سريع",
+    "Corrida rápida"
+  ],
+  "Reculer": [
+    "Walk back",
+    "Retroceder",
+    "تراجع",
+    "Recuar"
+  ],
+  "Pas à gauche": [
+    "Step left",
+    "Paso a la izquierda",
+    "خطوة يسار",
+    "Passo à esquerda"
+  ],
+  "Pas à droite": [
+    "Step right",
+    "Paso a la derecha",
+    "خطوة يمين",
+    "Passo à direita"
+  ],
+  "Tour à gauche": [
+    "Turn left",
+    "Giro izquierdo",
+    "دوران يسار",
+    "Virar à esquerda"
+  ],
+  "Tour à droite": [
+    "Turn right",
+    "Giro derecho",
+    "دوران يمين",
+    "Virar à direita"
+  ],
+  "Saut": [
+    "Jump",
+    "Salto",
+    "قفز",
+    "Salto"
+  ],
+  "Saut en avant": [
+    "Forward jump",
+    "Salto hacia delante",
+    "قفز للأمام",
+    "Salto para frente"
+  ],
+  "Réception": [
+    "Landing",
+    "Recepción",
+    "هبوط",
+    "Aterrissagem"
+  ],
+  "Chute": [
+    "Fall",
+    "Caída",
+    "سقوط",
+    "Queda"
+  ],
+  "Accroupi": [
+    "Crouch",
+    "Agacharse",
+    "قرفصاء",
+    "Agachar"
+  ],
+  "Pas accroupis": [
+    "Crouch walk",
+    "Caminar agachado",
+    "مشي قرفصاء",
+    "Andar agachado"
+  ],
+  "Ramper": [
+    "Crawl",
+    "Gatear",
+    "زحف",
+    "Rastejar"
+  ],
+  "À genoux": [
+    "Kneel",
+    "Arrodillarse",
+    "ركوع",
+    "Ajoelhar"
+  ],
+  "S’asseoir": [
+    "Sit",
+    "Sentarse",
+    "جلوس",
+    "Sentar"
+  ],
+  "Se lever": [
+    "Stand up",
+    "Levantarse",
+    "نهوض",
+    "Levantar"
+  ],
+  "Attaque": [
+    "Attack",
+    "Ataque",
+    "هجوم",
+    "Ataque"
+  ],
+  "Énergie": [
+    "Energy",
+    "Energía",
+    "طاقة",
+    "Energia"
+  ],
+  "Poing gauche": [
+    "Left punch",
+    "Puño izquierdo",
+    "لكمة يسار",
+    "Soco esquerdo"
+  ],
+  "Poing droit": [
+    "Right punch",
+    "Puño derecho",
+    "لكمة يمين",
+    "Soco direito"
+  ],
+  "Pied gauche": [
+    "Left kick",
+    "Patada izquierda",
+    "ركلة يسار",
+    "Chute esquerdo"
+  ],
+  "Pied droit": [
+    "Right kick",
+    "Patada derecha",
+    "ركلة يمين",
+    "Chute direito"
+  ],
+  "Série poings": [
+    "Punch combo",
+    "Combo de puños",
+    "سلسلة لكمات",
+    "Combo de socos"
+  ],
+  "Série pieds": [
+    "Kick combo",
+    "Combo de patadas",
+    "سلسلة ركلات",
+    "Combo de chutes"
+  ],
+  "Parade": [
+    "Block",
+    "Bloqueo",
+    "صد",
+    "Defesa"
+  ],
+  "Esquive gauche": [
+    "Dodge left",
+    "Esquiva izquierda",
+    "تفادٍ يسار",
+    "Esquiva esquerda"
+  ],
+  "Esquive droite": [
+    "Dodge right",
+    "Esquiva derecha",
+    "تفادٍ يمين",
+    "Esquiva direita"
+  ],
+  "Esquive sur place": [
+    "Dodge in place",
+    "Esquiva en el sitio",
+    "تفادٍ في المكان",
+    "Esquiva no lugar"
+  ],
+  "Roulade": [
+    "Roll",
+    "Voltereta",
+    "تدحرج",
+    "Rolamento"
+  ],
+  "Impact": [
+    "Impact",
+    "Impacto",
+    "اصطدام",
+    "Impacto"
+  ],
+  "Recul au choc": [
+    "Recoil",
+    "Retroceso por impacto",
+    "ارتداد عند الاصطدام",
+    "Recuo por impacto"
+  ],
+  "Défaite": [
+    "Defeat",
+    "Derrota",
+    "هزيمة",
+    "Derrota"
+  ],
+  "Conduite": [
+    "Driving",
+    "Conducción",
+    "قيادة",
+    "Condução"
+  ],
+  "Vol": [
+    "Flight",
+    "Vuelo",
+    "طيران",
+    "Voo"
+  ],
+  "Vol stationnaire": [
+    "Hover",
+    "Vuelo estacionario",
+    "تحليق ثابت",
+    "Voo estacionário"
+  ],
+  "Escalade": [
+    "Climb",
+    "Escalada",
+    "تسلق",
+    "Escalada"
+  ],
+  "Pousser": [
+    "Push",
+    "Empujar",
+    "دفع",
+    "Empurrar"
+  ],
+  "Tirer": [
+    "Pull",
+    "Tirar",
+    "سحب",
+    "Puxar"
+  ],
+  "Porter": [
+    "Carry",
+    "Cargar",
+    "حمل",
+    "Carregar"
+  ],
+  "Crawl": [
+    "Front crawl",
+    "Crol",
+    "سباحة حرة",
+    "Crawl"
+  ],
+  "Brasse": [
+    "Breaststroke",
+    "Braza",
+    "سباحة صدر",
+    "Peito"
+  ],
+  "Sur place": [
+    "In place",
+    "En el sitio",
+    "في المكان",
+    "No lugar"
+  ],
+  "Sous l’eau": [
+    "Underwater",
+    "Bajo el agua",
+    "تحت الماء",
+    "Debaixo d’água"
+  ],
+  "Salut": [
+    "Wave",
+    "Saludar",
+    "تحية",
+    "Acenar"
+  ],
+  "Danse": [
+    "Dance",
+    "Baile",
+    "رقص",
+    "Dança"
+  ],
+  "Rap": [
+    "Rap",
+    "Rap",
+    "راب",
+    "Rap"
+  ],
+  "Victoire": [
+    "Victory",
+    "Victoria",
+    "انتصار",
+    "Vitória"
+  ],
+  "Applaudir": [
+    "Clap",
+    "Aplaudir",
+    "تصفيق",
+    "Aplaudir"
+  ],
+  "Montrer": [
+    "Point",
+    "Señalar",
+    "إشارة",
+    "Apontar"
+  ],
+  "Observer": [
+    "Look",
+    "Observar",
+    "مراقبة",
+    "Observar"
+  ],
+  "S’incliner": [
+    "Bow",
+    "Inclinarse",
+    "انحناء",
+    "Curvar-se"
+  ],
+  "S’étirer": [
+    "Stretch",
+    "Estirarse",
+    "تمدد",
+    "Alongar"
+  ],
+  "Essentiels": [
+    "Essentials",
+    "Esenciales",
+    "الأساسيات",
+    "Essenciais"
+  ],
+  "Aventure": [
+    "Adventure",
+    "Aventura",
+    "مغامرة",
+    "Aventura"
+  ],
+  "Combat": [
+    "Combat",
+    "Combate",
+    "قتال",
+    "Combate"
+  ],
+  "Séries de coups": [
+    "Combat combos",
+    "Combos de golpes",
+    "سلاسل ضربات",
+    "Combos de golpes"
+  ],
+  "Natation": [
+    "Swimming",
+    "Natación",
+    "السباحة",
+    "Natação"
+  ],
+  "Vol et conduite": [
+    "Flight and driving",
+    "Vuelo y conducción",
+    "طيران وقيادة",
+    "Voo e condução"
+  ],
+  "Danse et scène": [
+    "Dance and stage",
+    "Baile y escenario",
+    "رقص ومسرح",
+    "Dança e palco"
+  ],
+  "Parcours": [
+    "Obstacle course",
+    "Recorrido",
+    "مسار العوائق",
+    "Percurso"
+  ],
+  "Montures": [
+    "Mounts",
+    "Monturas",
+    "مطايا",
+    "Montarias"
+  ],
+  "Franchir": [
+    "Vault",
+    "Saltar obstáculo",
+    "اجتياز",
+    "Transpor"
+  ],
+  "Saisir une branche": [
+    "Grab a branch",
+    "Agarrar rama",
+    "إمساك غصن",
+    "Agarrar galho"
+  ],
+  "Rester suspendu": [
+    "Hang",
+    "Quedarse colgado",
+    "تعليق",
+    "Ficar pendurado"
+  ],
+  "Saisir une liane": [
+    "Grab a vine",
+    "Agarrar liana",
+    "إمساك كرمة",
+    "Agarrar cipó"
+  ],
+  "Balancement à la liane": [
+    "Vine swing",
+    "Balanceo en liana",
+    "تأرجح على كرمة",
+    "Balançar no cipó"
+  ],
+  "Monter au tronc": [
+    "Climb tree trunk",
+    "Subir tronco",
+    "تسلق الجذع",
+    "Subir tronco"
+  ],
+  "Paroi": [
+    "Wall climb",
+    "Escalar pared",
+    "تسلق جدار",
+    "Escalar parede"
+  ],
+  "Échelle": [
+    "Ladder",
+    "Escalera",
+    "سلم",
+    "Escada"
+  ],
+  "Corde": [
+    "Rope",
+    "Cuerda",
+    "حبل",
+    "Corda"
+  ],
+  "Se hisser": [
+    "Mantle",
+    "Auparse",
+    "رفع الجسم",
+    "Içar-se"
+  ],
+  "En selle": [
+    "Mount",
+    "Montar",
+    "امتطاء",
+    "Montar"
+  ],
+  "À cheval": [
+    "Horse riding",
+    "A caballo",
+    "ركوب الخيل",
+    "A cavalo"
+  ],
+  "Sur le dragon": [
+    "Dragon riding",
+    "Sobre el dragón",
+    "ركوب التنين",
+    "No dragão"
+  ],
+  "Descendre de selle": [
+    "Dismount",
+    "Desmontar",
+    "ترجل",
+    "Desmontar"
+  ],
+  "Embarquer": [
+    "Board",
+    "Embarcar",
+    "صعود المركبة",
+    "Embarcar"
+  ],
+  "Guidon de moto": [
+    "Motorcycle riding",
+    "Conducir moto",
+    "قيادة دراجة نارية",
+    "Pilotar moto"
+  ],
+  "Au volant": [
+    "At the wheel",
+    "Al volante",
+    "خلف المقود",
+    "Ao volante"
+  ],
+  "Aux commandes": [
+    "At the controls",
+    "A los mandos",
+    "عند أدوات التحكم",
+    "Nos comandos"
+  ],
+  "Sortir du véhicule": [
+    "Exit vehicle",
+    "Salir del vehículo",
+    "الخروج من المركبة",
+    "Sair do veículo"
+  ],
+  "Dans les arbres": [
+    "In the trees",
+    "En los árboles",
+    "في الأشجار",
+    "Nas árvores"
+  ],
+  "S’accrocher": [
+    "Grab on",
+    "Agarrarse",
+    "تعلق",
+    "Agarrar-se"
+  ],
+  "Suspension": [
+    "Hang",
+    "Suspensión",
+    "تعليق",
+    "Suspensão"
+  ],
+  "Se balancer": [
+    "Swing",
+    "Balancearse",
+    "تأرجح",
+    "Balançar"
+  ],
+  "De branche en branche": [
+    "Branch to branch",
+    "De rama en rama",
+    "من غصن إلى غصن",
+    "De galho em galho"
+  ],
+  "Grimper": [
+    "Climb",
+    "Trepar",
+    "تسلق",
+    "Subir"
+  ],
+  "Lâcher et sauter": [
+    "Release and jump",
+    "Soltar y saltar",
+    "إفلات وقفز",
+    "Soltar e saltar"
+  ],
+  "Frapper le sol": [
+    "Ground slam",
+    "Golpear el suelo",
+    "ضرب الأرض",
+    "Golpear o chão"
+  ],
+  "Battre le torse": [
+    "Chest beat",
+    "Golpear el pecho",
+    "ضرب الصدر",
+    "Bater no peito"
+  ],
+  "Grande gifle": [
+    "Heavy slap",
+    "Gran bofetada",
+    "صفعة قوية",
+    "Tapa forte"
+  ],
+  "Primate": [
+    "Primate",
+    "Primate",
+    "رئيسيات",
+    "Primata"
+  ],
+  "Trot": [
+    "Trot",
+    "Trote",
+    "خبب",
+    "Trote"
+  ],
+  "Galop": [
+    "Gallop",
+    "Galope",
+    "عدو",
+    "Galope"
+  ],
+  "Se baisser": [
+    "Lower body",
+    "Agacharse",
+    "انخفاض",
+    "Abaixar"
+  ],
+  "Ailes": [
+    "Wings",
+    "Alas",
+    "أجنحة",
+    "Asas"
+  ],
+  "Décollage": [
+    "Takeoff",
+    "Despegue",
+    "إقلاع",
+    "Decolagem"
+  ],
+  "Vol plané": [
+    "Glide",
+    "Planeo",
+    "انزلاق هوائي",
+    "Planeio"
+  ],
+  "Battre des ailes": [
+    "Flap wings",
+    "Aletear",
+    "رفرفة الأجنحة",
+    "Bater asas"
+  ],
+  "Atterrissage": [
+    "Landing",
+    "Aterrizaje",
+    "هبوط",
+    "Pouso"
+  ],
+  "Attitudes": [
+    "Behaviors",
+    "Actitudes",
+    "سلوكيات",
+    "Comportamentos"
+  ],
+  "Picorer": [
+    "Peck",
+    "Picotear",
+    "نقر",
+    "Bicar"
+  ],
+  "Manger": [
+    "Eat",
+    "Comer",
+    "أكل",
+    "Comer"
+  ],
+  "Dormir": [
+    "Sleep",
+    "Dormir",
+    "نوم",
+    "Dormir"
+  ],
+  "Se secouer": [
+    "Shake",
+    "Sacudirse",
+    "اهتزاز",
+    "Sacudir-se"
+  ],
+  "Remuer la queue": [
+    "Wag tail",
+    "Mover la cola",
+    "تحريك الذيل",
+    "Abanar a cauda"
+  ],
+  "Hennir": [
+    "Neigh",
+    "Relinchar",
+    "صهيل",
+    "Relinchar"
+  ],
+  "Donner de la voix": [
+    "Vocalize",
+    "Vocalizar",
+    "إصدار صوت",
+    "Vocalizar"
+  ],
+  "Rugir": [
+    "Roar",
+    "Rugir",
+    "زئير",
+    "Rugir"
+  ],
+  "Attaques": [
+    "Attacks",
+    "Ataques",
+    "هجمات",
+    "Ataques"
+  ],
+  "Nager": [
+    "Swim",
+    "Nadar",
+    "سباحة",
+    "Nadar"
+  ],
+  "Flotter": [
+    "Float",
+    "Flotar",
+    "طفو",
+    "Flutuar"
+  ],
+  "Se cabrer": [
+    "Rear up",
+    "Encabritarse",
+    "وقوف على الخلفيتين",
+    "Empinar"
+  ],
+  "Ruade": [
+    "Rear kick",
+    "Coz",
+    "ركلة خلفية",
+    "Coice"
+  ],
+  "Vie animale": [
+    "Animal life",
+    "Vida animal",
+    "حياة الحيوان",
+    "Vida animal"
+  ],
+  "Accélérer": [
+    "Accelerate",
+    "Acelerar",
+    "تسارع",
+    "Acelerar"
+  ],
+  "Plonger": [
+    "Dive",
+    "Sumergirse",
+    "غوص",
+    "Mergulhar"
+  ],
+  "Remonter": [
+    "Surface",
+    "Subir a superficie",
+    "صعود للسطح",
+    "Subir à superfície"
+  ],
+  "Manœuvres": [
+    "Maneuvers",
+    "Maniobras",
+    "مناورات",
+    "Manobras"
+  ],
+  "Virage gauche": [
+    "Left turn",
+    "Giro izquierdo",
+    "انعطاف يسار",
+    "Curva à esquerda"
+  ],
+  "Virage droit": [
+    "Right turn",
+    "Giro derecho",
+    "انعطاف يمين",
+    "Curva à direita"
+  ],
+  "Coup de queue": [
+    "Tail strike",
+    "Golpe de cola",
+    "ضربة ذيل",
+    "Golpe de cauda"
+  ],
+  "Déployer les nageoires": [
+    "Spread fins",
+    "Extender aletas",
+    "بسط الزعانف",
+    "Abrir nadadeiras"
+  ],
+  "Morsure": [
+    "Bite",
+    "Mordisco",
+    "عضة",
+    "Mordida"
+  ],
+  "Rôder": [
+    "Prowl",
+    "Merodear",
+    "تجول",
+    "Rondar"
+  ],
+  "Coup de rostre": [
+    "Rostrum strike",
+    "Golpe de rostro",
+    "ضربة الخطم",
+    "Golpe de rostro"
+  ],
+  "Vrille": [
+    "Spin",
+    "Giro en espiral",
+    "دوران لولبي",
+    "Giro"
+  ],
+  "Frappe de queue": [
+    "Tail slap",
+    "Golpe de cola",
+    "صفعة ذيل",
+    "Batida de cauda"
+  ],
+  "Montrer la queue": [
+    "Show tail",
+    "Mostrar cola",
+    "إظهار الذيل",
+    "Mostrar cauda"
+  ],
+  "Saisir": [
+    "Grab",
+    "Agarrar",
+    "إمساك",
+    "Agarrar"
+  ],
+  "Propulsion à réaction": [
+    "Jet propulsion",
+    "Propulsión a chorro",
+    "دفع نفاث",
+    "Propulsão a jato"
+  ],
+  "Coup de bec": [
+    "Beak strike",
+    "Picotazo",
+    "ضربة منقار",
+    "Bicada"
+  ],
+  "Rentrer la tête": [
+    "Retract head",
+    "Retraer cabeza",
+    "سحب الرأس",
+    "Recolher cabeça"
+  ],
+  "Ondulation du serpent": [
+    "Serpent undulation",
+    "Ondulación de serpiente",
+    "تموج الأفعى",
+    "Ondulação da serpente"
+  ],
+  "Vie marine": [
+    "Marine life",
+    "Vida marina",
+    "الحياة البحرية",
+    "Vida marinha"
+  ],
+  "Navigation": [
+    "Navigation",
+    "Navegación",
+    "ملاحة",
+    "Navegação"
+  ],
+  "Pilotage": [
+    "Piloting",
+    "Pilotaje",
+    "تحكم بالطيران",
+    "Pilotagem"
+  ],
+  "Au sol": [
+    "On ground",
+    "En tierra",
+    "على الأرض",
+    "No solo"
+  ],
+  "Ralenti": [
+    "Idle",
+    "Ralentí",
+    "خمول",
+    "Marcha lenta"
+  ],
+  "Croisière": [
+    "Cruise",
+    "Crucero",
+    "إبحار",
+    "Cruzeiro"
+  ],
+  "Roulage": [
+    "Taxi",
+    "Rodaje",
+    "سير أرضي",
+    "Táxi"
+  ],
+  "Translation": [
+    "Translation",
+    "Traslación",
+    "انتقال",
+    "Translação"
+  ],
+  "Rouler": [
+    "Drive",
+    "Conducir",
+    "قيادة",
+    "Rodar"
+  ],
+  "Pleine puissance": [
+    "Full power",
+    "Máxima potencia",
+    "الطاقة القصوى",
+    "Potência máxima"
+  ],
+  "Pleine poussée": [
+    "Full thrust",
+    "Empuje máximo",
+    "الدفع الأقصى",
+    "Empuxo máximo"
+  ],
+  "Vol rapide": [
+    "Fast flight",
+    "Vuelo rápido",
+    "طيران سريع",
+    "Voo rápido"
+  ],
+  "Accélération": [
+    "Acceleration",
+    "Aceleración",
+    "تسارع",
+    "Aceleração"
+  ],
+  "Ralentir": [
+    "Slow down",
+    "Desacelerar",
+    "إبطاء",
+    "Desacelerar"
+  ],
+  "Freinage": [
+    "Braking",
+    "Frenado",
+    "فرملة",
+    "Frenagem"
+  ],
+  "Repoussage": [
+    "Pushback",
+    "Retroceso",
+    "دفع للخلف",
+    "Recuo"
+  ],
+  "Marche arrière": [
+    "Reverse",
+    "Marcha atrás",
+    "رجوع للخلف",
+    "Marcha à ré"
+  ],
+  "Vol de croisière": [
+    "Cruise flight",
+    "Vuelo de crucero",
+    "طيران تجوال",
+    "Voo de cruzeiro"
+  ]
+};
+const langs=['en','es','ar','pt'];
+export function language(){try {const tag=globalThis.StudioAndroid?.languageTag?.() || globalThis.navigator?.language || 'fr';const lang=tag.split('-')[0].toLowerCase();return langs.includes(lang)?lang:'fr'}catch{return 'fr'}}
+export function t(text){const i=langs.indexOf(language());return i<0?text:(dictionary[text]?.[i]??text)}
+export function localizeStatic(){
+  const lang=language();document.documentElement.lang=lang;
+  // Do not mirror 3D coordinates, controller axes or spatial left/right actions.
+  if(lang==='ar')document.body.classList.add('locale-ar');
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const node of nodes){
+    if(node.parentElement?.closest('script,style,svg'))continue;
+    const value=node.nodeValue,trimmed=value.trim();if(trimmed && t(trimmed)!==trimmed)node.nodeValue=value.replace(trimmed,t(trimmed));
+  }
+  for(const el of document.querySelectorAll('[aria-label],[placeholder],[title]')){
+    for(const attr of ['aria-label','placeholder','title'])if(el.hasAttribute(attr))el.setAttribute(attr,t(el.getAttribute(attr)));
+  }
+}
