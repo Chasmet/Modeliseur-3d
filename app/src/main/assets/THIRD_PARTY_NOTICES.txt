@@ -29,7 +29,7 @@ ONNX Runtime exécute les réseaux sur Android. IS-Net Anime FP32 utilise exclus
 Projets : Android Open Source Project et AndroidX
 Licences : Apache License 2.0 selon chaque composant
 
-Les moteurs 3D traitent les images localement. Le mode facultatif Sync Lien permet à un client MCP autorisé d'échanger des images et des modèles avec le téléphone ; la version publique n'utilise pas le relais personnel. Les exports choisis par l'utilisateur peuvent être partagés en dehors de l'application. Les textes de licence et les avis des bibliothèques empaquetées restent également présents dans leurs distributions originales.
+Les moteurs 3D traitent les images localement. Les modèles du catalogue sont intégrés ou générés sur l'appareil. La version Google Play ne comporte aucun connecteur ni serveur MCP. Les exports choisis par l'utilisateur peuvent être partagés en dehors de l'application.
 
 
 AndroidX ExifInterface 1.4.2 — Android Open Source Project / Google et contributeurs.
