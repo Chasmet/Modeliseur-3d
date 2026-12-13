@@ -18,6 +18,14 @@ public final class TripoSRRefinedField {
         this.nx=nx;this.ny=ny;this.nz=nz;this.bounds=bounds.clone();this.density=density;this.colors=colors;
     }
     public float probability(float x,float y,float z){return (float)(1/(1+Math.exp(Math.max(-40,Math.min(40,-2*(sampleDensity(z,x,y)-TripoSRField.ISO))))));}
+    /** Use a linear band around the true iso density. A saturated logistic
+     * mapped sharp edges to the midpoints of voxels, producing terraces. */
+    float isoBand(float x,float y,float z) {
+        float raw=sampleDensity(z,x,y)-TripoSRField.ISO;
+        float value=.5f+Math.max(-.49f,Math.min(.49f,raw/48f));
+        // A tie must not make adjacent tetrahedra emit coincident vertices.
+        return raw>=0 ? Math.max(.5001f,value) : Math.min(.4999f,value);
+    }
     private float sampleDensity(float x,float y,float z){
         if(x<bounds[0]||x>bounds[3]||y<bounds[1]||y>bounds[4]||z<bounds[2]||z>bounds[5])return TripoSRField.ISO-20;
         float fx=(x-bounds[0])/(bounds[3]-bounds[0])*(nx-1),fy=(y-bounds[1])/(bounds[4]-bounds[1])*(ny-1),fz=(z-bounds[2])/(bounds[5]-bounds[2])*(nz-1);

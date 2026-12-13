@@ -59,8 +59,9 @@ public class PhoneMcpServerTest {
     }
     @Test public void closeupOptionsArePersistedAndInvalidRegionsNeverEnqueueAJob()throws Exception{
         JSONArray region=new JSONArray().put(.25).put(.15).put(.75).put(.45);
-        JSONObject created=tool("create_model_from_images",new JSONObject().put("images",new JSONArray().put(image())).put("detail_region",region).put("detail_strength",.65));
+        JSONObject created=tool("create_model_from_images",new JSONObject().put("images",new JSONArray().put(image())).put("detail_region",region).put("detail_strength",.65).put("face_relief",true));
         JSONObject options=store.get(created.getString("primary_model_id")).getJSONObject("options");assertEquals(region.toString(),options.getJSONArray("detail_region").toString());assertEquals(.65,options.getDouble("detail_strength"),1e-6);
+        assertTrue(options.getBoolean("face_relief"));
         int before=store.listing().getJSONArray("commands").length();
         JSONObject args=new JSONObject().put("images",new JSONArray().put(image())).put("detail_region",new JSONArray().put(.8).put(.2).put(.3).put(.5));
         String call=new JSONObject().put("jsonrpc","2.0").put("id",1).put("method","tools/call").put("params",new JSONObject().put("name","create_model_from_images").put("arguments",args)).toString();

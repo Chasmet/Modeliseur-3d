@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 21
         targetSdk 34
-        versionCode 70
-        versionName '6.7.0'
+        versionCode 71
+        versionName '6.8.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -148,6 +148,12 @@ tasks.register('buildMobileViewer', Exec) {
     inputs.file(rootProject.file('tools/viewer/viewer.js'))
     outputs.file(file('src/main/assets/viewer/viewer.js'))
 }
+tasks.register('prepareOfflineFaceModel', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'python3', 'tools/offline-models/fetch_face.py'
+    outputs.file(file('src/main/assets/models/face_mesh_468.onnx'))
+    outputs.upToDateWhen { false }
+}
 tasks.register('downloadOfflineDepthModel', Exec) {
     workingDir rootProject.projectDir
     commandLine 'python3', 'tools/offline-models/fetch_depth.py'
@@ -178,6 +184,7 @@ tasks.named('preBuild').configure {
         dependsOn tasks.named('buildMobileViewer')
         dependsOn tasks.named('downloadAnimeSegmentationModel')
         dependsOn tasks.named('downloadOfflineDepthModel')
+        dependsOn tasks.named('prepareOfflineFaceModel')
     }
 }
 
@@ -204,7 +211,9 @@ if (providers.gradleProperty('offlineSmoke').isPresent()) {
         testOptions {
             unitTests.includeAndroidResources = true
             unitTests.all {
-                maxHeapSize = '3g'; maxParallelForks = 1
+                maxHeapSize = '1800m'; maxParallelForks = 1
+                // Each class releases its native ONNX sessions and Android sandbox.
+                forkEvery = 1
                 // Desktop Conscrypt uses InetAddress reflection on Java 17. This affects tests only.
                 jvmArgs '--add-opens=java.base/java.net=ALL-UNNAMED'
                 testLogging { exceptionFormat = 'full' }

@@ -1,4 +1,6 @@
-# Modéliseur 3D 6.7.0 · Studio local
+# Modéliseur 3D 6.8.0 · Relief du visage hors ligne
+
+**Nouveau dans 1 photo** — Touche **Améliorer un visage / détail**, cadre un visage de face et choisis **Visage**. Le calcul local combine les 468 repères de Face Mesh, TripoSR et Depth Anything V2. Pour une autre zone, choisis **Autre détail**. [Fonctionnement et contrôles](docs/TRIPO_VISAGE_680.md).
 
 Application Android ARM64. Les modèles TripoSR, IS-Net et Depth Anything V2 sont embarqués dans l’APK. Les fonctions de reconstruction et de lecture des GLB déjà enregistrés restent utilisables en mode avion. Le catalogue distant, les mises à jour GitHub et la connexion facultative à ChatGPT nécessitent un réseau.
 
