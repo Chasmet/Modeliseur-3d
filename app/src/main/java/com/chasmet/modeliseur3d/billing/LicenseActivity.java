@@ -103,6 +103,8 @@ public final class LicenseActivity extends AppCompatActivity {
         content.setPadding(p, p, p, p);
         scroll.addView(content);
         setContentView(scroll);
+        Button language = new Button(this); language.setAllCaps(false); language.setText(R.string.language_title);
+        language.setOnClickListener(v -> com.chasmet.modeliseur3d.SyncLanguage.choose(this)); content.addView(language);
         TextView title = new TextView(this);
         title.setText(getString(R.string.license_title)); title.setTextSize(26); title.setGravity(Gravity.CENTER_HORIZONTAL);
         content.addView(title);
