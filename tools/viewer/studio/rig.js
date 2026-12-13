@@ -5,7 +5,14 @@ function smooth(a,b,t){
   const u=clamp((t-a)/(b-a),0,1);
   return u*u*(3-2*u);
 }
-const incompatible=()=>new Error("Choisis un personnage bipède debout, de face, avec les bras dégagés et les pieds visibles.");
+// Only uncertain, upright humanoids offer the explicit assisted retry.
+// Orientation, corrupt data and unsupported objects have separate diagnoses.
+function poseError(reason,message,assisted=false){
+  const e=new Error(message);
+  e.name='RigPoseError';e.reason=reason;e.assisted=assisted;
+  return e;
+}
+const incompatible=()=>poseError('shape',"Silhouette incompatible. Choisis un bipède debout, de face. Les objets et véhicules ne peuvent pas recevoir ce squelette.");
 function bounds(){
   return {n:0,x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity,z0:Infinity,z1:-Infinity};
 }
@@ -20,7 +27,7 @@ const midZ=b=>(b.z0+b.z1)*.5;
 
 // Weld identical points across UV charts. An open-addressed table avoids
 // keeping one string key and one array per vertex on the phone.
-function surface(pos,index){
+function surface(pos,index,assisted){
   if(!(pos instanceof Float32Array)||pos.length%3||pos.length<9||
       !index||index.length<3||index.length%3)throw new Error("Maillage triangulé incomplet.");
   const n=pos.length/3, e=index.length;
@@ -32,7 +39,15 @@ function surface(pos,index){
     include(box,x,y,z);
   }
   const height=box.y1-box.y0, width=box.x1-box.x0, depth=box.z1-box.z0;
-  if(height<1e-8||width<.12*height||width>1.3*height||depth>.76*height||depth<height*.012)throw incompatible();
+  if(!Number.isFinite(height+width+depth)||height<1e-8||width<1e-8||depth<1e-8)
+    throw poseError('shape',"Le maillage doit avoir un volume en trois dimensions.");
+  const w=width/height,d=depth/height;
+  if(w>1.42||d>1.42||(w>1.18&&d>.94)||(d>1.18&&w>.94))
+    throw poseError('axes',"Le modèle semble couché. Redresse-le pour placer sa tête en haut et ses pieds en bas.");
+  // A wide, deep object (for example a kart) is not just a fused pair of legs.
+  if((w>.91&&d>.91)||Math.min(w,d)<.007)throw incompatible();
+  if(w<.09&&d>.18)throw poseError('profile',"Le modèle semble de profil. Tourne-le d’un quart de tour pour présenter le visage de face.");
+  if(w<.09)throw incompatible();
   const cap=1<<Math.ceil(Math.log2(2*n)),keys=new Int32Array(cap);
   const id=new Uint32Array(n), first=new Uint32Array(n);
   const bits=new Int32Array(pos.buffer,pos.byteOffset,pos.length);
@@ -70,7 +85,7 @@ function surface(pos,index){
     edges[next[b]++]=c;edges[next[c]++]=b;
     edges[next[c]++]=a;edges[next[a]++]=c;
   }
-  return {box,height,count,id,first,x,y,z,row,edges};
+  return {box,height,count,id,first,x,y,z,row,edges,assisted};
 }
 
 // A horizontal cut often isolates a hand from a nearby thigh even where
@@ -104,15 +119,45 @@ function regions(g){
     return top;
   }
   const body=pieces(2)[0];
-  if(body.n<count*.38||body.y1-body.y0<.76)throw incompatible();
+  const fragmented=body.n<count*.38||body.y1-body.y0<.76;
+  // A GLB built from separate boots, clothing and a head can still be a
+  // single humanoid. Include all connected parts when no single part spans it.
+  const aggregate=fragmented||body.y0>.096||body.y1<.885;
   const main=new Uint8Array(count), head=bounds(),trunk=bounds();
-  for(let i=0;i<count;i++)if(labels[i]===body.label){
+  for(let i=0;i<count;i++)if(aggregate||labels[i]===body.label){
     main[i]=1;
     if(y[i]>.88&&y[i]<.97)include(head,x[i],y[i],z[i]);
     if(y[i]>.65&&y[i]<.82)include(trunk,x[i],y[i],z[i]);
   }
-  if(!head.n||!trunk.n||head.x1-head.x0>(trunk.x1-trunk.x0)*1.12)throw incompatible();
-  const cx=clamp(midX(head),midX(trunk)-.035,midX(trunk)+.035);
+  const low=bounds();
+  for(let i=0;i<count;i++)if(main[i]){
+    if(y[i]<.24)include(low,x[i],y[i],z[i]);
+  }
+  // With coarse triangulations, seams or floating gear, the narrow
+  // measurement bands can fall entirely in the gap between connected parts.
+  if(!head.n||!trunk.n){
+    const findHead=!head.n,findTrunk=!trunk.n;
+    for(let i=0;i<count;i++)if(main[i]){
+      if(findHead&&y[i]>=.84)include(head,x[i],y[i],z[i]);
+      if(findTrunk&&y[i]>.57&&y[i]<.875)include(trunk,x[i],y[i],z[i]);
+    }
+  }
+  const span=trunk.x1-trunk.x0,depth=trunk.z1-trunk.z0;
+  if(!head.n||!trunk.n||!low.n||span<.06||count<16)throw incompatible();
+  if(span<depth*.79&&(low.x1-low.x0)<(low.z1-low.z0)*.94)
+    throw poseError('profile',"Les épaules semblent vues de profil. Tourne le personnage d’un quart de tour pour le placer de face.");
+  const wideHead=head.x1-head.x0>span*1.12;
+  const cx=wideHead||aggregate?midX(trunk):clamp(midX(head),midX(trunk)-.035,midX(trunk)+.035);
+  if(wideHead){
+    let central=0;
+    const base=bounds();
+    for(let i=0;i<count;i++)if(main[i]){
+      if(y[i]>.88&&y[i]<.97&&Math.abs(x[i]-cx)<.035)central++;
+      if(y[i]<.116)include(base,x[i],y[i],z[i]);
+    }
+    if(!central&&base.n&&(base.x1-base.x0)<(head.x1-head.x0)*.77)
+      throw poseError('flipped',"Les pieds semblent en haut. Retourne le personnage avant de lancer l’animation.");
+  }
   const arms=new Int8Array(count),legs=new Int8Array(count);
   const armInfo=[null,null],legInfo=[null,null];
   for(const cut of [.74,.705,.665,.61,.56,.51]){
@@ -158,7 +203,22 @@ function regions(g){
     }
     break;
   }
-  return {cx,body,head,trunk,main,arms,legs,armInfo,legInfo};
+  const pairedLegs=legInfo.every(Boolean);
+  const pairedArms=armInfo.every(Boolean);
+  const largeDepth=(g.box.z1-g.box.z0)>g.height*.76;
+  const narrow=(g.box.x1-g.box.x0)<g.height*.12;
+  const broad=(g.box.x1-g.box.x0)>g.height*1.3;
+  // Require independent anatomical evidence before relaxing the old
+  // silhouette gates. A large hairstyle alone must not reject a real biped.
+  const uncertain=(!pairedLegs&&!pairedArms)||
+      ((aggregate||wideHead||largeDepth||narrow||broad)&&!pairedLegs);
+  if(uncertain&&!g.assisted){
+    if(aggregate)throw poseError('parts',"Plusieurs parties du corps sont séparées. Vérifie la vue de face, puis essaie le réglage assisté.",true);
+    if(wideHead||largeDepth||narrow||broad)
+      throw poseError('shape',"Proportions inhabituelles. Si ton personnage est debout et de face, essaie le réglage assisté.",true);
+    throw poseError('pose',"Bras ou jambes difficiles à isoler. Vérifie la vue de face et ajuste le squelette en mode assisté.",true);
+  }
+  return {cx,body,head,trunk,main,arms,legs,armInfo,legInfo,aggregate,uncertain};
 }
 
 // Propagate certainty through the surface graph. The distance is measured
@@ -201,7 +261,19 @@ function analysis(g,r,adjust){
     if(Math.abs(y[i]-hip)<.025)include(waist,x[i],y[i],z[i]);
     if(Math.abs(y[i]-shoulder)<.04)include(chest,x[i],y[i],z[i]);
   }
-  if(!waist.n||!chest.n)throw incompatible();
+  if(!waist.n||!chest.n){
+    const missingWaist=!waist.n,missingChest=!chest.n;
+    for(let i=0;i<count;i++)if(main[i]&&Math.abs(x[i]-cx)<.119){
+      if(missingWaist&&Math.abs(y[i]-hip)<.085)include(waist,x[i],y[i],z[i]);
+      if(missingChest&&Math.abs(y[i]-shoulder)<.09)include(chest,x[i],y[i],z[i]);
+    }
+    if(!waist.n||!chest.n){
+      if(!g.assisted)throw poseError('pose',"Bassin ou épaules difficiles à situer. Vérifie leur hauteur en mode assisté.",true);
+      if(!waist.n)Object.assign(waist,trunk);
+      if(!chest.n)Object.assign(chest,trunk);
+      r.uncertain=true;
+    }
+  }
   const sw=clamp((trunk.x1-trunk.x0)*.32,.083,.167)*setting('width',.8,1.2,1);
   const rearPanel=legInfo[0]&&legInfo[0].y1<.32&&trunk.z0+.065<midZ(legInfo[0])&&
     waist.z1-waist.z0>.22&&waist.z0<head.z0-.025;
@@ -320,7 +392,7 @@ function interpolate(g,r,fields){
 }
 
 export function autoRig(pos,index,adjust={}){
-  const g=surface(pos,index),r=regions(g),a=analysis(g,r,adjust||{});
+  const g=surface(pos,index,adjust?.assisted===true),r=regions(g),a=analysis(g,r,adjust||{});
   const {x,y,z,count,id,first}=g;
   const {main,arms,legs,armInfo,legInfo}=r;
   const {cx,hip,knee,shoulder,sw,hipZ,chestZ,sides,rearPanel}=a;
@@ -439,5 +511,10 @@ export function autoRig(pos,index,adjust={}){
       joints[4*i+q]=joints[4*src+q];
     }
   }
-  return {bones,joints,weights};
+  let warning='';
+  if(r.uncertain)warning="Pose assistée. Vérifie les épaules, les hanches et les genoux. Les parties soudées peuvent s’étirer.";
+  else if(r.aggregate)warning="Corps en plusieurs parties. Vérifie les articulations et les accessoires.";
+  else if(!legInfo[0]||armInfo.some(arm=>!arm||arm.partial))
+    warning="Certains membres sont collés au corps ou au vêtement. Vérifie la flexion avant l’export.";
+  return {bones,joints,weights,assisted:g.assisted,warning};
 }

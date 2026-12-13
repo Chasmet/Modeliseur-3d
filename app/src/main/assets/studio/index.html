@@ -13,15 +13,19 @@
   <header>
     <button id="back" class="soft" aria-label="Retour">←</button>
     <div class="grow"><h1>Animation GLB</h1><p id="fileName">Studio local</p></div>
-    <button id="open" class="soft">Importer</button>
-    <input type="file" id="file" accept=".glb,model/gltf-binary" hidden>
+    <button id="help" class="soft" aria-label="Aide et options d’import">?</button>
   </header>
+  <div id="sources" class="row">
+    <button id="open" class="dark"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/></svg>Importer du téléphone</button>
+    <button id="creations" class="soft">Mes créations</button>
+    <input type="file" id="file" hidden>
+  </div>
   <div id="notice" role="status" hidden></div>
   <section id="stage">
     <canvas id="canvas" aria-label="Personnage en 3D. Glisse pour tourner et pince pour zoomer."></canvas>
     <div id="badge">Aperçu</div>
     <div class="float">
-      <button id="angle">Profil</button><button id="bones" aria-pressed="false">Squelette</button>
+      <button id="angle">Profil</button><button id="bones" aria-pressed="false" hidden>Squelette</button>
     </div>
     <button id="consoleStart" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6h10q4 0 5 10c0 3-2 4-5 1l-2-2H9l-2 2c-3 3-5 2-5-1Q3 6 7 6Z"/><path d="M5.5 11h5M8 8.5v5M15 12h.2M18 10h.2"/></svg>
@@ -29,36 +33,61 @@
     </button>
   </section>
   <section id="panel">
-    <div class="row scrub"><button id="play" class="dark">Pause</button>
-      <input type="range" min="0" max="1000" value="0" id="time" aria-label="Position dans le mouvement">
-      <span id="seconds">0,00 s</span><button id="loop" class="soft" aria-pressed="true" aria-label="Lecture en boucle">↻</button>
+    <nav id="switcher" aria-label="Mode d’animation">
+      <button id="auto" aria-pressed="true">Liste automatique</button>
+      <button id="manual" aria-pressed="false">Manuel</button>
+    </nav>
+    <section id="tune" hidden>
+      <div class="row scrub"><button id="play" class="dark">Pause</button>
+        <input type="range" min="0" max="1000" value="0" id="time" aria-label="Position dans le mouvement">
+        <span id="seconds">0,00 s</span><button id="loop" class="soft" aria-label="Lecture en boucle" aria-pressed="true">↻</button>
+      </div>
+      <div class="row tuning"><label for="speed">Vitesse</label><input id="speed" type="range" min="50" max="175" value="100" step="5"><output for="speed" id="rate">× 1</output>
+        <button id="adjust" class="soft">Ajuster</button>
+      </div>
+      <button class="soft" id="current">Garder uniquement ce mouvement</button>
+    </section>
+    <div id="tools">
+      <div class="row" id="listTitle"><h2 class="grow" id="total">Animations</h2>
+      <button id="searchButton" aria-label="Rechercher une animation" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button>
+      <button id="all" class="soft">Tout</button><button id="none" class="soft">Aucun</button>
+      <button id="packs" class="soft">Packs</button></div>
+      <input id="search" type="search" placeholder="Chercher un mouvement…" aria-label="Chercher un mouvement" hidden>
     </div>
-    <nav id="categories" aria-label="Familles de mouvements"></nav>
-    <div id="gestures"></div>
-    <div class="row tuning"><label for="speed">Vitesse</label><input id="speed" type="range" min="50" max="175" value="100" step="5"><output for="speed" id="rate">× 1</output>
-      <button id="adjust" class="soft">Ajuster</button>
+    <div id="scroll" tabindex="0" aria-label="Mouvements à cocher">
+      <div id="selection"></div>
+      <p class="sub" hidden id="noMatches">Aucun mouvement trouvé.</p>
     </div>
-    <button class="primary" id="choose" disabled>Choisir les animations</button>
-    <p id="meta" class="sub">Ouvre un GLB de personnage debout.</p>
-    <a id="download" hidden>Récupérer la dernière copie</a>
-    <details><summary>Importer et animer un personnage</summary>
-      <p>Choisis un bipède debout, de face, bras légèrement séparés du corps. Le studio traite un maillage triangulé unique dans un GLB autonome de 64 Mio maximum. Les rigs compatibles sont réutilisés. Sur un modèle statique, vérifie les épaules, les hanches et les genoux dans Ajuster.</p>
-      <p>Chaque bouton lance un aperçu. Règle sa vitesse, puis valide la liste des actions à exporter. La manette essaie toutes les situations. Les commandes, décors et véhicules restent dans la console.</p>
-      <p>Les réglages de la séance sont temporaires. Enregistre une copie avant de changer de modèle. Les vêtements ou les membres collés au corps peuvent se déformer.</p>
-      <button class="soft" id="demo">Reprendre le robot d’essai</button>
-    </details>
+    <footer>
+      <label id="keepRow" hidden><input type="checkbox" id="keep">Garder aussi les autres animations du fichier</label>
+      <div class="row">
+        <button id="sequence" class="soft" aria-pressed="false">Lire la liste</button>
+        <button class="primary" id="choose" disabled>Générer le GLB</button>
+      </div>
+      <a id="download" hidden>Récupérer la dernière copie</a>
+    </footer>
+  </section>
+  <section id="recovery" hidden>
+    <h2>Vérifier la position</h2><p id="why"></p>
+    <div class="row"><button id="upright" class="soft">Redresser</button><button id="flip" class="soft">Pivoter</button><button id="face" class="soft">De face</button></div>
+    <button id="assisted" class="primary">Essayer un squelette assisté</button>
+    <div class="row"><button id="retry" class="dark">Réessayer</button><button id="cancelRig" class="soft">Annuler</button></div>
   </section>
 </main>
 <div id="sheet" hidden>
   <section role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="row sheetTop"><h2 class="grow" id="sheetTitle"></h2><button class="soft" id="close" aria-label="Fermer">✕</button></div>
-    <div id="list">
-      <p class="sub" id="instructions">Tout est présélectionné. Garde uniquement les actions que tu veux dans la copie.</p>
-      <div class="row presets"><button id="all" class="soft">Tout</button><button id="current" class="soft">Action en cours</button><button id="none" class="soft">Aucune</button></div>
-      <div id="selection"></div>
-      <label id="keepRow"><input type="checkbox" id="keep">Garder aussi les autres animations du fichier</label>
-      <p class="sub" id="existing"></p>
+    <div id="helpPanel" hidden>
+      <p>Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.</p>
+      <button id="browse" class="dark">Autre sélecteur de fichiers</button>
+      <p>Tout est coché au départ. Touche <b>Aucun</b> pour repartir de zéro, puis coche tes mouvements. La flèche de lecture joue un aperçu sans changer la sélection.</p>
+      <p>Avec <b>Packs</b>, sélectionne plusieurs gestes en une seule fois. Avec <b>Manuel</b>, règle la vitesse de chaque animation et vérifie le squelette.</p>
+      <p>Utilise un bipède debout, bras et jambes dégagés. Un seul maillage triangulé, textures intégrées, GLB de 64 Mio maximum. Les vêtements peuvent se déformer.</p>
+      <p>Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Le décor et les commandes restent dans la manette.</p>
+      <p id="meta" class="sub"></p>
+      <button id="demo" class="soft">Reprendre le robot d’essai</button>
     </div>
+    <div id="packsPanel" hidden><p>Choisis un pack pour remplacer la sélection. Tu peux ensuite ajouter ou enlever des gestes.</p><div id="presets"></div></div>
     <div id="adjustments" hidden>
       <p id="rigHelp" class="sub"></p>
       <div id="sliders"></div>

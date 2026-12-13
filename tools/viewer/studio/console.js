@@ -3,12 +3,7 @@ import * as T from 'three';
 const TAU=Math.PI*2;
 const {clamp,damp}=T.MathUtils;
 const angled=(a,b,k,dt)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-k*dt));
-const LABELS={
-  idle:'Repos',walk:'Marche',run:'Course',jump:'Saut',crouch:'Accroupi',attack_melee:'Attaque',
-  attack_energy:'Énergie',hit:'Impact',defeat:'Défaite',dodge:'Esquive',defend:'Garde',
-  drive:'Conduite',fly:'Vol',hover:'Vol stationnaire',swim:'Nage',wave:'Salut',rap:'Rap',
-  climb:'Grimpe',roll:'Roulade',crouch_walk:'Pas accroupis',land:'Réception',dance:'Danse'
-};
+import {titles as LABELS,cyclic} from './catalog.js';
 const PATHS={
   back:'M20 12H4m7-7-7 7 7 7',close:'M5 5l14 14M19 5 5 19',
   orbit:'M4 13a8 8 0 1 1 2 5M4 6v7h6M10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
@@ -252,9 +247,10 @@ export function openConsole({host,model,clips,onExit}){
   }
   function perform(id){
     if(!bank.has(id)){notify('Ce mouvement n’est pas disponible.');return}
-    const loop=['idle','walk','run','crouch_walk','rap','dance','defend','climb'].includes(id);
+    const loop=cyclic.has(id);
     crouching=false;
-    special={id,left:loop||id==='defeat'?Infinity:bank.get(id).duration,rest:loop||id==='defeat'};
+    const hold=loop||['sit','kneel','defeat'].includes(id);
+    special={id,left:hold?Infinity:bank.get(id).duration,rest:hold};
     use(id,!loop,true);
   }
   function resetInput(){

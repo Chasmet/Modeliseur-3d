@@ -7,10 +7,17 @@ const DURATION = Object.freeze({
   attack_melee: .86, attack_energy: 1.14, hit: .62, defeat: 1.52,
   dodge: .88, defend: 2, drive: 3.2, fly: 2.4, hover: 2.6, swim: 1.6,
   wave: 2.25, rap: 2, climb: 1.8, roll: 1.18, crouch_walk: 1.36,
-  land: .64, dance: 2.4
+  land: .64, dance: 2.4,
+  sprint: .57, walk_back: 1.23, strafe_left: 1.04, strafe_right: 1.04,
+  turn_left: 3.28, turn_right: 3.28, jump_forward: 1.18, fall: 1.64,
+  crawl: 1.42, sit: 1.42, stand_up: 1.24, kneel: 1.45, push: 1.36, pull: 1.52,
+  carry: 1.27, punch_left: .68, punch_right: .76, kick: 1.08, combo: 1.66,
+  hurt_back: .83, cheer: 2.32, clap: 1.13, point: 1.94, look: 3.45,
+  bow: 2.13, stretch: 3.84
 });
 const LOOP = new Set(['idle','walk','run','drive','fly','hover','swim','rap',
-  'climb','crouch_walk','dance','defend']);
+  'climb','crouch_walk','dance','defend','sprint','walk_back','strafe_left','strafe_right',
+  'turn_left','turn_right','fall','crawl','push','pull','carry','clap','look']);
 const SIDES = [['_R',-1],['_L',1]];
 const {PI,sin,cos,sqrt,abs,min,max} = Math;
 const TAU = 2*PI;
@@ -241,6 +248,11 @@ function sample(id,t,rig,lift) {
     turn('Scarf_02',flex*.46,yaw*.51);
     turn('Scarf_03',-.18*flex,.23*yaw);
   }
+  // Reach targets use shoulder-relative units in the moving chest frame.
+  function reachHand(side,sign,target,scale,out) {
+    const arm=arms[side];
+    solve(arm,target.multiplyScalar(scale*arm.reach),v(sign*out,-1,0),quat(),null,set);
+  }
   switch(id) {
     case 'idle': {
       turn('Spine',.018*s,.026*c);
@@ -458,6 +470,337 @@ function sample(id,t,rig,lift) {
       }
       break;
     }
+    case 'sprint': {
+      // Short ground contact, long flight and a high trailing ankle. The
+      // supporting foot crosses the midline slightly as the hips rotate.
+      const stance=.295;
+      const weight=cos(theta-PI*stance), swing=sin(theta-PI*stance);
+      shift(-.023*weight,-.037-.16*weight*weight,0);
+      turn('Hips',0,-.108*swing);
+      turn('Spine',.242,.18*swing,-.029*weight);
+      turn('Chest',.046,.18*swing);turn('Neck',-.174);
+      turn('Head',-.09,-.18*swing);
+      for(const [side,sign] of SIDES) {
+        const f=(t+(sign>0?.5:0))%1;
+        const u=clamp((f-stance)/(1-stance),0,1);
+        const leg=legs[side],h=sin(PI*u);
+        const z=f<=stance?.418*(1-2*f/stance):-.418*cos(PI*u)-.206*sin(TAU*u)*h;
+        const y=.428*h*h*(1+.45*cos(PI*u));
+        plant(side,sign,v(-.71*leg.rest.x,L*y,L*z-leg.rest.z),1.04*h*sin(PI*(.67-u)));
+        upper(side,.146+.908*sign*swing,0,.079*sign,-1.23+.28*sign*swing,.044*sign);
+      }
+      scarf(.48+.092*b,-.12*weight);
+      break;
+    }
+    case 'walk_back':
+    case 'carry': {
+      const carrying=id==='carry', dir=carrying?1:-1;
+      const stance=carrying?.64:.615;
+      const weight=cos(theta-PI*stance), swing=sin(theta-PI*stance);
+      shift(-.048*weight,-.088+.036*weight*weight,carrying?-.033:0);
+      turn('Spine',carrying?-.07:.035,dir*.046*swing,.016*weight);
+      turn('Chest',carrying?-.015:.011,carrying?.012*swing:-.096*swing);
+      turn('Head',carrying?.19:.032,carrying?.051*swing:.23+.23*sin(theta-.75));
+      for(const [side,sign] of SIDES){
+        const f=(t+(sign>0?.5:0))%1;
+        const u=clamp((f-stance)/(1-stance),0,1),h=sin(PI*u);
+        const leg=legs[side];
+        const z=(carrying?.227:.261)*dir*(f<=stance?1-2*f/stance:-cos(PI*u));
+        plant(side,sign,v(-.31*leg.rest.x,L*.13*h*h,L*z-leg.rest.z),
+          (carrying?.29:-.32)*h*sin(PI*(.65-u)));
+        if(carrying){
+          reachHand(side,sign,v(-.078*sign,-.46,.63),1,.94);
+          turn('Hand'+side,-.11,sign*.71);
+        }else upper(side,-.278*sign*swing,0,.065*sign,-.24-.12*sign*swing);
+      }
+      scarf(.105+.061*b,-.074*swing);
+      break;
+    }
+    case 'strafe_left':
+    case 'strafe_right': {
+      const dir=id==='strafe_left'?1:-1;
+      const stance=.57,weight=cos(theta-PI*stance);
+      shift(.037*dir*weight,-.121+.045*weight*weight,-.063);
+      turn('Spine',.126,.04*dir,-.092*dir);
+      turn('Chest',.015,.153*dir);
+      turn('Head',-.073,.211*dir,.054*dir);
+      for(const [side,sign] of SIDES) {
+        const lead=dir===sign;
+        const f=(t+(lead?0:.5))%1;
+        const u=clamp((f-stance)/(1-stance),0,1),h=sin(PI*u);
+        const dx=.172*dir*(f<=stance?1-2*f/stance:-cos(PI*u));
+        // The trailing foot closes the stance without crossing the other.
+        const width=abs(positions[legs[side].third].x-positions[hips].x)/L;
+        const safe=max(.0,.225-width);
+        plant(side,sign,v((dx+sign*safe)*L,.139*L*h*h,(lead?.026:-.023)*L));
+        upper(side,-.323-.082*sign*dir*weight,0,sign*(.23+.075*h),-.61-.115*weight*sign);
+      }
+      scarf(.06*b,.16*dir);
+      break;
+    }
+    case 'turn_left':
+    case 'turn_right': {
+      // Eight pivot steps. Keep the yaw of the planted foot fixed in world
+      // space until the swing, then rotate it to the next landing location.
+      const dir=id==='turn_left'?1:-1, yaw=theta*dir;
+      const stance=.55, radius=TAU/4, swing=sin(4*theta);
+      const pelvis=rot(0,yaw);
+      set(hips,pelvis);
+      hip.set(.036*swing*L,(-.072-.014*cos(theta*8))*L,0).applyQuaternion(pelvis);
+      turn('Spine',.062,.081*dir,.024*swing);
+      turn('Chest',0,.104*dir-.043*swing);
+      turn('Head',.03,.168*dir+.064*swing);
+      for(const [side,sign] of SIDES){
+        const leg=legs[side];
+        const u=(4*t+(sign===dir?0:.5))%1;
+        const liftPhase=clamp((u-stance)/(1-stance),0,1);
+        const footYaw=yaw+dir*radius*(.5*stance-u+ease(liftPhase));
+        const pivot=rot(0,footYaw);
+        const target=positions[leg.third].clone().sub(positions[hips]).applyQuaternion(pivot);
+        target.y+=.112*L*sin(PI*liftPhase)**2;
+        const socket=positions[leg.first].clone().sub(positions[hips]).applyQuaternion(pelvis);
+        const pole=v(.165*sign,0,1).applyQuaternion(pelvis);
+        solve(leg,target.sub(socket).sub(hip),pole,pelvis,pivot,set);
+        upper(side,-.071+.18*sign*swing,0,.087*sign,-.29);
+      }
+      scarf(.107,-.28*dir);
+      break;
+    }
+    case 'jump_forward': {
+      const start=.23, end=.73;
+      const air=clamp((t-start)/(end-start),0,1);
+      const prep=pulse(t,0,.116,.13,start);
+      const impact=pulse(t,end,.826,.85,1);
+      const fold=sin(PI*air)**2,load=prep+impact;
+      const height=lift?1.32*air*(1-air):0;
+      // Forward travel survives at the end of the clip. Both feet land
+      // at the new origin; the loading/recovery phases use fixed ankle IK.
+      const advance=1.28*(air-.067*sin(TAU*air)/TAU);
+      shift(0,height-.197*load,advance-.129*load);
+      turn('Spine',.341*load+.207*fold);
+      turn('Chest',.074*load+.04*fold);
+      turn('Neck',-.24*load-.117*fold);
+      const liftArms=pulse(t,.126,.31,.52,.79);
+      for(const [side,sign] of SIDES){
+        const legZ=advance+(.108+.237*sign)*fold;
+        plant(side,sign,v(0,L*(height+(.176+.04*sign)*fold),legZ*L),(.276-.16*sign)*fold);
+        upper(side,.588*prep-1.42*liftArms-.56*impact,0,sign*(.15*load+.2*liftArms),-.25*load-.34*liftArms);
+      }
+      scarf(.378*fold-.167*load);
+      break;
+    }
+    case 'fall': {
+      // Free-fall pose. The game controls altitude and vertical velocity.
+      shift(.016*s,.014*c,0);
+      turn('Hips',.13+.042*c,0,.055*s);
+      turn('Spine',-.24+.08*s);turn('Neck',.22);turn('Head',.076,.224*c);
+      for(const [side,sign] of SIDES) {
+        turn('UpperLeg'+side,-.33+.172*sign*c,0,sign*.153);
+        turn('LowerLeg'+side,.72-.242*sign*s);turn('Foot'+side,.28+.06*c);
+        upper(side,-.48+.172*sign*s,0,sign*(1.64+.196*sign*c),-.55+.146*sign*b);
+      }
+      scarf(-.68+.13*b,.135*s);
+      break;
+    }
+    case 'crawl': {
+      // Diagonal hand and knee pairs alternate on a low four-point stance.
+      shift(.064*s,-.62+.023*b,0);
+      turn('Hips',1.33,.092*s,.061*c);
+      turn('Spine',.125+.054*b,-.151*s);
+      turn('Chest',.066,-.09*s,.104*c);
+      turn('Neck',-.463);turn('Head',-.396,.118*s);
+      for(const [side,sign] of SIDES){
+        const k=sign*s, active=max(0,sign*c)**2, free=max(0,-sign*c)**2;
+        turn('UpperLeg'+side,-1.36+.363*k-.219*active,0,.158*sign);
+        turn('LowerLeg'+side,1.42-.221*k+.304*active);
+        turn('Foot'+side,.322);
+        upper(side,-1.255-.384*k+.215*free,0,.063*sign,-.238-.595*free,-.68);
+      }
+      scarf(-.31+.075*b);
+      keepAboveFloor(rig,delta,hip);
+      break;
+    }
+    case 'sit':
+    case 'stand_up': {
+      const phase=id==='sit'?t:1-t;
+      const seated=ease((phase-.061)/.78);
+      const lean=pulse(phase,0,.37,.53,.98);
+      shift(0,-.452*seated,-.426*seated+.043*lean);
+      both();
+      turn('Spine',.308*lean-.055*seated);
+      turn('Chest',.102*lean);
+      turn('Neck',-.195*lean+.062*seated);
+      for(const [side,sign] of SIDES) {
+        upper(side,-.314*lean-.228*seated,-.058*sign*seated,
+          .056*sign*seated,-.21*lean-.937*seated,.135*seated);
+      }
+      scarf(-.15*lean);
+      break;
+    }
+    case 'kneel': {
+      // Right knee to the ground, left ankle under the other knee.
+      const down=ease((t-.123)/.708), step=ease((t-.018)/.46);
+      const bow=pulse(t,.2,.447,.632,.99);
+      const length=legs._R.u.length()/L;
+      const depth=clamp(.992-length,.388,.635);
+      shift(.046*bow,-depth*down-.029*bow,-.053*down);
+      plant('_L',1,v(0,.134*sin(PI*step)**2*L,.445*step*L));
+      const slide=ease((t-.104)/.69);
+      const toes=.126*slide+.056*sin(PI*slide);
+      plant('_R',-1,v(-.25*legs._R.rest.x*slide,L*toes,-(.58*L+legs._R.rest.z)*slide),1.24*slide);
+      turn('Spine',.106*down+.241*bow);
+      turn('Head',.163*down-.106*bow);
+      upper('_L',-.311*down,0,.053*down,-.846*down);
+      upper('_R',.061*down,0,-.087*down,-.237*down);
+      scarf(-.076*down);
+      break;
+    }
+    case 'push':
+    case 'pull': {
+      const pushing=id==='push';
+      const load=.5-.5*c;
+      const force=ease(load);
+      const extend=pushing?force:1-force;
+      const lean=pushing?.088+.233*force:.16-.371*force;
+      shift(.026*s,-.135+.056*force,(pushing?.118:-.17)*force);
+      both();
+      turn('Spine',lean,.054*s);turn('Chest',.064*extend);
+      turn('Neck',-.67*lean);turn('Head',-.23*lean);
+      for(const [side,sign] of SIDES){
+        const target=v(-sign*(pushing?.087:.223),pushing?-.052:-.312,.48+.456*extend);
+        reachHand(side,sign,target,1,pushing?.705:.39);
+        turn('Hand'+side,pushing?-.612:-.029,.045*sign);
+      }
+      scarf(.093*s);
+      break;
+    }
+    case 'punch_left':
+    case 'punch_right':
+    case 'combo': {
+      const combo=id==='combo';
+      const cover=pulse(t,0,combo?.105:.242,combo?.837:.658,1);
+      const left=combo?pulse(t,.103,.222,.236,.361)+pulse(t,.548,.704,.728,.86)
+        :id==='punch_left'?pulse(t,.221,.437,.472,.701):0;
+      const right=combo?pulse(t,.302,.438,.455,.59)
+        :id==='punch_right'?pulse(t,.21,.484,.527,.727):0;
+      const load=combo?pulse(t,.013,.075,.075,.214):pulse(t,0,.205,.226,.389);
+      const twist=right-left+load*(id==='punch_right'?-.49:.49);
+      shift(.059*twist,-.084*cover+.034*(left+right),-.067*load+.079*(left+right));
+      both();turn('Spine',.098*cover,.195*twist,.038*twist);
+      turn('Chest',.022*cover,.29*twist);
+      turn('Head',-.05*cover,-.387*twist);
+      for(const [side,sign] of SIDES){
+        const punch=sign>0?left:right;
+        const guard=cover-punch;
+        upper(side,-.406*guard-1.407*punch,-.267*sign*guard,
+          sign*(.042*guard+.062*punch),-1.83*guard-.138*punch,.061*guard);
+      }
+      scarf(.133*cover,.22*twist);
+      break;
+    }
+    case 'kick': {
+      const support=pulse(t,0,.211,.787,1);
+      const chamber=pulse(t,.089,.362,.646,.912);
+      const extend=pulse(t,.31,.478,.502,.654);
+      shift(.16*support,-.052*support,-.076*chamber);
+      plant('_L',1);
+      plant('_R',-1);
+      const right=legs._R;
+      const unweight=ease(chamber/.5);
+      const swingKick=(joint,rotation)=>set(joint,delta.get(joint).slerp(rotation,unweight));
+      swingKick(right.first,rot(-1.297*chamber-.321*extend,.081*support,-.042*support));
+      swingKick(right.second,rot(1.73*chamber-1.56*extend));
+      swingKick(right.third,rot(-.117*chamber+.355*extend));
+      turn('Spine',-.214*chamber,.184*chamber,-.072*support);
+      turn('Chest',-.085*extend,.19*extend);
+      turn('Neck',.211*chamber,-.217*extend);
+      upper('_R',.255*chamber,0,-.43*support,-.65*support);
+      upper('_L',-.636*chamber,0,.156*support,-.847*support);
+      scarf(.172*extend,.165*chamber);break;
+    }
+    case 'hurt_back': {
+      const lurch=pulse(t,0,.207,.252,.809);
+      const recover=pulse(t,.191,.445,.501,.964);
+      shift(.043*recover,-.108*recover,.096*lurch-.05*recover);
+      both();
+      turn('Spine',.427*lurch+.134*recover,-.086*lurch);
+      turn('Chest',.176*lurch,-.326*recover);
+      turn('Head',-.21*lurch+.216*recover,-.626*recover);
+      upper('_L',-.61*lurch,0,.45*lurch,-.63*recover);
+      upper('_R',.48*recover,0,-.276*lurch,-.716*recover);
+      scarf(.36*lurch,-.157*recover);
+      break;
+    }
+    case 'cheer': {
+      const rise=pulse(t,.04,.304,.746,.997);
+      const pumps=rise*(1-cos(theta*4))*.5;
+      const prep=pulse(t,0,.109,.115,.269);
+      shift(.076*rise*s,-.121*prep-.043*pumps-.018*rise,0);
+      both();turn('Spine',-.108*rise+.084*prep,0,.096*rise*s);
+      turn('Head',-.181*rise,.234*rise*s);
+      for(const [side,sign] of SIDES){
+        upper(side,-.167*rise,0,sign*(2.35*rise-.297*pumps),
+          -.359*rise-.497*pumps,.218*rise);
+      }
+      scarf(.169*rise*s);break;
+    }
+    case 'clap': {
+      // Two contacts per cycle, with a brief dwell near the chest centre.
+      const aperture=ease(.5+.5*cos(theta*2));
+      turn('Spine',.027*b);turn('Head',.05-.037*b);
+      for(const [side,sign] of SIDES) {
+        const arm=arms[side];
+        const sx=positions[arm.first].x-positions[hips].x;
+        const x=sign*(.113+.381*aperture)-sx/arm.reach;
+        reachHand(side,sign,v(x,-.115+.068*b,.627-.134*aperture),1,.712);
+        turn('Hand'+side,-.141,-.246*sign);
+      }
+      break;
+    }
+    case 'point': {
+      const arm=pulse(t,.097,.386,.751,.958);
+      const head=pulse(t,0,.22,.791,1);
+      shift(-.036*head,-.027*head,.024*arm);
+      both();turn('Spine',.04*arm,-.157*head);
+      turn('Head',-.103*head,-.214*head);
+      upper('_R',-1.467*arm,-.142*arm,-.083*arm,-.12*arm);
+      upper('_L',.144*arm,0,.063*head,-.204*head);
+      scarf(.05*head);
+      break;
+    }
+    case 'look': {
+      const left=pulse(t,0,.141,.286,.471);
+      const right=pulse(t,.358,.582,.749,.993);
+      const gaze=left-right;
+      turn('Spine',.036*(left+right),.186*gaze);
+      turn('Chest',0,.224*gaze);
+      turn('Neck',0,.229*gaze);
+      turn('Head',-.198*left+.179*right,.531*gaze,-.092*gaze);
+      for(const [side,sign] of SIDES)upper(side,-.052*gaze*sign,0,0,-.085*(left+right));
+      scarf(-.09*s,.14*gaze);break;
+    }
+    case 'bow': {
+      const bend=pulse(t,.059,.414,.621,.962);
+      const nod=pulse(t,0,.31,.687,1);
+      shift(0,-.081*bend,-.129*bend);
+      both();turn('Spine',.615*bend);turn('Chest',.272*bend);
+      turn('Head',.254*nod);turn('Neck',.1*nod);
+      for(const [side,sign] of SIDES)upper(side,-.74*bend,0,.035*bend*sign,-.21*bend);
+      scarf(-.329*bend);break;
+    }
+    case 'stretch': {
+      const rise=pulse(t,0,.221,.778,1);
+      const sway=pulse(t,.183,.334,.382,.529)-pulse(t,.49,.619,.661,.797);
+      turn('Spine',-.044*rise,.022*rise,.201*sway);
+      turn('Chest',-.098*rise,0,.176*sway);
+      turn('Head',-.162*rise,0,-.078*sway);
+      for(const [side,sign] of SIDES){
+        turn('UpperArm'+side,-.222*rise,0,sign*2.821*rise);
+        turn('ForeArm'+side,-.148*rise,0,.49*sign*rise);
+        turn('Hand'+side,-.136*rise,0,.32*sign*rise);
+      }
+      scarf(-.09*rise,.186*sway);break;
+    }
     case 'roll': {
       const tuck=pulse(t,0,.24,.76,1);
       const spin=ease((t-.13)/.74);
@@ -482,7 +825,7 @@ export function makeClip(id,bones,{speed=1,lift=true,support=null}={}) {
   if (!Number.isFinite(speed)||speed<=0) throw new Error('Vitesse incorrecte.');
   const rig=measure(bones);
   rig.support=support;
-  const frames=Math.ceil(DURATION[id]*(id==='idle'?30:['jump','land','dodge','crouch'].includes(id)?100:60));
+  const frames=Math.ceil(DURATION[id]*(id==='idle'?30:['jump','land','dodge','crouch','jump_forward','sprint','kick'].includes(id)?100:60));
   const times=Float32Array.from({length:frames+1},(_,i)=>i*DURATION[id]/frames/speed);
   const tracks=[];
   const data=new Map();

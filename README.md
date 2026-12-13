@@ -1,4 +1,10 @@
-# Modéliseur 3D 6.13.0 · Animation et manette
+# Modéliseur 3D 6.14.0 · Import direct et liste de mouvements
+
+Ouvre **Animation GLB** puis choisis **Importer du téléphone** ou **Mes créations**. Coche les mouvements sous le personnage, lance **Lire la liste** et enregistre ton GLB. Les 48 animations, cinq packs et les réglages manuels fonctionnent sur l’appareil.
+
+[Prise en main](release-notes/6.14.0.md) · [Catalogue, import et export](docs/STUDIO_ANIMATION_6140.md)
+
+## Modéliseur 3D 6.13.0 · Animation et manette
 
 Choisis **Création GLB** pour retrouver ton atelier ou **Animation GLB** pour essayer ton personnage à pied, en kart, en vol ou dans l’eau. Les 22 mouvements sont proposés sur l’appareil. Valide les actions à conserver et enregistre une copie animée. [Prise en main](release-notes/6.13.0.md) · [Formats, réglages et tests](docs/STUDIO_ANIMATION_6130.md)
 

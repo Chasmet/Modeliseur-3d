@@ -1,6 +1,7 @@
 package com.chasmet.modeliseur3d;
 
 import android.annotation.SuppressLint;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -50,7 +51,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private static final String MIME = "model/gltf-binary";
     private static final int LIMIT = 64 * 1024 * 1024;
     private static final int CHUNK = 128 * 1024;
-    private static final String BAD_INPUT = "Impossible de lire ce GLB local. Vérifie le fichier et sa taille (64 Mio maximum).";
+    private static final String BAD_INPUT = "Ce fichier ne contient pas un GLB 2.0 complet. Choisis un fichier .glb.";
+    private static final String CANCELLED = "Import annulé. Le personnage actuel est conservé.";
     private static final String BAD_OUTPUT = "Échec de l’export. Vérifie le dossier et l’espace disponible.";
 
     private WebView view;
@@ -74,15 +76,21 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         }
     }
 
-    private final ActivityResultLauncher<String[]> picker = registerForActivityResult(
-            new ActivityResultContracts.OpenDocument() {
-                @Override public Intent createIntent(Context context, String[] types) {
-                    return super.createIntent(context, types).putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+    private final ActivityResultLauncher<Intent> picker = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (closed) return;
+                Intent data = result.getData();
+                if (result.getResultCode() != RESULT_OK || data == null) {
+                    importStopped(CANCELLED);
+                    return;
                 }
-            }, uri -> {
+                Uri uri = data.getData();
+                // Some Android file managers return a single item via ClipData.
+                ClipData items = data.getClipData();
+                if (uri == null && items != null && items.getItemCount() == 1)
+                    uri = items.getItemAt(0).getUri();
                 if (!document(uri)) {
-                    choosing = false;
-                    if (uri != null) message(BAD_INPUT);
+                    importStopped("Choisis un seul fichier local depuis l’application Fichiers du téléphone.");
                     return;
                 }
                 load(null, uri);
@@ -96,7 +104,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             }, this::saveCopy);
 
     private static boolean document(Uri uri) {
-        return uri != null && "content".equals(uri.getScheme()) && uri.getAuthority() != null;
+        return uri != null && "content".equals(uri.getScheme()) && uri.getAuthority() != null
+                && !uri.getAuthority().isEmpty();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -192,40 +201,57 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         js("window.studioLoad(" + JSONObject.quote(active.url) + "," + JSONObject.quote(active.name) + ")");
     }
 
-    private void choose() {
+    private void importStopped(String reason) {
+        choosing = false;
+        message(reason);
+    }
+
+    private void chooseCreation() {
         if (closed || choosing || exporting || isFinishing()) return;
         choosing = true;
         io.execute(() -> {
             File[] models = new File(getFilesDir(), "cloud_models").listFiles(
-                    (dir, name) -> name.matches("[a-f0-9]{32}\\.glb"));
+                    (dir, name) -> name.matches("[a-f0-9]{32}\\.glb") && new File(dir, name).isFile());
             if (models == null) models = new File[0];
             final File[] list = models;
             Arrays.sort(list, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-            String[] labels = new String[list.length + 1];
-            labels[0] = "Ouvrir un GLB du téléphone";
+            String[] labels = new String[list.length];
             SimpleDateFormat date = new SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE);
             for (int i = 0; i < list.length; i++) {
                 if (closed) return;
-                labels[i + 1] = project(list[i]) + "  ·  " + date.format(new Date(list[i].lastModified()))
+                labels[i] = project(list[i]) + "  ·  " + date.format(new Date(list[i].lastModified()))
                         + String.format(Locale.FRANCE, "  ·  %.1f Mio", list[i].length() / 1048576.0);
             }
             runOnUiThread(() -> {
                 if (closed || isFinishing()) return;
-                if (list.length == 0) { pick(); return; }
-                new AlertDialog.Builder(this).setTitle("Importer ou choisir une création")
-                        .setItems(labels, (dialog, index) -> {
-                            if (index == 0) pick();
-                            else load(list[index - 1], null);
-                        })
-                        .setNegativeButton("Annuler", (dialog, which) -> choosing = false)
-                        .setOnCancelListener(dialog -> choosing = false).show();
+                if (list.length == 0) {
+                    importStopped("Aucune création enregistrée. Choisis un fichier du téléphone ou crée un modèle.");
+                    return;
+                }
+                new AlertDialog.Builder(this).setTitle("Mes créations")
+                        .setItems(labels, (dialog, index) -> load(list[index], null))
+                        .setNegativeButton("Annuler", (dialog, which) -> importStopped(CANCELLED))
+                        .setOnCancelListener(dialog -> importStopped(CANCELLED)).show();
             });
         });
     }
 
-    private void pick() {
-        try { picker.launch(new String[]{MIME, "application/octet-stream", "*/*"}); }
-        catch (RuntimeException e) { choosing = false; message("Sélecteur de fichiers indisponible."); }
+    private void pick(boolean alternative) {
+        if (closed || choosing || exporting || isFinishing()) return;
+        choosing = true;
+        try {
+            // Deliberately omit EXTRA_MIME_TYPES. Some providers grey out all
+            // unknown extensions when this array is present, even with a wildcard.
+            picker.launch(new Intent(alternative ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (RuntimeException unavailable) {
+            choosing = false;
+            if (!alternative) pick(true);
+            else message("Aucun sélecteur de fichiers disponible. Active l’application Fichiers sur le téléphone.");
+        }
     }
 
     private static String safeName(String name) {
@@ -251,8 +277,10 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private String documentName(Uri uri) {
         try (Cursor c = getContentResolver().query(uri,
                 new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst()) {
-                String name = safeName(c.getString(0));
+            int column = c == null ? -1 : c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+            if (column >= 0 && c.moveToFirst() && !c.isNull(column)) {
+                String name = c.getString(column).replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}/\\\\]", "_").trim();
+                if (name.length() > 96) name = name.substring(0, 96);
                 if (!name.isEmpty()) return name;
             }
         } catch (RuntimeException ignored) { }
@@ -270,7 +298,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                      FileOutputStream out = new FileOutputStream(temp)) {
                     copy(input, out);
                 }
-                verify(temp, false);
+                try { verify(temp, false); }
+                catch (IOException invalid) { throw new InvalidInput(BAD_INPUT); }
                 Source incoming = new Source(temp, model == null ? documentName(uri) : project(model) + ".glb", uri);
                 runOnUiThread(() -> {
                     choosing = false;
@@ -282,9 +311,16 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 });
             } catch (IOException | RuntimeException e) {
                 discard(temp);
-                runOnUiThread(() -> { choosing = false; message(BAD_INPUT); });
+                String reason = e instanceof InvalidInput ? e.getMessage()
+                        : e instanceof SecurityException ? "Accès refusé. Sélectionne à nouveau le fichier depuis le téléphone."
+                        : "Lecture impossible. Vérifie que le fichier est stocké sur le téléphone et que l’espace libre suffit.";
+                runOnUiThread(() -> importStopped(reason));
             }
         });
+    }
+
+    private static final class InvalidInput extends IOException {
+        InvalidInput(String reason) { super(reason); }
     }
 
     private static void copy(InputStream input, OutputStream output) throws IOException {
@@ -292,8 +328,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         int total = 0;
         byte[] buffer = new byte[65536];
         for (int n; (n = input.read(buffer)) != -1; ) {
-            if (n <= 0 || (total += n) > LIMIT || Thread.currentThread().isInterrupted())
-                throw new IOException();
+            if (n <= 0 || Thread.currentThread().isInterrupted()) throw new IOException();
+            if ((total += n) > LIMIT) throw new InvalidInput("Ce fichier dépasse la limite de 64 Mio du studio.");
             output.write(buffer, 0, n);
         }
         output.flush();
@@ -328,7 +364,9 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         private int remaining;
         private String fileName;
 
-        @JavascriptInterface public void open() { runOnUiThread(AnimationStudioActivity.this::choose); }
+        @JavascriptInterface public void open() { runOnUiThread(() -> pick(false)); }
+        @JavascriptInterface public void browse() { runOnUiThread(() -> pick(true)); }
+        @JavascriptInterface public void creations() { runOnUiThread(AnimationStudioActivity.this::chooseCreation); }
         @JavascriptInterface public void back() { runOnUiThread(AnimationStudioActivity.this::finish); }
 
         @JavascriptInterface public synchronized boolean begin(String name, int bytes) {
