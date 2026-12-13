@@ -28,6 +28,10 @@ public final class LocalMcpGeneration {
         boolean smooth = options == null || options.optBoolean("smoothing", true);
         TripoDetailRegion region=options==null?null:TripoDetailRegion.fromJson(options.optJSONArray("detail_region"));
         float strength=options==null?.7f:(float)options.optDouble("detail_strength",.7);
+        boolean fitFace=options!=null&&options.optBoolean("face_relief",false);
+        boolean completeHead=options!=null&&options.optBoolean("head_completion",false);
+        if(completeHead&&(!fitFace||region==null))
+            throw new IOException("Le crâne et les profils nécessitent un visage encadré avec le relief activé.");
         if(!Float.isFinite(strength)||strength<0||strength>1)throw new IOException("Force du détail invalide.");
         if(region!=null&&(!learned||four))throw new IOException("Le gros plan utilise TripoSR avec une image.");
         File folder = new File(context.getFilesDir(), "mcp_inputs/" + id);
@@ -96,9 +100,11 @@ public final class LocalMcpGeneration {
                             finishOptions.neuralResolution(detail),progress);
                     progress.check(); progress.update("Maillage détaillé et texture…");
                     OfflineDepthField detailDepth=region==null||strength==0?null:TripoDetailDepth.estimate(context,images[0],region,new File(folder,"service-detail-depth.bin"),id+":hd",progress);
-                    TripoFaceRelief face=detailDepth!=null&&options!=null&&options.optBoolean("face_relief",false)
+                    TripoFaceRelief face=detailDepth!=null&&fitFace
                             ?TripoFaceLandmarks.optional(context,images[0],region,progress):null;
-                    progress.check();result = TripoSRSingleViewVolume.buildDetailed(field,images[0],smooth,finishOptions,region,detailDepth,strength,face);
+                    progress.check();
+                    result=TripoSRSingleViewVolume.buildDetailed(field,images[0],smooth,finishOptions,
+                            region,detailDepth,strength,face,completeHead&&face!=null);
                 } else if (learned) {
                     File[] caches = new File[4]; String[] keys = new String[4];
                     for (int i=0;i<4;i++) { caches[i]=new File(folder,"service-manual-triposr-"+i+".bin"); keys[i]=TripoSREngine.CACHE_VERSION+":"+id+":"+i; }
@@ -120,8 +126,10 @@ public final class LocalMcpGeneration {
                         .put("textureMode",learned&&!four?"visible-photo-neural-hidden":"existing");
                 MeshQualityReport measurement=MeshQualityReport.inspect(result.mesh);
                 String measured=measurement.summary()+" · texture "+result.texture.getWidth()+" × "+result.texture.getHeight()+"\n"+result.method;
-                metadata.put("faceReliefRequested",options!=null&&options.optBoolean("face_relief",false))
-                        .put("faceReliefUsed",result.method.contains(TripoFaceRelief.METHOD));
+                metadata.put("faceReliefRequested",fitFace)
+                        .put("faceReliefUsed",result.method.contains(TripoFaceRelief.METHOD))
+                        .put("headCompletionRequested",completeHead)
+                        .put("headCompletionUsed",result.method.contains(TripoSRSingleViewVolume.HEAD_METHOD));
                 metadata.put("detailRegion",region==null?JSONObject.NULL:region.json()).put("detailStrength",strength).put("computeThreads",TripoComputePolicy.threads(context)).put("qualityReport",measurement.summary()).put("textureWidth",result.texture.getWidth()).put("textureHeight",result.texture.getHeight()).put("maximumPower",finishOptions.maximumPower).put("triangleBudget",finishOptions.triangleBudget());
                 context.getSharedPreferences("offline_workshop",Context.MODE_PRIVATE).edit().putString("lastQualityReport",measured).apply();
                 com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("OK",measured);

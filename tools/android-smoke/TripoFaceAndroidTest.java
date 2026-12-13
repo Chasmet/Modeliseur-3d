@@ -54,20 +54,25 @@ public class TripoFaceAndroidTest {
                     new File(folder,"depth.bin"),key,progress);
             TripoQualityOptions options=new TripoQualityOptions(1024,1,true,true,true);
             MeshData reference=null;
-            for(boolean enabled:new boolean[]{false,true}) {
+            MeshData faceOnly=null;
+            for(int stage=0;stage<3;stage++) {
+                boolean enabled=stage>0, complete=stage==2;
                 OfflineImageVolume.Result model=TripoSRSingleViewVolume.buildDetailed(
-                        field,image,true,options,region,depth,.71f,enabled?face:null);
+                        field,image,true,options,region,depth,.71f,enabled?face:null,complete);
                 try {
                     assertEquals(enabled,model.method.contains(TripoFaceRelief.METHOD));
                     assertTrue(model.mesh.getTriangleCount()<=options.triangleBudget());
                     assertEquals(0,MeshQualityReport.inspect(model.mesh).degenerateTriangles);
-                    if (enabled) assertValidWarp(reference,model.mesh);
+                    assertEquals(complete,model.method.contains(TripoSRSingleViewVolume.HEAD_METHOD));
+                    if (complete) assertValidWarp(faceOnly,model.mesh,false);
+                    else if (enabled) { assertValidWarp(reference,model.mesh,true); faceOnly=model.mesh; }
                     else reference=model.mesh;
                     System.out.println(model.method);
-                    ExternalViewerGlbExporter.write(new File(folder,enabled?"face.glb":"reference.glb"),
+                    ExternalViewerGlbExporter.write(new File(folder,complete?"face.glb":enabled?"faceOnly.glb":"reference.glb"),
                             model.mesh,model.texture,new org.json.JSONObject()
                                     .put("appVersion",app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName)
                                     .put("method",model.method).put("faceReliefUsed",enabled)
+                                    .put("headCompletionUsed",complete)
                                     .put("inputViews",1).put("localOnly",true).put("source","local regression"));
                 } finally { model.texture.recycle(); }
             }
@@ -86,7 +91,7 @@ public class TripoFaceAndroidTest {
         double dx=(double)p[a]-p[b],dy=(double)p[a+1]-p[b+1],dz=(double)p[a+2]-p[b+2];
         return dx*dx+dy*dy+dz*dz;
     }
-    private static void assertValidWarp(MeshData ref, MeshData fitted) {
+    private static void assertValidWarp(MeshData ref, MeshData fitted,boolean frontOnly) {
         // UV seams can change vertex numbers independently of the triangle order.
         int[] old=ref.getIndices(),now=fitted.getIndices();
         float[] p=ref.getPositions(),q=fitted.getPositions();
@@ -99,7 +104,7 @@ public class TripoFaceAndroidTest {
             assertTrue(a[0]*b[0]+a[1]*b[1]+a[2]*b[2]>0);
             for (int j=0;j<3;j++) {
                 int k=i+(j+1)%3,u=old[i+j]*3,v=now[i+j]*3;
-                assertEquals(p[u],q[v],0);assertEquals(p[u+1],q[v+1],0);
+                if(frontOnly) {assertEquals(p[u],q[v],0);assertEquals(p[u+1],q[v+1],0);}
                 if(p[u+2]!=q[v+2])moved++;
                 maxRatio=Math.max(maxRatio,lengthSquared(q,v,now[k]*3)/lengthSquared(p,u,old[k]*3));
             }

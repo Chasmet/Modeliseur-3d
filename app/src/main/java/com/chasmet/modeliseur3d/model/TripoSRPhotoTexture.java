@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.concurrent.CancellationException;
 
 /** Six continuous planar UV islands. Source detail is projected only on visible front
- * surfaces; occluded/back surfaces use the actual neural RGB, never a mirrored photo. */
+ * surfaces. Hidden surfaces keep neural RGB with optional head colour calibration. */
 public final class TripoSRPhotoTexture {
     private static final int MAP=Runtime.getRuntime().maxMemory()<192L*1024*1024?256:512;
     private TripoSRPhotoTexture(){}
@@ -134,6 +134,7 @@ public final class TripoSRPhotoTexture {
         private final Maps maps;private final Photo photo;private final float[] transform=new float[5];
         FrontProjection(MeshData mesh,Bitmap image,TripoDetailRegion region){maps=new Maps(mesh,true);photo=new Photo(image,maps,region);photo.register(maps);}
         public boolean source(float x,float y,float[] out){return photo.project(x,y,maps,out,transform);}
+        public boolean unproject(float u,float v,float[] out){return photo.unproject(u,v,maps,out,transform);}
         public boolean visible(float x,float y,float z){return maps.visibleFront(x,y,z);}
         public float width(TripoDetailRegion region) {
             float[] a=new float[2],b=new float[2];
@@ -156,8 +157,50 @@ public final class TripoSRPhotoTexture {
         return bake(mesh,field,photo,method,options,null);
     }
     public static OfflineImageVolume.Result bake(MeshData mesh,TripoSRRefinedField field,Bitmap photo,String method,TripoQualityOptions options,TripoDetailRegion region){
+        return bake(mesh,field,photo,method,options,region,null);
+    }
+
+    private static TripoHeadTexture palette(TripoHeadFrame head,Photo source,Maps maps,float weight){
+        if(head==null||source.region==null||!source.stable||weight<=0)return null;
+        float[] uv=new float[2],transform=new float[5];
+        if(!source.project(head.cx,head.cy,maps,uv,transform))return null;
+        float[] b=maps.bounds;
+        float px=head.rx*(MAP-1)/(b[3]-b[0])*(transform[3]-transform[2])/(transform[1]-transform[0]);
+        float py=head.ry*(source.bottom-source.top)/(b[4]-b[1]);
+        return TripoHeadTexture.estimate(source.pixels,source.w,source.h,uv[0]*(source.w-1),uv[1]*(source.h-1),px,py,weight);
+    }
+
+    private static int paint(TripoHeadFrame head,TripoHeadTexture palette,float[] point,
+                             int neural,int colour,float facing,float weight){
+        if(palette!=null){
+            float y=(point[1]-head.cy)/head.ry;
+            if(y> -1.34f&&y<1.35f){
+                float x=(point[0]-head.cx)/head.rx,z=(point[2]-head.cz)/head.rz;
+                int tinted=palette.shade(x,y,z,neural,colour,facing);
+                if(Math.abs(x)>.65f&&Math.abs(z)<.45f&&y<.24f&&y>-.64f){
+                    float ear=head.earWeight(x,y,z);
+                    if(ear>0)tinted=palette.ear(tinted,head.ear(x,y,z),ear,y,z);
+                }
+                return tinted;
+            }
+        }
+        return (colour>>>24)>128?blend(neural,colour,facing*weight):neural;
+    }
+
+    public static OfflineImageVolume.Result bake(MeshData mesh,TripoSRRefinedField field,Bitmap photo,String method,
+            TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head){
         int cell=options.effectiveTextureCell(),columns=region==null?3:4;
-        Maps maps=new Maps(mesh);Photo source=new Photo(photo,maps,region);source.register(maps);float[] bounds=maps.bounds,p=mesh.getPositions(),n=mesh.getNormals();int[] original=mesh.getIndices();
+        Maps maps=new Maps(mesh);
+        // Keep the original camera registration: ears and skull relaxation can
+        // change both the row silhouette and global bounds. Only visibility,
+        // surface depths and non-detail UV charts follow the updated geometry.
+        FrontProjection saved=head==null?null:head.projection;
+        Maps camera=saved==null?maps:saved.maps;
+        Photo source;
+        if(saved==null){source=new Photo(photo,camera,region);source.register(camera);}
+        else source=saved.photo;
+        float[] bounds=maps.bounds,p=mesh.getPositions(),n=mesh.getNormals();int[] original=mesh.getIndices();
+        TripoHeadTexture palette=palette(head,source,camera,options.photoWeight);
         float[] outP=new float[original.length*3],outN=new float[outP.length],uv=new float[original.length*2];int[] ids=new int[original.length];int count=0;MeshEdgeMap remap=new MeshEdgeMap();
         float[] projected=new float[2],transform=new float[5];
         for(int t=0;t<original.length;t+=3){
@@ -172,14 +215,14 @@ public final class TripoSRPhotoTexture {
             }
             if(region!=null&&v==0){
                 boolean inside=true;
-                for(int k=0;k<3;k++){int at=original[t+k]*3;if(!source.project(p[at],p[at+1],maps,projected,transform)||!region.contains(projected[0],projected[1])||!maps.visibleFront(p[at],p[at+1],p[at+2])){inside=false;break;}}
+                for(int k=0;k<3;k++){int at=original[t+k]*3;if(!source.project(p[at],p[at+1],camera,projected,transform)||!region.contains(projected[0],projected[1])||!maps.visibleFront(p[at],p[at+1],p[at+2])){inside=false;break;}}
                 if(inside)v=6;
             }
             for(int k=0;k<3;k++){
                 int index=original[t+k],at=index*3;long key=1+(((long)index<<3)|v);int cached=remap.get(key);if(cached>=0){ids[t+k]=cached;continue;}
                 int dst=count++;remap.putIfAbsent(key,dst);ids[t+k]=dst;System.arraycopy(p,at,outP,dst*3,3);System.arraycopy(n,at,outN,dst*3,3);
                 float u=clamp(coordinate(p[at+axisU(v)],axisU(v),flipU(v),bounds)),vv=clamp(coordinate(p[at+axisV(v)],axisV(v),flipV(v),bounds));
-                if(v==6){source.project(p[at],p[at+1],maps,projected,transform);u=clamp((projected[0]-region.left)/(region.right-region.left));vv=clamp((projected[1]-region.top)/(region.bottom-region.top));}
+                if(v==6){source.project(p[at],p[at+1],camera,projected,transform);u=clamp((projected[0]-region.left)/(region.right-region.left));vv=clamp((projected[1]-region.top)/(region.bottom-region.top));}
                 uv[dst*2]=((v%columns)*cell+2.5f+u*(cell-5))/(cell*columns);uv[dst*2+1]=((v/columns)*cell+2.5f+vv*(cell-5))/(cell*2);
             }
         }
@@ -192,12 +235,12 @@ public final class TripoSRPhotoTexture {
                     float uu=clamp((x-2f)/(cell-5));int mx=Math.round(uu*(MAP-1)),index=my*MAP+mx;
                     if(v==6){
                         float pu=region.left+uu*(region.right-region.left),pv=region.top+vv*(region.bottom-region.top);
-                        if(!source.unproject(pu,pv,maps,point,transform)){row[x]=0xff303030;continue;}
+                        if(!source.unproject(pu,pv,camera,point,transform)){row[x]=0xff303030;continue;}
                         float mu=coordinate(point[0],0,false,bounds),mv=coordinate(point[1],1,true,bounds);
                         if(!SurfaceDepthSampler.sample(maps.depths[0],maps.normalZ[0],MAP,mu,mv,6*(bounds[5]-bounds[2])/(MAP-1),surface)){row[x]=0xff303030;continue;}
                         point[2]=surface[0];int neural=field.color(point[0],point[1],point[2]),colour=source.sample(pu*(source.w-1),pv*(source.h-1));
                         float facing=photoFacing(surface[1]);
-                        row[x]=(colour>>>24)>128?blend(neural,colour,facing*options.photoWeight):neural;continue;
+                        row[x]=paint(head,palette,point,neural,colour,facing,options.photoWeight);continue;
                     }
                     float jump=6*(bounds[depthAxis(v)+3]-bounds[depthAxis(v)])/(MAP-1);
                     boolean sampled=SurfaceDepthSampler.sample(maps.depths[v],maps.normalZ[v],MAP,uu,vv,jump,surface);
@@ -210,15 +253,14 @@ public final class TripoSRPhotoTexture {
                     float dd=surface[0];
                     int au=axisU(v),av=axisV(v);point[au]=bounds[au]+(flipU(v)?1-uu:uu)*(bounds[au+3]-bounds[au]);point[av]=bounds[av]+(flipV(v)?1-vv:vv)*(bounds[av+3]-bounds[av]);point[depthAxis(v)]=dd*sign(v);
                     int neural=field.color(point[0],point[1],point[2]);float facing=surface[1];
-                    if(v==0||maps.visibleFront(point[0],point[1],point[2])){
-                        int colour=source.projected(point[0],point[1],maps,projected,transform);if((colour>>>24)>128)neural=blend(neural,colour,photoFacing(facing)*options.photoWeight);
-                    }
-                    row[x]=neural;
+                    int colour=(v==0||maps.visibleFront(point[0],point[1],point[2]))
+                            ?source.projected(point[0],point[1],camera,projected,transform):0;
+                    row[x]=paint(head,palette,point,neural,colour,photoFacing(facing),options.photoWeight);
                 }
                 atlas.setPixels(row,0,cell,(v%columns)*cell,(v/columns)*cell+y,cell,1);
             }
             if(options.adaptiveMeshing)TripoHiddenTextureDenoiser.improve(atlas,cell,columns);
-            return new OfflineImageVolume.Result(new MeshData(Arrays.copyOf(outP,count*3),Arrays.copyOf(outN,count*3),Arrays.copyOf(uv,count*2),ids),atlas,method+" · profondeur de texture interpolée · photo "+Math.round(options.photoWeight*100)+" % sur surfaces visibles + couleurs IA cachées · atlas continu "+(cell*columns)+" × "+(cell*2)+(region==null?"":" · zone détail : texture dédiée "+cell+" × "+cell+" · projection stable"));
+            return new OfflineImageVolume.Result(new MeshData(Arrays.copyOf(outP,count*3),Arrays.copyOf(outN,count*3),Arrays.copyOf(uv,count*2),ids),atlas,method+" · profondeur de texture interpolée · photo "+Math.round(options.photoWeight*100)+" % sur surfaces visibles + couleurs IA cachées · atlas continu "+(cell*columns)+" × "+(cell*2)+(region==null?"":" · zone détail : texture dédiée "+cell+" × "+cell+" · projection stable")+(palette==null?"":" · raccord chromatique des tempes et du crâne"));
         }catch(RuntimeException|Error e){atlas.recycle();throw e;}
     }
 }

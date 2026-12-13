@@ -5,6 +5,7 @@ import java.util.concurrent.CancellationException;
 
 /** Native one-image learned shape and RGB. No invented input views or silhouette extrusion. */
 public final class TripoSRSingleViewVolume {
+    public static final String HEAD_METHOD="Crâne et profils · oreilles estimées";
     private static final int TILE=6;
     private TripoSRSingleViewVolume(){}
     private static void check(){if(Thread.currentThread().isInterrupted())throw new CancellationException();}
@@ -22,6 +23,11 @@ public final class TripoSRSingleViewVolume {
     public static OfflineImageVolume.Result buildDetailed(TripoSRRefinedField field, Bitmap photo,
             boolean smoothing, TripoQualityOptions options, TripoDetailRegion region,
             OfflineDepthField detailDepth, float detailStrength, TripoFaceRelief face) {
+        return buildDetailed(field,photo,smoothing,options,region,detailDepth,detailStrength,face,false);
+    }
+    public static OfflineImageVolume.Result buildDetailed(TripoSRRefinedField field, Bitmap photo,
+            boolean smoothing, TripoQualityOptions options, TripoDetailRegion region,
+            OfflineDepthField detailDepth, float detailStrength, TripoFaceRelief face, boolean headCompletion) {
         if(field==null||photo==null||photo.isRecycled())throw new IllegalArgumentException("Image et champ détaillé requis.");
         float[] b=field.bounds;
         boolean closeup=region!=null&&detailDepth!=null&&detailStrength>0;int baseBudget=options.baseTriangleBudget(closeup);
@@ -32,8 +38,13 @@ public final class TripoSRSingleViewVolume {
         mesh=TripoSRFourViewVolume.removeTinyComponents(mesh);
         OfflineMeshFinisher.Result finished=OfflineMeshFinisher.finish(mesh,smoothing,.4f*(b[5]-b[2])/(h-1));
         MeshData detailed=finished.mesh;String detailMethod="";
-        if(region!=null&&detailDepth!=null){TripoDetailRefiner.Result refinement=TripoDetailRefiner.refine(detailed,photo,region,detailDepth,detailStrength,options.triangleBudget(),face);detailed=refinement.mesh;detailMethod=" · "+refinement.summary();}
-        return TripoSRPhotoTexture.bake(detailed,field,photo,"TripoSR IA 3D · 1 image · grille centrée "+field.nx+" × "+field.ny+" × "+field.nz+" · maillage "+w+" × "+h+" × "+d+" · budget "+options.triangleBudget()+" triangles"+(closeup?" · réserve gros plan "+(options.triangleBudget()-baseBudget):"")+((w<field.ny||h<field.nz||d<field.nx)?" · grille optimisée selon le budget de triangles":" · détail intégral")+(options.adaptiveMeshing?" · précision adaptative "+selected.attempts+" essais":"")+(options.maximumPower?" · puissance maximale":"")+" · CPU local"+(smoothing?(options.adaptiveMeshing?" · contours sous-voxel et lissage borné":" · lissage léger borné"):" · sans lissage")+" · "+finished.components+" partie(s) séparée(s) · "+finished.boundaryEdges+" bord(s) ouverts"+detailMethod,options,region);
+        TripoHeadFrame head=null;
+        if(region!=null&&detailDepth!=null){TripoDetailRefiner.Result refinement=TripoDetailRefiner.refine(detailed,photo,region,detailDepth,detailStrength,options.triangleBudget(),face,headCompletion,smoothing);
+            detailed=refinement.mesh;
+            head=refinement.head;
+            detailMethod=" · "+refinement.summary()+(head!=null?" · "+HEAD_METHOD:"");
+        }
+        return TripoSRPhotoTexture.bake(detailed,field,photo,"TripoSR IA 3D · 1 image · grille centrée "+field.nx+" × "+field.ny+" × "+field.nz+" · maillage "+w+" × "+h+" × "+d+" · budget "+options.triangleBudget()+" triangles"+(closeup?" · réserve gros plan "+(options.triangleBudget()-baseBudget):"")+((w<field.ny||h<field.nz||d<field.nx)?" · grille optimisée selon le budget de triangles":" · détail intégral")+(options.adaptiveMeshing?" · précision adaptative "+selected.attempts+" essais":"")+(options.maximumPower?" · puissance maximale":"")+" · CPU local"+(smoothing?(options.adaptiveMeshing?" · contours sous-voxel et lissage borné":" · lissage léger borné"):" · sans lissage")+" · "+finished.components+" partie(s) séparée(s) · "+finished.boundaryEdges+" bord(s) ouverts"+detailMethod,options,region,head);
     }
 
     public static OfflineImageVolume.Result build(TripoSRField field,boolean smoothing){

@@ -15,8 +15,12 @@ public final class TripoFaceRelief {
     private final float[] depth = new float[GRID*GRID];
     private final float[] support = new float[GRID*GRID];
     private final float span;
+    private final float[] landmarks;
 
-    private TripoFaceRelief(float span) { this.span=span; }
+    private TripoFaceRelief(float span,float[] xyz) { this.span=span; landmarks=xyz.clone(); }
+
+    float u(int landmark) { return landmarks[landmark*3]; }
+    float v(int landmark) { return landmarks[landmark*3+1]; }
 
     private static void check() {
         if (Thread.currentThread().isInterrupted()) throw new CancellationException();
@@ -34,7 +38,7 @@ public final class TripoFaceRelief {
                 nose<.20f || nose>.80f || xyz[4]<.16f || xyz[4]>.77f ||
                 xyz[152*3+1]-xyz[10*3+1]<.31f ||
                 xyz[5] <= (xyz[33*3+2]+xyz[263*3+2])*.5f) return null;
-        TripoFaceRelief face=new TripoFaceRelief(span);
+        TripoFaceRelief face=new TripoFaceRelief(span,xyz);
         Arrays.fill(face.depth,Float.NEGATIVE_INFINITY);
         ByteBuffer indices=ByteBuffer.wrap(triangles);
         while (indices.hasRemaining()) {
