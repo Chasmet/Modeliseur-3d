@@ -19,4 +19,5 @@
     <string name="settings_verifying">التحقق من بصمات ملفات محركات الذكاء الاصطناعي…</string>
     <string name="settings_reading">قراءة التشخيص…</string>
     <string name="settings_error">التشخيص غير متاح: %1$s</string>
+    <string name="settings_privacy">سياسة الخصوصية</string>
 </resources>
