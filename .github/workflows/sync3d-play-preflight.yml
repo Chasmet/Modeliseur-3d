@@ -32,6 +32,10 @@ jobs:
           grep -Fq "targetSdk 36" app/build.gradle
           grep -Fq 'android:name=".billing.PlayApplication"' app/src/main/AndroidManifest.xml
           ! grep -Fq 'REQUEST_INSTALL_PACKAGES' app/src/main/AndroidManifest.xml
+      - name: Test studio and build offline WebView assets
+        run: |
+          npm ci --prefix tools/viewer --ignore-scripts
+          npm run studio --prefix tools/viewer
       - name: Compile sources and run trial tests (no model payload, no release)
         run: ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest --tests 'com.chasmet.modeliseur3d.billing.TrialClockTest'
       - uses: actions/upload-artifact@v4
