@@ -79,12 +79,48 @@ if (!playBillingPublicKey.matches('[A-Za-z0-9+/=]*')) {
     throw new GradleException('SYNC3D_BILLING_PUBLIC_KEY invalide (Base64 attendu)')
 }
 
+// Dedicated public upload key. No personal/debug key may be used for a release.
+// Values are supplied only in a protected signing environment, never in the repository.
+def sync3dUploadPath = System.getenv('SYNC3D_KEYSTORE_PATH') ?: ''
+def sync3dUploadPassword = System.getenv('SYNC3D_KEYSTORE_PASSWORD') ?: ''
+def sync3dUploadAlias = System.getenv('SYNC3D_KEY_ALIAS') ?: ''
+def sync3dUploadKeyPassword = System.getenv('SYNC3D_KEY_PASSWORD') ?: ''
+def sync3dSigningReady = [sync3dUploadPath, sync3dUploadPassword, sync3dUploadAlias, sync3dUploadKeyPassword].every { !it.isEmpty() }
+tasks.register('verifySync3DUploadCertificate') {
+    group = 'verification'
+    description = 'Checks only the configured public upload key, without building or signing an APK.'
+    doLast {
+        if (!sync3dSigningReady || !file(sync3dUploadPath).isFile())
+            throw new GradleException('Sync3D upload keystore configuration missing.')
+        if (sync3dUploadAlias.equalsIgnoreCase('androiddebugkey'))
+            throw new GradleException('Debug signing is forbidden for Sync3D.')
+        def store = java.security.KeyStore.getInstance(file(sync3dUploadPath), sync3dUploadPassword.toCharArray())
+        if (!store.isKeyEntry(sync3dUploadAlias) ||
+            !(store.getKey(sync3dUploadAlias, sync3dUploadKeyPassword.toCharArray()) instanceof java.security.PrivateKey))
+            throw new GradleException('Upload key alias or password invalid.')
+        def certificate = store.getCertificate(sync3dUploadAlias)
+        certificate.checkValidity()
+        def fp = java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).collect { String.format('%02x', it & 255) }.join()
+        if (fp == '29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335')
+            throw new GradleException('Historical personal certificate is forbidden for the public package.')
+        println "Sync3D upload certificate SHA-256: ${fp}"
+    }
+}
+
 android {
     buildFeatures { buildConfig true }
     namespace 'com.chasmet.modeliseur3d'
     compileSdk 36
 
     signingConfigs {
+        if (sync3dSigningReady) {
+            sync3dUpload {
+                storeFile file(sync3dUploadPath)
+                storePassword sync3dUploadPassword
+                keyAlias sync3dUploadAlias
+                keyPassword sync3dUploadKeyPassword
+            }
+        }
         if (hasCiDebugKeystore) {
             ciDebug {
                 storeFile file(ciDebugKeystorePath)
@@ -117,6 +153,7 @@ android {
             }
         }
         release {
+            if (sync3dSigningReady) signingConfig signingConfigs.sync3dUpload
             minifyEnabled false
             proguardFiles getDefaultProguardFile(
                     'proguard-android-optimize.txt'
