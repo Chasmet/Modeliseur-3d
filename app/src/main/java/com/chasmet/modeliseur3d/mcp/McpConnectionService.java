@@ -27,6 +27,11 @@ public class McpConnectionService extends Service {
     private static final Semaphore ENGINE = new Semaphore(1);
     private final AtomicBoolean working=new AtomicBoolean();
     private volatile boolean active;
+    private volatile boolean licenseAllowsWork;
+    private boolean refreshLicenseAccess() {
+        return com.chasmet.modeliseur3d.billing.PlayLicense.get(this).owned()
+            || com.chasmet.modeliseur3d.billing.TrialStore.remaining(this) > 0L;
+    }
     private volatile CloudApi api;
     private volatile String progress="Connexion au relais…";
     private volatile String commandId="";
@@ -124,7 +129,8 @@ public class McpConnectionService extends Service {
         } catch(RuntimeException ignored) { }
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
-        if ((intent!=null && DISCONNECT.equals(intent.getAction())) || !enabled(this)) {
+        licenseAllowsWork = enabled(this) && refreshLicenseAccess();
+        if ((intent!=null && DISCONNECT.equals(intent.getAction())) || !enabled(this) || !licenseAllowsWork) {
             prefs(this).edit().putBoolean("enabled",false).putLong("heartbeat",0).commit();
             disconnect(); return START_NOT_STICKY;
         }
@@ -159,8 +165,14 @@ public class McpConnectionService extends Service {
     protected File generate(JSONObject command,TripoSREngine.Progress callback) throws Exception {
         return LocalMcpGeneration.generate(this,command,callback);
     }
-    private boolean connected() { return active && enabled(this); }
+    private boolean connected() { return active && enabled(this) && licenseAllowsWork; }
     void pollOnce() {
+        if (!active || !enabled(this)) return;
+        licenseAllowsWork = refreshLicenseAccess();
+        if (!licenseAllowsWork) {
+            prefs(this).edit().putBoolean("enabled", false).commit();
+            disconnect(); return;
+        }
         if (!connected()) return;
         if(!working.get()&&PhoneMcpSettings.recoverSetupAfterUpdate(this)) {
             closePhoneServer();api=null;retryAt=0;failures=0;
