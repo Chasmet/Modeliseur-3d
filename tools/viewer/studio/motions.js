@@ -1,6 +1,7 @@
 // Local glTF motion synthesis. In the character frame +Y is up, +Z is forward.
 // Distances are relative to the measured legs, not to the file's unit system.
 import { Vector3, Quaternion, Euler } from 'three';
+import {measurePrimate,primateDurations,primateLoops,samplePrimate} from './primate.js';
 
 const DURATION = Object.freeze({
   idle: 3.2, walk: 1.08, run: .68, jump: 1.05, crouch: 1.8,
@@ -350,7 +351,6 @@ function sample(id,t,rig,lift,beat) {
   }
   if(rig.gait){
     const waiting=id==='idle',fast=id==='run'||id==='sprint',sprint=id==='sprint';
-    const ape=rig.gait==='ape';
     const strength=waiting?0:sprint?1.18:fast?1:.75;
     const stance=fast?.406:.639;
     const rock=cos(theta-PI*stance),swing=sin(theta-PI*stance);
@@ -360,64 +360,18 @@ function sample(id,t,rig,lift,beat) {
       const h=sin(PI*u)**2;
       return {z:z*extent*strength,up:lift*h*strength}
     };
-    if(ape){
-      // A low, diagonal knuckle gait. Adapt torso height to arm reach
-      // rather than stretching an ordinary biped's wrists to the floor.
-      const tilt=waiting?.95:1.168+.048*b;
-      const sway=waiting?.29:1;
-      turn('Hips',tilt,.077*swing*sway);
-      turn('Spine',.308,-.108*swing*sway,.042*rock*sway);
-      turn('Chest',.09,-.136*swing*sway);
-      turn('Neck',-.532);turn('Head',-.557,.13*swing);
-      const floor=rig.support?.floor??(min(positions[legs._R.third].y,positions[legs._L.third].y)-.15*L);
-      const shoulder={};
-      function shoulderFrame(i){
-        if(i===hips)return {p:v(),q:delta.get(i)};
-        if(i<0)return {p:v(),q:quat()};
-        const parent=rig.bones[i].parent;
-        const frame=shoulderFrame(parent);
-        const offset=parent<0?v():positions[i].clone().sub(positions[parent]);
-        frame.p.add(offset.applyQuaternion(frame.q));
-        frame.q=frame.q.clone().multiply(delta.get(i)||quat());
-        return frame;
-      }
-      let height=0;
-      for(const [side] of SIDES){
-        const arm=arms[side],parent=rig.bones[arm.first].parent;
-        const frame=shoulderFrame(parent);
-        if(parent>=0)frame.p.add(positions[arm.first].clone().sub(positions[parent]).applyQuaternion(frame.q));
-        shoulder[side]=frame;
-        height+=(.866*arm.reach+.131*L-frame.p.y)*.5;
-      }
-      const y=clamp(height/L,.535,.919)+(waiting?.054+.013*s:.033*b*strength);
-      shift(-.059*rock*strength,y+(floor-positions[hips].y)/L,-.093);
-      for(const [side,sign] of SIDES){
-        const f=(t+(sign>0?.5:0))%1;
-        const foot=stepAt(f,fast?.307:.223,fast?.24:.156);
-        plant(side,sign,v(.118*sign,foot.up,foot.z-.167).multiplyScalar(L),.314*foot.up);
-        const arm=arms[side],hand=stepAt((f+.5)%1,fast?.278:.232,.187);
-        const frame=shoulder[side];
-        const dy=.139+hand.up-y-frame.p.y/L;
-        const target=v(sign*.048-hip.x/L,dy,hand.z+.091).multiplyScalar(L);
-        // Soften the last few degrees of elbow extension near full reach.
-        const ratio=target.length()/arm.reach;
-        if(ratio>.9)target.setLength(arm.reach*(.9+.096*Math.tanh((ratio-.9)/.096)));
-        solve(arm,target,v(sign*.55,-.03,-1),frame.q,rot(.073+.249*hand.up),set);
-      }
-    }else{
-      // A broad, weighty gait. The shoulders lag each footfall.
-      const load=waiting?.012*b:.073*rock*rock;
-      shift(-(waiting?.017:.09)*rock,-.12-load,-.059);
-      turn('Hips',.098,-.128*swing*strength);
-      turn('Spine',.268+.347*load,.194*strength*swing,.054*rock);
-      turn('Chest',.054,.182*strength*sin(theta-PI*stance-.43));
-      turn('Neck',-.212);turn('Head',-.147,-.092*swing);
-      for(const [side,sign] of SIDES){
-        const foot=stepAt((t+(sign>0?.5:0))%1,fast?.358:.312,fast?.286:.18);
-        plant(side,sign,v(.111*sign,foot.up,foot.z).multiplyScalar(L),foot.up);
-        upper(side,-.19+.731*sign*swing*strength,0,sign*(.27+.055*rock),
-          -.428-.367*strength+.162*sign*rock*strength);
-      }
+    // A broad, weighty gait. The shoulders lag each footfall.
+    const load=waiting?.012*b:.073*rock*rock;
+    shift(-(waiting?.017:.09)*rock,-.12-load,-.059);
+    turn('Hips',.098,-.128*swing*strength);
+    turn('Spine',.268+.347*load,.194*strength*swing,.054*rock);
+    turn('Chest',.054,.182*strength*sin(theta-PI*stance-.43));
+    turn('Neck',-.212);turn('Head',-.147,-.092*swing);
+    for(const [side,sign] of SIDES){
+      const foot=stepAt((t+(sign>0?.5:0))%1,fast?.358:.312,fast?.286:.18);
+      plant(side,sign,v(.111*sign,foot.up,foot.z).multiplyScalar(L),foot.up);
+      upper(side,-.19+.731*sign*swing*strength,0,sign*(.27+.055*rock),
+        -.428-.367*strength+.162*sign*rock*strength);
     }
     scarf(.227+.102*b,.194*swing);
     return {hip,delta};
@@ -1108,17 +1062,25 @@ function sample(id,t,rig,lift,beat) {
   return {hip,delta};
 }
 
+// The visual handholds and the controller use the exact same measurements
+// as the exported clips. Values are in model units before console scaling.
+export function primateMetrics(bones){
+  return measurePrimate(measure(bones)).metrics;
+}
+
 /** Generate independent local translation / quaternion tracks for a glTF skin. */
 export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD',profile='human'}={}) {
-  if (!Object.prototype.hasOwnProperty.call(DURATION,id)) throw new Error('Mouvement inconnu.');
+  const primate=profile==='ape'&&Object.prototype.hasOwnProperty.call(primateDurations,id);
+  if (!primate&&!Object.prototype.hasOwnProperty.call(DURATION,id)) throw new Error('Mouvement inconnu.');
   if (!Number.isFinite(speed)||speed<=0) throw new Error('Vitesse incorrecte.');
   const rig=measure(bones);
   rig.support=support;
   const plan=id==='combo'||id==='kick_combo'?sequence(id,pattern):null;
-  const pace=profile==='ape'?{idle:2.91,walk:1.24,run:.78,sprint:.64}:
-    profile==='humanoid'?{idle:4.15,walk:1.41,run:.94,sprint:.71}:null;
+  if(primate)rig.primate=measurePrimate(rig);
+  const pace=profile==='humanoid'?{idle:4.15,walk:1.41,run:.94,sprint:.71}:null;
   if(pace&&Object.prototype.hasOwnProperty.call(pace,id))rig.gait=profile;
-  const duration=plan?.duration??pace?.[id]??DURATION[id];
+  const duration=primate?primateDurations[id]:plan?.duration??pace?.[id]??DURATION[id];
+  const loop=primate?primateLoops.has(id):LOOP.has(id);
   const frames=Math.ceil(duration*(id==='idle'?30:['jump','land','dodge','crouch','jump_forward','sprint','kick','kick_left','kick_combo'].includes(id)?100:60));
   const times=Float32Array.from({length:frames+1},(_,i)=>i*duration/frames/speed);
   const tracks=[];
@@ -1126,7 +1088,8 @@ export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD'
   const position=new Float32Array(3*(frames+1));
   let travel=false,first;
   for(let f=0;f<=frames;f++) {
-    const pose=f===frames&&LOOP.has(id)?first:sample(id,f/frames,rig,lift,plan?.at(f/frames));
+    const pose=f===frames&&loop?first:primate?samplePrimate(id,f/frames,rig,lift)
+      :sample(id,f/frames,rig,lift,plan?.at(f/frames));
     if (!f) first=pose;
     if (pose.hip.lengthSq()>0) travel=true;
     const h=rig.hips;

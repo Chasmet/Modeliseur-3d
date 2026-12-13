@@ -122,7 +122,8 @@ function estimate(mesh,profile,opts){
       const pawZ=foot?foot.z(.33):z;
       const pawX=foot?foot.x(.5):cx+sign*stance;
       const jointX=cx+sign*stance*(fore?shoulderWidth:1)*.92;
-      const bend=(fore?-1:1)*(y-pawY)*.097;
+      // The visible joint on the bird's leg is its rear-facing hock.
+      const bend=(bird||fore?-1:1)*(y-pawY)*.097;
       const t=(knee-pawY)/(y-pawY);
       legs.push({name,sign,x:jointX,y,z,pawX,pawY,pawZ,knee,kneeX:mix(pawX,jointX,t),kneeZ:mix(pawZ,z,t)+bend});
     }
@@ -131,12 +132,17 @@ function estimate(mesh,profile,opts){
   if(winged)for(const sign of [1,-1]){
     const span=w*.5-sign*cx;
     const root=min(span*.47,width*.69)*shoulderWidth;
-    const hinge=mix(root,span,.48);
-    const mid=band((x,y)=>abs((x-cx)*sign-hinge)<span*.129&&y>belly);
+    // Measure both bends from the wing surface. A dragon's membrane
+    // often drops towards its tip while the bird's primaries rise.
+    const wrist=mix(root,span,bird?.39:.35),hinge=mix(root,span,bird?.65:.62);
+    const section=x0=>band((x,y)=>abs((x-cx)*sign-x0)<span*.11&&y>belly);
+    const mid=section(wrist),outer=section(hinge);
     const base=band((x,y)=>abs((x-cx)*sign-mix(root,hinge,.25))<span*.077&&y>bodyY);
     const rootZ=bird?mix(rearZ,chestZ,.12):clamp(base?base.z(.6):centre,centre-length*.15,chestZ);
     const rootY=clamp(base?base.y(.43):shoulder+.08,shoulder,shoulder+.17);
-    wings.push({root,sign,hinge,rootY,rootZ,tipY:mid?mid.y(.52):rootY,tipZ:mid?mid.z(.57):rootZ})
+    const wristY=mid?mid.y(.52):rootY,wristZ=mid?mid.z(.61):rootZ;
+    wings.push({root,sign,wrist,hinge,rootY,rootZ,wristY,wristZ,
+      tipY:outer?outer.y(.52):wristY,tipZ:outer?outer.z(.6):wristZ})
   }
   return {bird,cx,stance,hip,shoulder,rearZ,chestZ,belly,headZ,headY,tailZ,tailTipY,wings,legs,
     warning:!bird&&!pair?'Pattes difficiles à séparer. Vérifie le squelette en mode Manuel.':''}
@@ -168,7 +174,8 @@ function skeleton(mesh,fit){
   for(const wing of fit.wings){
     const suffix=wing.sign>0?'_L':'_R';
     wing.id=append('Wing'+suffix,chest,cx+wing.sign*wing.root,wing.rootY,wing.rootZ);
-    append('WingTip'+suffix,wing.id,cx+wing.sign*wing.hinge,wing.tipY,wing.tipZ)
+    const wrist=append('WingWrist'+suffix,wing.id,cx+wing.sign*wing.wrist,wing.wristY,wing.wristZ);
+    append('WingTip'+suffix,wrist,cx+wing.sign*wing.hinge,wing.tipY,wing.tipZ)
   }
   return bones
 }
@@ -260,8 +267,14 @@ function bind(mesh,fit,bones,index){
       const wing=smooth(r*.81,r*1.43,lat)*mix(
         smooth(belly*.85,w.rootY*.94,Y)*smooth(tailZ,rearZ,Z)*
         (1-smooth(chestZ+length*.22,headZ+length*.32,Z)),1,far);
-      const tip=smooth(w.hinge-.16*(w.hinge-r),w.hinge+.16*(w.hinge-r),lat);
-      values[w.id]=wing*(1-tip);values[w.id+1]=wing*tip;
+      // Distribute the bend over two smooth bands, including the leading
+      // edge and disconnected feathers at each spanwise station.
+      const soft=(w.hinge-w.wrist)*.48;
+      const wrist=smooth(w.wrist-soft,w.wrist+soft,lat);
+      const tip=smooth(w.hinge-soft,w.hinge+soft,lat);
+      values[w.id]=wing*(1-wrist);
+      values[w.id+1]=wing*(wrist-tip);
+      values[w.id+2]=wing*tip;
       trunk-=wing
     }
     const rear=1-smooth(tailZ-tailLength*.19,tailZ+min(.045,tailLength*.21),Z);

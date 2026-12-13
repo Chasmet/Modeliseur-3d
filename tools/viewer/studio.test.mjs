@@ -125,7 +125,7 @@ test('Sept profils, choix explicite et détection du nom si possible',()=>{
   assert.ok(!fitsProfile(rig.bones,'bird'));
   assert.ok(fitsProfile(rig.bones,'ape'));
 });
-for(const [profile,n] of Object.entries({quad:20,beast:20,bird:23,dragon:25})){
+for(const [profile,n] of Object.entries({quad:22,beast:23,bird:26,dragon:29})){
   test('GLB complet, poses, packs et relecture · '+profile,async()=>{
     const raw=inspect(animalDemo(profile));
     const fit=animalRig(raw.pos,raw.index,profile);
@@ -185,7 +185,12 @@ for(const profile of ['ape','humanoid']){
     const source=bipedDemo(profile),raw=inspect(source.buffer);
     const {bones,joints,weights}=source.rig;
     const support=floorSamples(raw.pos,joints,weights,bones);
+    const {ids,cyclic,packs}=catalogue(profile);
+    assert.equal(new Set(ids).size,profile==='ape'?62:55);
+    assert.equal(ids.length,new Set(ids).size);
+    for(const pack of Object.values(packs))assert.ok(pack.split(' ').every(k=>ids.includes(k)));
     const clips=ids.map(id=>makeClip(id,bones,{profile,support}));
+    for(const c of clips)if(cyclic.has(c.name))c.tracks.forEach(loopTrack);
     const bytes=writeGLB(raw,source.rig,clips,false,profile);
     const baked=inspect(bytes);
     assert.deepEqual(baked.animations,ids);

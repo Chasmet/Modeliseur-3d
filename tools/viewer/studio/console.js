@@ -1,6 +1,9 @@
 import * as T from 'three';
 
-import {beatWindow} from './motions.js';
+import {treeClips} from './profiles.js';
+import {setupControls} from './controls.js';
+import {canopy} from './canopy.js';
+import {beatWindow,primateMetrics} from './motions.js';
 import {animalStride} from './animal-motions.js';
 const TAU=Math.PI*2;
 const {clamp,damp}=T.MathUtils;
@@ -30,17 +33,26 @@ const PATHS={
   brake:'M8 6v12M16 6v12M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0',
   down:'M12 3v17m-6-6 6 6 6-6',
   up:'M12 21V4m-6 6 6-6 6 6',
+  tree:'M12 22V5M5 10l7-7 7 7h-3l5 6H3l5-6Z',
+  bite:'M3 6l9 2 9-2-4 8-2-4-3 2-3-2-2 4zM5 16l7 3 7-3',
+  claw:'M3 21Q5 10 13 3M9 21q2-9 9-16M15 21l6-11',
+  tail_sweep:'M4 16q17 7 16-6Q19 3 13 6q-5 4 0 6M4 16l2-4m-2 4 4 4',
+  swing:'M2 4h20M6 4l-2 12h10l4-12M3 20q10 3 18-5',
+  hang:'M3 4h18M6 4v7l6 3 6-3V4m-6 10v7m-3-1 3-3 3 3',
   speed:'M6 6l6 6-6 6M13 6l6 6-6 6'
 };
-const icon=key=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+PATHS[key]+'"/></svg>';
+const iconAlias={climb:'up',grab:'hang',drop:'down',brachiate:'swing',ground_slam:'punch',chest_beat:'punch',wing_slap:'flap',charge:'speed',air_strike:'attack_melee',talon_dive:'attack_melee'};
+const icon=key=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(PATHS[key]||PATHS[iconAlias[key]]||PATHS.more)+'"/></svg>';
 const allModes=[
   ['foot','À pied','Esquive avec ← ou →, ou dirige le joystick et touche Esquive.'],
+  ['tree','Arbres','Avance au joystick pour changer de prise. Grimper rejoint le tronc.'],
   ['car','Conduite','Dirige au joystick · Maintiens Accélérer pour avancer'],
   ['fly','Vol','Déplace-toi au joystick et ajuste la hauteur'],
   ['swim','Nage','Dirige la nage au joystick. Maintiens Plonger ou Remonter pour régler la profondeur.']
 ];
 const layouts={
-  foot:[['jump','Saut'],['combat','Coups'],['punch','Poing'],['kick','Pied']],
+  foot:[['jump','Saut'],['speed','Sprint'],['punch','Poing'],['kick','Pied'],['crouch','Accroupi'],['combat','Coups']],
+  tree:[['climb','Grimper'],['down','Descendre'],['swing','Balancer'],['hang','Suspendu'],['brachiate','Avancer'],['drop','Lâcher']],
   car:[['gas','Accélérer'],['brake','Frein'],['down','Reculer'],['speed','Turbo']],
   fly:[['up','Monter'],['down','Descendre'],['speed','Turbo'],['foot','Atterrir']],
   swim:[['speed','Sprint'],['down','Plonger'],['up','Remonter'],['foot','Au sol']]
@@ -346,11 +358,23 @@ const strikeClips={punch:{G:'punch_left',D:'punch_right'},kick:{G:'kick_left',D:
 export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'GDGD'},onCombat,profile='human',labels=LABELS,loops=cyclic,bones=[]}){
   const animal=['quad','beast','bird','dragon'].includes(profile);
   const winged=animal&&['bird','dragon'].includes(profile);
-  const modes=allModes.filter(([id])=>!animal||(id!=='car'&&(id!=='fly'||winged)))
+  const ape=profile==='ape';
+  const airAttack=profile==='bird'?'talon_dive':'air_strike';
+  const modes=allModes.filter(([id])=>id==='tree'?ape:!animal||(id!=='car'&&(id!=='fly'||winged)))
     .map(([id,title,help])=>[id,animal&&id==='foot'?'Au sol':title,help]);
   const pads={...layouts};
-  if(animal)pads.foot=[['jump','Saut'],['look','Observer'],['attack_melee','Attaque'],['crouch','Se baisser']];
-  if(winged)pads.fly=[...layouts.fly,['glide','Planer'],['flap','Battre']];
+  const common=[['jump','Saut'],['speed','Sprint']];
+  if(animal){
+    const hits={
+      quad:[['attack_melee','Bondir'],['bite','Mordre'],['claw','Patte']],
+      beast:[['claw','Griffer'],['charge','Charger'],['bite','Mordre']],
+      bird:[['attack_melee','Bec'],['wing_slap','Coup d’aile'],['look','Observer']],
+      dragon:[['attack_melee','Bondir'],['bite','Mordre'],['tail_sweep','Queue']]
+    };
+    pads.foot=[...common,...hits[profile],['crouch','Baisser']]
+  }
+  if(ape)pads.foot=[...common,['attack_melee','Gifle'],['ground_slam','Frapper le sol'],['chest_beat','Torse'],['grab','Accrocher']];
+  if(winged)pads.fly=[...layouts.fly,['glide','Planer'],['flap','Battre'],[airAttack,profile==='bird'?'Piqué des serres':'Assaut aérien']];
   if(!animal)pads.swim=[...layouts.swim,['stroke','Nage']];
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   host.innerHTML='<div class="vc-over"><div class="vc-top">'+
@@ -365,15 +389,18 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     '<div class="vc-actions"></div></div></div>'+
     '<div hidden class="vc-sheet"><div class="vc-sheet-body" role="dialog" aria-modal="true" aria-label="Tester un geste">'+
     '<div class="vc-sheet-top"><strong>Tester un geste</strong><button data-close aria-label="Fermer">'+icon('close')+'</button></div>'+
-    '<p>Choisis un mouvement à jouer à pied. Déplace-toi pour reprendre le contrôle.</p>'+
+    '<div class="vc-tabs"><button data-moves>Gestes</button><button data-keys>Touches</button></div>'+
+    '<div data-custom hidden></div><div data-list>'+
+    '<p>Choisis un geste. Les commandes changent selon ton personnage.</p>'+
     '<div class="vc-grid"></div><button data-reset>Revenir au départ</button>'+
     (animal?'':'<p>Maintiens Poing ou Pied pour enchaîner. La lettre surlignée indique le prochain côté du personnage.</p>')+
     '<p>← et → esquivent à gauche et à droite de l’écran. Avec le clavier, combine V et une flèche.</p>'+
-    '<p>Clavier · '+(animal?'X attaque':'X poing, B pied')+', C pour se baisser, flèches ou ZQSD pour bouger, Maj pour accélérer, espace pour sauter, E et C pour la hauteur.</p></div></div>';
+    '<p>Clavier · '+(animal?'X attaque':'X poing, B pied')+', C pour se baisser, flèches ou ZQSD pour bouger, Maj pour accélérer, espace pour sauter, E et C pour la hauteur.</p></div></div></div>';
   host.prepend(renderer.domElement);
   const $=s=>host.querySelector(s),all=s=>[...host.querySelectorAll(s)];
   $('.vc-nav').style.setProperty('--modes',modes.length);
   const pad=$('[data-pad]'),puck=$('[data-puck]'),sheet=$('.vc-sheet'),hint=$('.vc-hint');
+  const controls=setupControls(host,profile,pads,renderPad);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.05,320),world=buildWorld(scene);
   const {car,roll}=vehicle(),base=new T.Group(),pose=new T.Group(),anchor=new T.Group();
   scene.add(base);base.add(pose,car);pose.add(anchor);anchor.add(model);
@@ -385,6 +412,9 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   const strides={};
   if(animal&&bones.length)for(const id of ['walk','run','sprint'])strides[id]=animalStride(id,bones,profile)*scale;
   anchor.scale.setScalar(scale);anchor.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
+  const metrics=ape?primateMetrics(bones):null;
+  const trees=ape?canopy(scene,metrics,scale,anchor):null;
+  if(ape)for(const id of ['walk','run','sprint','crouch_walk'])strides[id]=metrics[id]*scale;
   const shade=new T.Mesh(new T.CircleGeometry(.5,24),new T.MeshBasicMaterial({color:0x142331,transparent:true,opacity:.34,depthWrite:false}));
   shade.rotation.x=-Math.PI/2;scene.add(shade);
   const joints=new Map();
@@ -409,7 +439,8 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   let mode='foot',name='',action=null,special=null,crouching=false,landing=false;
   let heading=0,orbit=0,pitch=.185,speed=0,altitude=0,steer=0,cameraLock=0;
   let depth=0,stroke='swim',bankAngle=0,waterOffset=0,range=0,lastDodge=1;
-  let dodgeHint=0,immersed=false;
+  let dodgeHint=0,immersed=false,fast=false,airMove=null,airChoice='';
+  const ease=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
   const followLag=new T.Vector3();
   let stickId=null,lookId=null,mx=0,my=0,px=0,py=0,hintEnd=0;
   function notify(s,seconds=2.8){hint.hidden=false;hint.textContent=s;hintEnd=elapsed+seconds}
@@ -430,7 +461,9 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     next.reset().setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);
     next.clampWhenFinished=once;next.setEffectiveTimeScale(1).setEffectiveWeight(1).play();
     if(previous&&previous!==next){
-      const blend=mode==='swim'?.31:.105;
+      const match=strides[name]&&strides[id];
+      if(match)next.time=previous.time/previous.getClip().duration*c.duration;
+      const blend=mode==='swim'?.31:mode==='tree'?.22:winged&&mode==='fly'?.18:match?.155:.105;
       previous.fadeOut(blend);next.fadeIn(blend)
     }
     name=c.name;action=next;$('[data-state]').textContent=labels[name]||name;
@@ -500,7 +533,8 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     try{onCombat(done)}catch(e){done();throw e}
   }
   function resetInput(){
-    queue.length=0;
+    queue.length=0;fast=false;
+    $('[data-op=speed]')?.setAttribute('aria-pressed','false');
     keys.clear();holds.clear();mx=0;my=0;stickId=null;lookId=null;puck.style.transform='';
     all('.vc-pressed').forEach(el=>el.classList.remove('vc-pressed'));
   }
@@ -538,8 +572,21 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   }
   function tap(id){
     hint.hidden=true;
+    if(mode==='foot'&&id==='speed'){
+      if(controls.opts.latch){
+        fast=!fast;$('[data-op=speed]').setAttribute('aria-pressed',String(fast))
+      }
+      return
+    }
+    if(ape&&mode==='foot'&&id==='grab'){switchMode('tree');return}
+    if(mode==='tree'){trees.choose(id);return}
+    if(mode==='fly'&&winged&&id===airAttack){
+      if(!airMove&&!landing)beginAir(airAttack);
+      else if(airMove?.id==='takeoff'&&!landing)airChoice=airAttack;
+      return
+    }
     if(id==='foot'){
-      if(mode==='fly'&&altitude>.1){landing=true;notify('Atterrissage…');return}
+      if(mode==='fly'&&(winged||altitude>.1)){landing=true;airChoice='';notify('Atterrissage…');return}
       switchMode('foot');return
     }
     if(mode==='swim'&&id==='stroke'){
@@ -551,6 +598,10 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     if(id==='dodge'||id==='dodge_left'||id==='dodge_right'){
       const x=sideways();
       evade(id==='dodge_left'?-1:id==='dodge_right'?1:Math.abs(x)>.17?Math.sign(x):lastDodge);
+      return
+    }
+    if(animal&&special&&!special.rest&&!special.dodge&&special.id!=='jump'&&id!=='crouch'){
+      if(queue.length<2)queue.push(id);
       return
     }
     if(strikeClips[id]){
@@ -569,23 +620,44 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     if(special?.id==='jump'&&special.left>.18)return;
     perform(id)
   }
+  function beginAir(id){
+    use(id,true,true);
+    airMove={id,start:altitude,duration:action.getClip().duration};
+  }
   function switchMode(next,quiet=false){
     if(!modes.some(([id])=>id===next))return;
+    const takeOff=mode==='foot'&&winged&&next==='fly',oldHeading=heading,oldOrbit=orbit;
     resetInput();mode=next;special=null;speed=0;steer=0;crouching=false;
     followLag.set(0,0,0);dodgeHint=0;depth=0;bankAngle=0;range=0;immersed=false;
     waterOffset=waterY(elapsed)-height*(animal?.6:.78);
     contacts.forEach(c=>{c.last=0;c.ready=0});
-    landing=false;cameraLock=0;altitude=mode==='fly'?3.5:0;
+    trees?.hide();landing=false;airMove=null;airChoice='';cameraLock=0;
+    altitude=mode==='fly'&&!winged?3.5:0;
     heading=mode==='foot'?0:Math.PI;pitch=mode==='car'?.34:mode==='swim'?.57:animal?.26:.18;
-    orbit=animal&&mode==='foot'?.64:0;
+    orbit=mode==='tree'?-2.37:animal&&mode==='foot'?.64:0;
+    if(takeOff){heading=oldHeading;orbit=oldOrbit}
+    if(mode==='tree'){
+      base.position.z=clamp(base.position.z,-40,40);
+      base.position.x=clamp(base.position.x,-32,32);
+      trees.enter(base.position)
+    }
     car.visible=mode==='car';pose.position.set(0,0,0);pose.rotation.set(0,0,0);
     pose.scale.setScalar(mode==='car'?.96:1);
     all('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+    renderPad();
+    if(mode==='swim'||name.startsWith('swim')||name==='breaststroke'){
+      mixer.stopAllAction();action=null;name=''
+    }
+    if(mode==='tree')use('grab',true,true);
+    else if(mode==='fly'&&winged)beginAir('takeoff');
+    else use(({foot:'idle',car:'drive',fly:'hover',swim:'swim_idle'})[mode],false,true);
+    if(!quiet)notify(modes.find(([id])=>id===mode)[2]);
+  }
+  function renderPad(){
     const footMode=mode==='foot',actions=$('.vc-actions');
-    const oldCrouch=$('.vc-lower');if(oldCrouch)oldCrouch.remove();
-    if(footMode&&animal)pad.insertAdjacentHTML('beforebegin','<button class="vc-lower" data-op="speed">'+icon('speed')+'Sprint</button>');
-    if(footMode&&!animal)pad.insertAdjacentHTML('beforebegin','<button class="vc-lower" data-op="crouch">'+icon('crouch')+'Accroupi</button>');
-    actions.innerHTML=pads[mode].map(([id,title])=>'<button data-op="'+id+'">'+
+    $('.vc-sheet-top strong').textContent='Manette · '+modes.find(([id])=>id===mode)[1];
+    actions.dataset.mode=mode;
+    actions.innerHTML=controls.get(mode).map(([id,title])=>'<button data-op="'+id+'">'+
       (id==='stroke'?'':strikeClips[id]?'<span>'+icon(id)+title+'</span><small aria-hidden="true"></small>':icon(id)+title)+'</button>').join('')+
       (footMode?'<div class="vc-dodge"><button data-op="dodge_left" aria-label="Esquiver à gauche">'+icon('dodge_left')+'</button>'+
         '<button data-op="dodge" aria-label="Esquiver selon le joystick">Esquive</button>'+
@@ -609,34 +681,55 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
         if(suspended||e.button!==0)return;
         e.preventDefault();b.setPointerCapture(e.pointerId);
         b.classList.add('vc-pressed');holds.set(e.pointerId,op);
-        if((mode==='foot'&&op!=='speed')||op==='foot')tap(op);
+        if(mode==='foot'||mode==='tree'||op==='foot'||op===airAttack)tap(op);
         else{hint.hidden=true;if(op==='up'||op==='down')landing=false}
       };
       b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
         holds.delete(e.pointerId);if(!down(op))b.classList.remove('vc-pressed')
       };
-      b.onclick=e=>{if(e.detail===0&&op!=='speed')tap(op)}
+      b.onclick=e=>{if(e.detail===0)tap(op)}
     }
-    if(mode==='swim'||name==='swim_idle'||name==='swim_dive'||name==='swim'||name==='breaststroke'){
-      mixer.stopAllAction();action=null;name=''
-    }
-    use(({foot:'idle',car:'drive',fly:'hover',swim:'swim_idle'})[mode],false,true);
-    if(!quiet)notify(modes.find(([id])=>id===mode)[2]);
   }
+  function tab(custom){
+    $('[data-custom]').hidden=!custom;$('[data-list]').hidden=custom;
+    $('[data-keys]').setAttribute('aria-pressed',String(custom));
+    $('[data-moves]').setAttribute('aria-pressed',String(!custom));
+    if(custom)controls.open(mode);
+    $('.vc-sheet-body').scrollTop=0
+  }
+  $('[data-keys]').onclick=()=>tab(true);
+  $('[data-moves]').onclick=()=>tab(false);
   function drawer(open){
     resetInput();sheet.hidden=!open;last=0;
-    if(open)$('[data-close]').focus();else{$('[data-gestures]').focus();schedule()}
+    if(open){tab(false);$('[data-close]').focus()}else{$('[data-gestures]').focus();schedule()}
   }
   $('.vc-grid').innerHTML=Object.keys(labels).filter(k=>bank.has(k)&&!['drive','fly','hover','swim','swim_idle','swim_dive','breaststroke'].includes(k))
     .map(k=>'<button data-clip="'+k+'">'+labels[k]+'</button>').join('');
   for(const b of all('[data-clip]'))b.onclick=()=>{
-    drawer(false);switchMode('foot',true);heading=orbit;
+    drawer(false);
     const id=b.dataset.clip;
+    if(ape&&treeClips.includes(id)){
+      if(mode!=='tree'||id==='grab')switchMode('tree');
+      if(id!=='grab')trees.choose(id);
+      return
+    }
+    if(winged&&['takeoff','touchdown','glide','flap',airAttack].includes(id)){
+      if(mode!=='fly'||id==='takeoff')switchMode('fly');
+      if(id==='touchdown')tap('foot');
+      else if(id!== 'takeoff')airChoice=id;
+      return
+    }
+    switchMode('foot',true);heading=orbit;
     if(id==='dodge_left'||id==='dodge_right')evade(id==='dodge_left'?1:-1);
     else perform(id);
     notify('Bouge pour reprendre la main.',1.8);
   };
-  for(const b of all('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode);
+  for(const b of all('[data-mode]'))b.onclick=()=>{
+    const next=b.dataset.mode;
+    if(next==='foot'&&mode==='fly'&&winged)tap('foot');
+    else if(next==='foot'&&mode==='tree')tap('drop');
+    else if(next!==mode)switchMode(next)
+  };
   $('[data-gestures]').onclick=()=>drawer(true);
   $('[data-close]').onclick=()=>drawer(false);
   sheet.onclick=e=>{if(e.target===sheet)drawer(false)};
@@ -680,12 +773,15 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
       e.preventDefault();if(!sheet.hidden)drawer(false);else onExit();return
     }
     if(!sheet.hidden)return;
-    if(!e.repeat&&/^Digit[1-4]$/.test(e.code)){const key=modes[+e.code.slice(-1)-1];if(key)switchMode(key[0]);return}
+    if(!e.repeat&&/^Digit[1-5]$/.test(e.code)){const key=modes[+e.code.slice(-1)-1];if(key)$('[data-mode="'+key[0]+'"]').click();return}
     if(e.code==='Space'||KEYMAP[e.code]||['KeyX','KeyB','KeyV'].includes(e.code)){
       e.preventDefault();if(e.repeat)return;hint.hidden=true;
-      keys.add(e.code);landing=false;
+      keys.add(e.code);
+      if(mode==='fly'&&winged&&e.code==='KeyX')tap(airAttack);
+      if(mode==='tree'&&e.code==='Space')tap('drop');
+      if(['KeyE','KeyC','Space'].includes(e.code))landing=false;
       if(mode==='foot'){
-        const id={Space:'jump',KeyC:'crouch',KeyX:animal?'attack_melee':'punch',KeyB:animal?null:'kick',KeyV:'dodge'}[e.code];
+        const id={Space:'jump',KeyC:'crouch',KeyX:animal||ape?'attack_melee':'punch',KeyB:ape?'ground_slam':animal?null:'kick',KeyV:'dodge'}[e.code];
         if(id)tap(id)
       }
     }
@@ -713,10 +809,17 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     const y=clamp(my+Number(pressed('forward'))-Number(pressed('back')),-1,1);
     let intensity=Math.min(1,Math.hypot(x,y));
     if(intensity<.13)intensity=0;
-    const sprint=pressed('speed');
+    const sprint=fast||pressed('speed');
     let vx=0,vz=0,slide=false;
     const p=base.position;
-    if(mode==='car'){
+    if(mode==='tree'){
+      const state=trees.update(dt,Math.abs(y)>=Math.abs(x)?y:x,()=>action,use,p);
+      if(state.done){switchMode('foot',true);heading=Math.PI;orbit=-1.14}
+      else{
+        altitude=state.height;speed=state.speed;
+        if(!cameraLock&&lookId===null)orbit=angled(orbit,-2.37+1.02*(state.near||0),4,dt)
+      }
+    }else if(mode==='car'){
       const throttle=pressed('down')?-1:pressed('gas')?1:y;
       const braking=pressed('brake')||keys.has('Space');
       const desired=braking?0:throttle*(throttle<0?6:sprint?19:12);
@@ -750,32 +853,74 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
             if(special.until){action.time=special.until;action.paused=true}
             const kind=nextStrike(special.kind);special=null;
             if(kind)strike(kind);
+            else if(animal&&queue.length)perform(queue.shift());
           }
         }
         if(!special){
           if(animal&&crouching&&moving)crouching=false;
-          const id=crouching?(moving?'crouch_walk':'crouch'):moving?(animal&&sprint?'sprint':run?'run':'walk'):'idle';
+          const id=crouching?(moving?'crouch_walk':'crouch'):moving?(sprint?'sprint':run?'run':'walk'):'idle';
           use(id,crouching&&!moving);
-          if(crouching&&!moving&&action&&action.time>=action.getClip().duration*.47)action.paused=true;
+          if(crouching&&!moving&&action&&action.time>=action.getClip().duration*(animal?.96:.47))action.paused=true;
         }
         const btn=$('[data-op=crouch]');
         if(btn)btn.setAttribute('aria-pressed',String(crouching));
-        if(!slide)speed=intensity*(crouching?1.35:animal&&sprint?7.4:run?4.7:2.35);
+        if(!slide)speed=intensity*(crouching?1.35:sprint?7.4:run?4.7:2.35);
         if(!special&&!slide&&strides[name]>0){
-          action.timeScale=clamp(intensity*(name==='walk'?1.91:1.43),.6,1.55);
+          const rate=name==='walk'?.54+intensity*.89:name==='run'?.71+.48*intensity:.82+.33*intensity;
+          action.timeScale=damp(action.timeScale,rate,14,dt);
           speed=strides[name]*action.timeScale/action.getClip().duration;
         }
         if(special&&!slide){
           if(special.id==='roll')speed=3.0;
-          else if(special.id!=='jump')speed=0
+          else if(special.id!=='jump')speed=0;
+          if(animal&&profile!=='bird'&&special.id==='attack_melee'){
+            const duration=action.getClip().duration,u=action.time/duration;
+            speed=dt?strides.walk*(ease(u+dt/duration,.255,.664)-ease(u,.255,.664))/dt:0
+          }
+        }
+      }else if(mode==='fly'&&winged){
+        const vertical=Number(pressed('up')||keys.has('Space'))-Number(pressed('down'));
+        if(!airMove&&landing&&altitude<=1.65)beginAir('touchdown');
+        if(!airMove&&airChoice===airAttack){beginAir(airAttack);airChoice=''}
+        if(airMove){
+          const {id,start,duration}=airMove,u=clamp((action.time+dt)/duration,0,1);
+          if(id==='takeoff'){
+            altitude=3.5*ease(u,.235,1);
+            speed=damp(speed,4*intensity*ease(u,.29,.88),6,dt)
+          }else if(id==='touchdown'){
+            altitude=start*(1-ease(u,0,.66));
+            speed=damp(speed,0,6,dt)*(1-ease(u,.54,.67))
+          }else{
+            altitude=start-Math.max(0,Math.min(start-.53,3.8))*Math.sin(Math.PI*ease(u,0,1))**2;
+            speed=damp(speed,4+6*Math.sin(Math.PI*u),9,dt)
+          }
+          if(u>=1){
+            airMove=null;
+            if(id==='touchdown'){
+              const facing=heading,view=orbit;
+              switchMode('foot',true);heading=facing;orbit=view
+            }
+          }
+        }else{
+          if(moving||pressed('flap')||pressed('glide')||vertical)airChoice='';
+          const flap=pressed('flap')||airChoice==='flap',glide=!flap&&(pressed('glide')||airChoice==='glide');
+          altitude=clamp(altitude+(landing?-5.25:vertical*4.5)*dt,1.05,30);
+          if(altitude<=1.06&&vertical<0)landing=true;
+          speed=damp(speed,landing?2.3:Math.max(glide?4.2:0,intensity*(sprint?15:7.7)),glide?1.95:4.7,dt);
+          use(landing?'glide':flap?'flap':glide?'glide':speed>1.3?'fly':'hover');
+          action.timeScale=damp(action.timeScale,glide?1:sprint?1.22:vertical>0?1.13:1,6,dt)
+        }
+        if(mode==='fly'){
+          const turn=orbit+Math.atan2(x,-y)-heading;
+          const bank=moving&&!airMove&&!landing?clamp(Math.sin(turn)*.62,-.52,.52):0;
+          bankAngle=damp(bankAngle,bank,5.7,dt);pose.rotation.z=-bankAngle;
+          pose.rotation.x=damp(pose.rotation.x,airMove?0:landing?.18:-.19*vertical,5,dt)
         }
       }else if(mode==='fly'){
         const dy=landing?-1.35:Number(pressed('up')||keys.has('Space'))-Number(pressed('down'));
         altitude=clamp(altitude+dy*dt*4.9,0,30);
         speed=intensity*(sprint?15:7.7);
-        const glide=winged&&pressed('glide');
-        if(glide)speed=Math.max(speed,4.2);
-        use(winged&&pressed('flap')?'flap':glide?'glide':moving?'fly':'hover');
+        use(moving?'fly':'hover');
         if(altitude<=.02&&dy<0){switchMode('foot',true);perform('land');speed=0}
       }else{
         const dy=Number(pressed('down'))-Number(pressed('up')||keys.has('Space'));
@@ -791,7 +936,8 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
         pose.rotation.x=bankAngle;
       }
       if(!slide){
-        if(moving)heading=angled(heading,orbit+Math.atan2(x,-y),mode==='swim'?6.4:16,dt);
+        if(moving&&!(mode==='foot'&&special&&special.id!=='jump')&&airMove?.id!=='touchdown')
+          heading=angled(heading,orbit+Math.atan2(x,-y),mode==='swim'?6.4:mode==='fly'&&winged?4.4:animal||ape?10:16,dt);
         vx=Math.sin(heading)*speed;vz=Math.cos(heading)*speed;
       }
     }
@@ -816,11 +962,11 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     const isPortrait=camera.aspect<1,inWater=mode==='swim';
     const coverage=2*Math.tan(camera.fov*Math.PI/360)*camera.aspect;
     const angle=Math.abs(Math.sin(heading-orbit));
-    const fit=animal?span*scale*1.14/coverage:inWater?(1.25+1.35*angle)/coverage:0;
+    const fit=mode==='tree'?Math.max(5.2,2.77/coverage):animal?span*scale*1.14/coverage:inWater?(1.25+1.35*angle)/coverage:0;
     const desired=mode==='car'?Math.max(4.7,3.26/camera.aspect):Math.max(fit,
-      (mode==='fly'?4.8:inWater?3.49:3.93)*(isPortrait?1.22:1.04));
+      (mode==='fly'?4.8:inWater?3.49:mode==='foot'&&!animal?4.4:3.93)*(isPortrait?1.22:1.04));
     range=range?damp(range,desired,desired>range?14:4,dt):desired;
-    const focusY=mode==='car'?.84:animal?height*.51:mode==='fly'?1.1:isPortrait?.87:1;
+    const focusY=mode==='car'?.84:mode==='tree'?1.19:ape&&mode==='foot'?.58:animal?height*.47:mode==='fly'?1.1:isPortrait?.79:1;
     followLag.multiplyScalar(Math.exp(-dt*5.2));
     target.set(p.x,inWater?waterY(elapsed)-depth-(isPortrait?.115:0):p.y+focusY,p.z).sub(followLag);
     const tilt=inWater?Math.min(pitch,Math.atan2(1.44,range)+(1-clamp(depth/1.62,0,1))*pitch):pitch;
@@ -830,7 +976,7 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
     camera.lookAt(target);
     immersed=inWater&&camera.position.y<waterY(elapsed);
     world(mode,elapsed,dt,p,heading,speed,depth,contacts,immersed);
-    const velocity=mode==='fly'?Math.round(altitude)+' m · ':
+    const velocity=mode==='tree'?altitude.toFixed(1).replace('.',',')+' m · ':mode==='fly'?Math.round(altitude)+' m · ':
       inWater&&depth>.08?'−'+depth.toFixed(1).replace('.',',')+' m · ':'';
     const stats=velocity+Math.round(Math.abs(speed)*3.6)+' km/h';
     if($('[data-speed]').textContent!==stats)$('[data-speed]').textContent=stats;
@@ -868,5 +1014,5 @@ export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'
   }
   try{switchMode('foot');update(0);visibility()}
   catch(e){destroy();throw e}
-  return {destroy,pause(){if(!disposed){manualPause=true;visibility()}},resume(){if(!disposed){manualPause=false;visibility()}}}
+  return {destroy,dismiss(){if(sheet.hidden)return false;drawer(false);return true},pause(){if(!disposed){manualPause=true;visibility()}},resume(){if(!disposed){manualPause=false;visibility()}}}
 }

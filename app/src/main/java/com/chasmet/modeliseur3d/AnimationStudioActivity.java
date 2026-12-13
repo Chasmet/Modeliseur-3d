@@ -127,7 +127,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setDomStorageEnabled(false);
+        // The isolated local studio stores control positions and sprint preference.
+        settings.setDomStorageEnabled(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setJavaScriptEnabled(true);
         view.addJavascriptInterface(bridge, "StudioAndroid");
