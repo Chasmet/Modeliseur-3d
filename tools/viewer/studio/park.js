@@ -1,3 +1,4 @@
+import {t,localizeTree} from './i18n.js';
 import * as T from 'three';
 import {writeGLB} from './codec.js';
 import {isMarine,isMechanical,profiles} from './profiles.js';
@@ -24,16 +25,16 @@ export function parkMenu(p,activate){
   const root=document.getElementById('parkList'),add=document.getElementById('parkAdd');
   const hint=document.getElementById('parkHint'),status=document.getElementById('parkStatus');
   const key=destination(p.profile);
-  hint.textContent=key?'Place ton modèle à la place du '+(key==='horse'?'cheval':key==='dragon'?'dragon':'véhicule')+' d’essai. Ouvre ensuite un bipède pour le piloter.':
-    'Place ce modèle dans le décor puis ouvre un autre personnage. Les visiteurs marins nagent dans le lac.';
+  hint.textContent=t(key?'Place ton modèle à la place du '+(key==='horse'?'cheval':key==='dragon'?'dragon':'véhicule')+' d’essai. Ouvre ensuite un bipède pour le piloter.':
+    'Place ce modèle dans le décor puis ouvre un autre personnage. Les visiteurs marins nagent dans le lac.');
   function draw(){
     const slot=key??['guest1','guest2','guest3'].find(k=>!slots.has(k));
     root.replaceChildren();
-    add.textContent=slot?(slots.has(slot)?'Remplacer dans le parc':'Ajouter au parc')+' · '+profiles[p.profile].title:'Trois visiteurs déjà placés';
+    add.textContent=slot?t(slots.has(slot)?'Remplacer dans le parc':'Ajouter au parc')+' · '+t(profiles[p.profile].title):t('Trois visiteurs déjà placés');
     add.disabled=!slot;
     add.onclick=()=>{
-      try{stash(p,slot);status.textContent=p.name+' ajouté. Ouvre un autre GLB ou démarre la manette.';draw()}
-      catch(e){status.textContent=e.message}
+      try{stash(p,slot);status.textContent=p.name+' · '+t('Ajouté. Ouvre un autre GLB ou démarre la manette.');draw()}
+      catch(e){status.textContent=t(e.message)}
     };
     document.getElementById('parkCount').textContent=slots.size||'';
     for(const [id,entry] of slots){
@@ -41,11 +42,11 @@ export function parkMenu(p,activate){
       const open=document.createElement('button'),remove=document.createElement('button');
       row.className='row';label.className='grow';
       label.textContent=entry.name;
-      const sub=document.createElement('small');sub.textContent=profiles[entry.profile].title+' · '+(id.startsWith('guest')?'Visiteur':'Pilotable');
+      const sub=document.createElement('small');sub.textContent=t(profiles[entry.profile].title)+' · '+t(id.startsWith('guest')?'Visiteur':'Pilotable');
       label.append(sub);
-      open.className='soft';open.textContent='Ouvrir';open.onclick=()=>activate(entry);
-      remove.textContent='✕';remove.setAttribute('aria-label','Retirer '+entry.name);
-      remove.onclick=()=>{slots.delete(id);status.textContent='Copie retirée du parc.';draw()};
+      open.className='soft';open.textContent=t('Ouvrir');open.onclick=()=>activate(entry);
+      remove.textContent='✕';remove.setAttribute('aria-label',t('Retirer')+' '+entry.name);
+      remove.onclick=()=>{slots.delete(id);status.textContent=t('Copie retirée du parc.');draw()};
       row.append(label,open,remove);root.append(row)
     }
   }
@@ -92,7 +93,7 @@ export function guests(scene,terrain,notify){
         }
         model.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false});
         mixer.clipAction(clips[0]).play();scene.add(root);actors.push(actor);
-      }catch{if(!closed)notify('Visiteur indisponible · '+entry.name)}
+      }catch{if(!closed)notify(t('Visiteur indisponible')+' · '+entry.name)}
     }
   }
   populate();
