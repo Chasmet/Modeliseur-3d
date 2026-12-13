@@ -1,0 +1,23 @@
+<resources>
+    <string name="settings_heading">Sync Ajustes</string>
+    <string name="settings_version">Sync3D · Versión %1$s</string>
+    <string name="settings_mcp">Sync Link · Conexión y servidor MCP</string>
+    <string name="settings_license">Sync Licencia · Compra de por vida y restauración</string>
+    <string name="settings_credits">Sync Créditos · Tecnologías y licencias</string>
+    <string name="settings_attribution">Sync 30 Numérique\nSync Photo, Sync Volume y Sync Fusion usan TripoSR (Tripo AI y Stability AI).</string>
+    <string name="settings_updates">Sync Actualizaciones</string>
+    <string name="settings_updates_note">Las actualizaciones de Sync3D se distribuyen únicamente por Google Play, sin coste adicional.</string>
+    <string name="settings_open_play">Abrir Google Play</string>
+    <string name="settings_diagnostic">Sync Diagnóstico</string>
+    <string name="settings_refresh">Actualizar diagnóstico</string>
+    <string name="settings_verify_models">Verificar archivos de motores de IA</string>
+    <string name="settings_copy_logs">Copiar todos los registros</string>
+    <string name="settings_logs_copied">Diagnóstico y registros copiados</string>
+    <string name="settings_clear_logs">Borrar solo el registro</string>
+    <string name="settings_clear_title">¿Borrar el registro?</string>
+    <string name="settings_clear_note">Solo se borran las entradas del registro. Las fotos, modelos y ajustes se conservan.</string>
+    <string name="settings_clear">Borrar</string>
+    <string name="settings_verifying">Verificando las sumas de comprobación de los motores de IA…</string>
+    <string name="settings_reading">Leyendo diagnóstico…</string>
+    <string name="settings_error">Diagnóstico no disponible: %1$s</string>
+</resources>
