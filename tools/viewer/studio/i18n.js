@@ -2249,6 +2249,480 @@ const dictionary = {
     "En Sync Parque, añade un caballo, dragón, vehículo o visitante. El mapa del terreno da acceso a los talleres. Avanza hacia la barrera o hueco para cruzar automáticamente. Cerca de un agarre o vehículo, pulsa el botón que aparece.",
     "في Sync الحديقة أضف حصانًا أو تنينًا أو مركبة أو زائرًا. تتيح خريطة الساحة الوصول إلى الورش. تقدم نحو الحاجز أو الفجوة الصغيرة لاجتيازهما تلقائيًا. قرب نقطة إمساك أو مركبة اضغط الزر الظاهر.",
     "No Sync Parque, adicione cavalo, dragão, veículo ou visitante. O mapa do terreno dá acesso às oficinas. Avance até a barreira ou pequeno vão para atravessar automaticamente. Perto de um apoio ou veículo, toque no botão que aparece."
+  ],
+  "À pied": [
+    "On foot",
+    "A pie",
+    "سيرًا على الأقدام",
+    "A pé"
+  ],
+  "Arbres": [
+    "Trees",
+    "Árboles",
+    "الأشجار",
+    "Árvores"
+  ],
+  "Avance vers la barrière ou ouvre le plan des ateliers.": [
+    "Move toward the barrier or open the workshop map.",
+    "Avanza hacia la barrera o abre el mapa de talleres.",
+    "تقدم نحو الحاجز أو افتح خريطة الورش.",
+    "Avance até a barreira ou abra o mapa das oficinas."
+  ],
+  "Avance au joystick pour changer de prise. Grimper rejoint le tronc.": [
+    "Move with the joystick to change grips. Climb reaches the trunk.",
+    "Avanza con el joystick para cambiar de agarre. Trepar lleva al tronco.",
+    "تحرك بعصا التحكم لتغيير نقطة الإمساك. التسلق يصل إلى الجذع.",
+    "Avance com o joystick para mudar de apoio. Subir leva ao tronco."
+  ],
+  "Dirige au joystick · Maintiens Accélérer pour avancer": [
+    "Steer with joystick · Hold Accelerate to move",
+    "Dirige con joystick · Mantén Acelerar para avanzar",
+    "وجّه بعصا التحكم · استمر بالضغط على تسارع للتحرك",
+    "Dirija com joystick · Segure Acelerar para avançar"
+  ],
+  "Déplace-toi au joystick et ajuste la hauteur": [
+    "Move with the joystick and adjust altitude",
+    "Muévete con el joystick y ajusta la altura",
+    "تحرك بعصا التحكم واضبط الارتفاع",
+    "Mova-se com o joystick e ajuste a altura"
+  ],
+  "Dirige la nage au joystick. Maintiens Plonger ou Remonter pour régler la profondeur.": [
+    "Swim with the joystick. Hold Dive or Surface to adjust depth.",
+    "Nada con el joystick. Mantén Sumergirse o Subir a superficie para ajustar profundidad.",
+    "اسبح بعصا التحكم. اضغط مطولًا على الغوص أو الصعود لضبط العمق.",
+    "Nade com o joystick. Segure Mergulhar ou Subir à superfície para ajustar a profundidade."
+  ],
+  "Poing": [
+    "Punch",
+    "Puño",
+    "لكمة",
+    "Soco"
+  ],
+  "Pied": [
+    "Kick",
+    "Patada",
+    "ركلة",
+    "Chute"
+  ],
+  "Descendre": [
+    "Descend",
+    "Bajar",
+    "نزول",
+    "Descer"
+  ],
+  "Balancer": [
+    "Swing",
+    "Balancearse",
+    "تأرجح",
+    "Balançar"
+  ],
+  "Suspendu": [
+    "Hanging",
+    "Colgado",
+    "معلق",
+    "Pendurado"
+  ],
+  "Avancer": [
+    "Move forward",
+    "Avanzar",
+    "تقدم",
+    "Avançar"
+  ],
+  "Lâcher": [
+    "Release",
+    "Soltar",
+    "إفلات",
+    "Soltar"
+  ],
+  "Frein": [
+    "Brake",
+    "Freno",
+    "فرامل",
+    "Freio"
+  ],
+  "Turbo": [
+    "Turbo",
+    "Turbo",
+    "توربو",
+    "Turbo"
+  ],
+  "Monter": [
+    "Ascend",
+    "Subir",
+    "صعود",
+    "Subir"
+  ],
+  "Atterrir": [
+    "Land",
+    "Aterrizar",
+    "هبوط",
+    "Pousar"
+  ],
+  "En immersion": [
+    "Submerged",
+    "Sumergido",
+    "مغمور",
+    "Submerso"
+  ],
+  "Explore le lac. Plonge ou remonte avec les deux flèches.": [
+    "Explore the lake. Dive or surface with the two arrows.",
+    "Explora el lago. Sumérgete o sube con las dos flechas.",
+    "استكشف البحيرة. اغص أو اصعد بالسهمين.",
+    "Explore o lago. Mergulhe ou suba com as duas setas."
+  ],
+  "Esquive G": [
+    "Dodge L",
+    "Esquiva I",
+    "تفادٍ يسار",
+    "Esquiva E"
+  ],
+  "Esquive D": [
+    "Dodge R",
+    "Esquiva D",
+    "تفادٍ يمين",
+    "Esquiva D"
+  ],
+  "Cabrer": [
+    "Rear up",
+    "Encabritarse",
+    "وقوف على الخلفيتين",
+    "Empinar"
+  ],
+  "Brouter": [
+    "Graze",
+    "Pacer",
+    "رعي",
+    "Pastar"
+  ],
+  "Bondir": [
+    "Pounce",
+    "Saltar",
+    "وثب",
+    "Saltar"
+  ],
+  "Mordre": [
+    "Bite",
+    "Morder",
+    "عض",
+    "Morder"
+  ],
+  "Patte": [
+    "Paw",
+    "Pata",
+    "مخلب",
+    "Pata"
+  ],
+  "Griffer": [
+    "Claw",
+    "Arañar",
+    "خدش",
+    "Arranhar"
+  ],
+  "Charger": [
+    "Charge",
+    "Embestir",
+    "اندفاع",
+    "Investir"
+  ],
+  "Bec": [
+    "Beak",
+    "Pico",
+    "منقار",
+    "Bico"
+  ],
+  "Coup d’aile": [
+    "Wing strike",
+    "Golpe de ala",
+    "ضربة جناح",
+    "Golpe de asa"
+  ],
+  "Queue": [
+    "Tail",
+    "Cola",
+    "ذيل",
+    "Cauda"
+  ],
+  "Baisser": [
+    "Lower",
+    "Agacharse",
+    "انخفاض",
+    "Abaixar"
+  ],
+  "Gifle": [
+    "Slap",
+    "Bofetada",
+    "صفعة",
+    "Tapa"
+  ],
+  "Torse": [
+    "Chest",
+    "Pecho",
+    "صدر",
+    "Peito"
+  ],
+  "Accrocher": [
+    "Grab on",
+    "Agarrar",
+    "تعلق",
+    "Agarrar"
+  ],
+  "Planer": [
+    "Glide",
+    "Planear",
+    "انزلاق هوائي",
+    "Planar"
+  ],
+  "Battre": [
+    "Flap",
+    "Aletear",
+    "رفرفة",
+    "Bater asas"
+  ],
+  "Piqué des serres": [
+    "Talon dive",
+    "Picado con garras",
+    "انقضاض بالمخالب",
+    "Mergulho com garras"
+  ],
+  "Assaut aérien": [
+    "Air attack",
+    "Ataque aéreo",
+    "هجوم جوي",
+    "Ataque aéreo"
+  ],
+  "Retour au studio": [
+    "Return to studio",
+    "Volver al estudio",
+    "العودة للاستوديو",
+    "Voltar ao estúdio"
+  ],
+  "Sync Plan · Accès rapide": [
+    "Sync Map · Quick access",
+    "Sync Mapa · Acceso rápido",
+    "Sync الخريطة · وصول سريع",
+    "Sync Mapa · Acesso rápido"
+  ],
+  "Changer de vue": [
+    "Change view",
+    "Cambiar vista",
+    "تغيير المشهد",
+    "Mudar vista"
+  ],
+  "Situation": [
+    "Mode",
+    "Modo",
+    "الوضع",
+    "Modo"
+  ],
+  "Joystick de déplacement": [
+    "Movement joystick",
+    "Joystick de movimiento",
+    "عصا التحكم بالحركة",
+    "Joystick de movimento"
+  ],
+  "Tester un geste": [
+    "Test a motion",
+    "Probar movimiento",
+    "اختبار حركة",
+    "Testar movimento"
+  ],
+  "Touches": [
+    "Controls",
+    "Controles",
+    "أدوات التحكم",
+    "Controles"
+  ],
+  "Choisis un geste. Les commandes changent selon ton personnage.": [
+    "Choose a motion. Controls change with your character.",
+    "Elige un movimiento. Los controles cambian según el personaje.",
+    "اختر حركة. تتغير أدوات التحكم حسب شخصيتك.",
+    "Escolha um movimento. Os controles mudam conforme o personagem."
+  ],
+  "Revenir au départ": [
+    "Return to start",
+    "Volver al inicio",
+    "العودة للبداية",
+    "Voltar ao início"
+  ],
+  "Maintiens Poing ou Pied pour enchaîner. La lettre surlignée indique le prochain côté du personnage.": [
+    "Hold Punch or Kick for a combo. The highlighted letter indicates the next side of the character.",
+    "Mantén Puño o Patada para encadenar. La letra resaltada indica el siguiente lado del personaje.",
+    "اضغط مطولًا على لكمة أو ركلة لتنفيذ سلسلة. يشير الحرف المميز إلى جانب الشخصية التالي.",
+    "Segure Soco ou Chute para encadear. A letra destacada indica o próximo lado do personagem."
+  ],
+  "← et → esquivent à gauche et à droite de l’écran. Avec le clavier, combine V et une flèche.": [
+    "← and → dodge left and right on the screen. On a keyboard, combine V and an arrow.",
+    "← y → esquivan a izquierda y derecha de la pantalla. Con teclado, combina V y una flecha.",
+    "← و→ للتفادي يسار ويمين الشاشة. بلوحة المفاتيح استخدم V مع سهم.",
+    "← e → esquivam à esquerda e direita da tela. No teclado, combine V e uma seta."
+  ],
+  "Clavier · X attaque, C pour se baisser, flèches ou ZQSD pour bouger, Maj pour accélérer, espace pour sauter, E et C pour la hauteur.": [
+    "Keyboard · X attack, C crouch, arrows or ZQSD to move, Shift to accelerate, Space to jump, E and C for height.",
+    "Teclado · X ataque, C agacharse, flechas o ZQSD para moverse, Mayús acelerar, espacio saltar, E y C altura.",
+    "لوحة المفاتيح · X هجوم، C انخفاض، الأسهم أو ZQSD للحركة، Shift للتسارع، مسافة للقفز، E وC للارتفاع.",
+    "Teclado · X ataque, C agachar, setas ou ZQSD mover, Shift acelerar, espaço saltar, E e C altura."
+  ],
+  "Clavier · X poing, B pied, C pour se baisser, flèches ou ZQSD pour bouger, Maj pour accélérer, espace pour sauter, E et C pour la hauteur.": [
+    "Keyboard · X punch, B kick, C crouch, arrows or ZQSD to move, Shift to accelerate, Space to jump, E and C for height.",
+    "Teclado · X puño, B patada, C agacharse, flechas o ZQSD mover, Mayús acelerar, espacio saltar, E y C altura.",
+    "لوحة المفاتيح · X لكمة، B ركلة، C انخفاض، الأسهم أو ZQSD للحركة، Shift للتسارع، مسافة للقفز، E وC للارتفاع.",
+    "Teclado · X soco, B chute, C agachar, setas ou ZQSD mover, Shift acelerar, espaço saltar, E e C altura."
+  ],
+  "Manette": [
+    "Controller",
+    "Mando",
+    "وحدة التحكم",
+    "Controle"
+  ],
+  "Sync Manette": [
+    "Sync Controller",
+    "Sync Mando",
+    "Sync وحدة التحكم",
+    "Sync Controle"
+  ],
+  "← Esquive": [
+    "← Dodge",
+    "← Esquiva",
+    "← تفادٍ",
+    "← Esquiva"
+  ],
+  "Esquive →": [
+    "Dodge →",
+    "Esquiva →",
+    "تفادٍ →",
+    "Esquiva →"
+  ],
+  "Esquive": [
+    "Dodge",
+    "Esquiva",
+    "تفادٍ",
+    "Esquiva"
+  ],
+  "Passer au crawl": [
+    "Switch to front crawl",
+    "Cambiar a crol",
+    "التبديل للسباحة الحرة",
+    "Mudar para crawl"
+  ],
+  "Passer à la brasse": [
+    "Switch to breaststroke",
+    "Cambiar a braza",
+    "التبديل لسباحة الصدر",
+    "Mudar para peito"
+  ],
+  "Esquiver à gauche": [
+    "Dodge left",
+    "Esquivar a la izquierda",
+    "تفادٍ يسار",
+    "Esquivar à esquerda"
+  ],
+  "Esquiver à droite": [
+    "Dodge right",
+    "Esquivar a la derecha",
+    "تفادٍ يمين",
+    "Esquivar à direita"
+  ],
+  "Esquiver selon le joystick": [
+    "Dodge in joystick direction",
+    "Esquivar según joystick",
+    "تفادٍ باتجاه العصا",
+    "Esquivar na direção do joystick"
+  ],
+  "Sync Plan · Terrain": [
+    "Sync Map · Playground",
+    "Sync Mapa · Terreno",
+    "Sync الخريطة · الساحة",
+    "Sync Mapa · Terreno"
+  ],
+  "Préparation": [
+    "Preparing",
+    "Preparación",
+    "إعداد",
+    "Preparação"
+  ],
+  "Véhicule indisponible": [
+    "Vehicle unavailable",
+    "Vehículo no disponible",
+    "المركبة غير متاحة",
+    "Veículo indisponível"
+  ],
+  "Déplace-toi pour reprendre la nage.": [
+    "Move to resume swimming.",
+    "Muévete para seguir nadando.",
+    "تحرك لاستئناف السباحة.",
+    "Mova-se para voltar a nadar."
+  ],
+  "Ouvrir": [
+    "Open",
+    "Abrir",
+    "فتح",
+    "Abrir"
+  ],
+  "Retirer": [
+    "Remove",
+    "Quitar",
+    "إزالة",
+    "Remover"
+  ],
+  "Remplacer dans le parc": [
+    "Replace in park",
+    "Sustituir en el parque",
+    "استبدال في الحديقة",
+    "Substituir no parque"
+  ],
+  "Ajouter au parc": [
+    "Add to park",
+    "Añadir al parque",
+    "إضافة للحديقة",
+    "Adicionar ao parque"
+  ],
+  "Trois visiteurs déjà placés": [
+    "Three visitors already placed",
+    "Tres visitantes ya colocados",
+    "تم وضع ثلاثة زوار",
+    "Três visitantes já colocados"
+  ],
+  "Visiteur": [
+    "Visitor",
+    "Visitante",
+    "زائر",
+    "Visitante"
+  ],
+  "Pilotable": [
+    "Drivable",
+    "Conducible",
+    "قابل للقيادة",
+    "Pilotável"
+  ],
+  "Copie retirée du parc.": [
+    "Copy removed from the park.",
+    "Copia retirada del parque.",
+    "تمت إزالة النسخة من الحديقة.",
+    "Cópia removida do parque."
+  ],
+  "Ajoute un premier coup": [
+    "Add your first hit",
+    "Añade el primer golpe",
+    "أضف الضربة الأولى",
+    "Adicione o primeiro golpe"
+  ],
+  "Ajoute au moins deux coups de poing.": [
+    "Add at least two punches.",
+    "Añade al menos dos puñetazos.",
+    "أضف لكمتين على الأقل.",
+    "Adicione pelo menos dois socos."
+  ],
+  "Ajoute au moins deux coups de pied.": [
+    "Add at least two kicks.",
+    "Añade al menos dos patadas.",
+    "أضف ركلتين على الأقل.",
+    "Adicione pelo menos dois chutes."
+  ],
+  "Série indisponible sur ce modèle. Choisis une autre série.": [
+    "Combo unavailable for this model. Choose another combo.",
+    "Combo no disponible para este modelo. Elige otro.",
+    "السلسلة غير متاحة لهذا النموذج. اختر سلسلة أخرى.",
+    "Combo indisponível neste modelo. Escolha outro."
   ]
 };
 const langs=['en','es','ar','pt'];
@@ -2263,13 +2737,16 @@ export function localizeStatic(){
     const original=p.textContent.trim(), translated=t(original);
     if(translated!==original)p.textContent=translated;
   }
-  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  localizeTree(document.body);
+}
+export function localizeTree(root){
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
   for(const node of nodes){
     if(node.parentElement?.closest('script,style,svg'))continue;
     const value=node.nodeValue,trimmed=value.trim();if(trimmed && t(trimmed)!==trimmed)node.nodeValue=value.replace(trimmed,t(trimmed));
   }
-  for(const el of document.querySelectorAll('[aria-label],[placeholder],[title]')){
+  for(const el of root.querySelectorAll('[aria-label],[placeholder],[title]')){
     for(const attr of ['aria-label','placeholder','title'])if(el.hasAttribute(attr))el.setAttribute(attr,t(el.getAttribute(attr)));
   }
 }
