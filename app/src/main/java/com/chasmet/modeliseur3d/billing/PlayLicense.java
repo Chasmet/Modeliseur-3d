@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.util.Base64;
 import com.android.billingclient.api.*;
 import com.chasmet.modeliseur3d.BuildConfig;
+import com.chasmet.modeliseur3d.R;
 import java.security.KeyFactory;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
@@ -38,7 +39,7 @@ public final class PlayLicense {
     private volatile boolean owned;
     private ProductDetails product;
     private ProductDetails.OneTimePurchaseOfferDetails offer;
-    private String status = "Connectez-vous à Google Play pour acheter ou restaurer votre licence.";
+    private int status = R.string.billing_connect;
     private PlayLicense(Context c) {
         app = c;
         cache = c.getSharedPreferences("sync3d_purchase_v1", Context.MODE_PRIVATE);
@@ -49,11 +50,11 @@ public final class PlayLicense {
         billing = BillingClient.newBuilder(c)
             .setListener((r, purchases) -> main.post(() -> {
                 if (r.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
-                    status = "Achat annulé. Aucun accès payant activé.";
+                    status = R.string.billing_canceled;
                 } else if (r.getResponseCode() == BillingClient.BillingResponseCode.OK ||
                            r.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
                     refresh();
-                } else status = "Achat non confirmé. Réessayez ou restaurez votre licence.";
+                } else status = R.string.billing_unconfirmed;
             }))
             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
             .enableAutoServiceReconnection()
@@ -61,7 +62,8 @@ public final class PlayLicense {
     }
     public boolean owned() { return owned; }
     public String price() { return offer == null ? "" : offer.getFormattedPrice(); }
-    public String status() { return status; }
+    public String status() { return app.getString(status); }
+    public int statusResource() { return status; }
     public boolean canBuy() { return !owned && product != null && offer != null && billing.isReady() && !BuildConfig.SYNC3D_BILLING_PUBLIC_KEY.isEmpty(); }
     public void connect() {
         if (billing.isReady()) { refresh(); return; }
@@ -72,11 +74,11 @@ public final class PlayLicense {
                 main.post(() -> {
                     connecting = false;
                     if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) refresh();
-                    else status = "Google Play indisponible. Une licence déjà vérifiée reste utilisable.";
+                    else status = R.string.billing_offline;
                 });
             }
             @Override public void onBillingServiceDisconnected() {
-                main.post(() -> { connecting = false; status = "Connexion Google Play interrompue."; });
+                main.post(() -> { connecting = false; status = R.string.billing_disconnected; });
             }
         });
     }
@@ -117,7 +119,7 @@ public final class PlayLicense {
     }
     private void reconcile(BillingResult r, List<Purchase> purchases) {
         if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-            status = "Vérification indisponible. Une licence déjà vérifiée reste utilisable."; return;
+            status = R.string.billing_query_error; return;
         }
         Purchase confirmed = null;
         boolean pending = false, verificationFailed = false;
@@ -134,29 +136,29 @@ public final class PlayLicense {
                     acknowledging.remove(token);
                     if (result.getResponseCode() == BillingClient.BillingResponseCode.OK)
                         main.postDelayed(this::refresh, 1500);
-                    else status = "Validation du paiement en attente. Restaurez votre achat.";
+                    else status = R.string.billing_pending_ack;
                 }));
         }
         if (confirmed != null) {
             owned = true;
             cache.edit().putString("receipt", confirmed.getOriginalJson())
                 .putString("signature", confirmed.getSignature()).commit();
-            status = "Licence à vie confirmée.";
+            status = R.string.billing_confirmed;
         } else if (pending || verificationFailed) {
-            status = pending ? "Paiement ou confirmation en attente." : "Achat non vérifiable.";
+            status = pending ? R.string.billing_pending : R.string.billing_invalid;
         } else {
             owned = false; cache.edit().clear().commit();
-            status = "Aucune licence à vie retrouvée sur ce compte Google Play.";
+            status = R.string.billing_none;
         }
     }
     public void buy(Activity activity) {
-        if (!canBuy()) { status = "Offre indisponible. Vérifiez la connexion et réessayez."; return; }
+        if (!canBuy()) { status = R.string.billing_offer_unavailable; return; }
         BillingFlowParams.ProductDetailsParams params = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(product).setOfferToken(offer.getOfferToken()).build();
         BillingResult result = billing.launchBillingFlow(activity, BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(Collections.singletonList(params)).build());
         if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-            status = "La fenêtre de paiement n'a pas pu s'ouvrir.";
+            status = R.string.billing_flow_error;
             if (result.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) refresh();
         }
     }
