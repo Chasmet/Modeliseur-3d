@@ -59,8 +59,22 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > audit/badging.txt
           grep -F "package: name='com.sync30.sync3d'" audit/badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$APK" > audit/permissions.txt
-          ! grep -E 'REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS' audit/permissions.txt
+          ! grep -E 'REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|android.permission.INTERNET|android.permission.ACCESS_NETWORK_STATE|android.permission.CHANGE_WIFI_MULTICAST_STATE|android.permission.FOREGROUND_SERVICE_SPECIAL_USE' audit/permissions.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > audit/manifest.txt
+          ! grep -Ei 'McpConnectionService|McpKeepAliveReceiver|PhoneMcpSettingsActivity|Cloud3DActivity' audit/manifest.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" dex packages --defined-only "$APK" > audit/dex-packages.txt
+          ! grep -E 'com.chasmet.modeliseur3d.(mcp|cloud)([ .]|$)|Cloud3DActivity|UpdateWorker' audit/dex-packages.txt
           python tools/offline-models/check_apk.py "$APK" | tee audit/models.txt
+          python - "$APK" <<'PY'
+          import sys, zipfile, json, hashlib
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              m=json.loads(z.read('assets/catalogue/manifest.json'))
+              assert len(m)==12
+              for name,v in m.items():
+                  data=z.read('assets/catalogue/'+name+'.glb')
+                  assert len(data)==v['size'] and hashlib.sha256(data).hexdigest()==v['sha256'],name
+              print('12 offline catalogue assets verified')
+          PY
           curl --fail --location --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$AAB" | tee audit/bundle-validation.txt
           java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$AAB" | tee audit/bundle-config.txt
