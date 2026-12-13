@@ -527,7 +527,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     $('.vc-nav').hidden=!!kind;
     all('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     renderPad();
-    if(kind)notify('Dirige au joystick · '+(kind==='horse'?'Sprint pour galoper':kind==='dragon'?'Décoller pour voler':'Accélère pour avancer'),2)
+    if(kind)notify('Dirige au joystick · '+(kind==='horse'?'Maintiens Galop':kind==='dragon'?'Décoller pour voler':'Accélère pour avancer'),2)
   }
   function switchMode(next,quiet=false){
     if(!modes.some(([id])=>id===next))return;
@@ -916,8 +916,8 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
         if(Number.isFinite(state.phase)){
           action.paused=true;action.time=Math.min(.999999,state.phase)*action.getClip().duration
         }else action.paused=false;
-        if(!cameraLock&&lookId===null&&['branch_hang','vine_swing','climb_tree','climb_rock','climb_ladder','climb_rope'].includes(state.clip)){
-          orbit=angled(orbit,state.clip==='vine_swing'?1.25:.63,3.8,dt)
+        if(!cameraLock&&lookId===null&&['branch_hang','vine_grab','vine_swing','climb_tree','climb_rock','climb_ladder','climb_rope'].includes(state.clip)){
+          orbit=angled(orbit,state.clip.startsWith('vine_')?1.90:.63,3.8,dt)
         }
       }
       if(terrainAction?.locked&&!state.locked&&action)action.paused=false;
@@ -1022,14 +1022,25 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     resetInput();mixer.stopAllAction();mixer.uncacheRoot(model);
     fleet?.dispose();visitors?.dispose();
     model.traverse(o=>o.skeleton?.dispose());
-    model.removeFromParent();
-    const geometry=new Set(),materials=new Set();
+    // SkeletonUtils.clone shares geometry, materials and texture sources with
+    // the preview. Release renderer listeners while the model is still in
+    // the tree. The preview can upload them again from the same CPU buffers.
+    const geometry=new Set(),materials=new Set(),textures=new Set();
     scene.traverse(o=>{
       if(o.isInstancedMesh)o.dispose();
       if(o.geometry)geometry.add(o.geometry);
       if(o.material)for(const m of [o.material].flat())materials.add(m)
     });
-    geometry.forEach(g=>g.dispose());materials.forEach(m=>{m.map?.dispose();m.dispose()});
+    model.removeFromParent();
+    geometry.forEach(g=>g.dispose());
+    for(const material of materials){
+      for(const field of Object.values(material))if(field?.isTexture)textures.add(field);
+      material.dispose()
+    }
+    // Never close shared ImageBitmaps here. Only the studio owns them.
+    textures.forEach(texture=>texture.dispose());
+    surface.onpointerdown=surface.onpointermove=surface.onpointerup=null;
+    surface.onpointercancel=surface.onlostpointercapture=null;
     renderer.dispose();renderer.forceContextLoss();host.replaceChildren()
   }
   try{
