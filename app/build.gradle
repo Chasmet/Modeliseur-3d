@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 21
         targetSdk 34
-        versionCode 79
-        versionName '6.16.0'
+        versionCode 80
+        versionName '6.17.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -156,7 +156,7 @@ tasks.register('buildMobileStudio', Exec) {
     commandLine viewerNpm, 'run', 'studio', '--prefix', 'tools/viewer'
     inputs.dir(rootProject.file('tools/viewer/studio'))
     inputs.files(rootProject.file('tools/viewer/build-studio.mjs'),
-        rootProject.file('tools/viewer/studio.test.mjs'),
+        rootProject.fileTree('tools/viewer') { include '*.test.mjs' },
         rootProject.file('tools/viewer/package.json'),
         rootProject.file('tools/viewer/package-lock.json'))
     outputs.files(file('src/main/assets/studio/studio.js'),
