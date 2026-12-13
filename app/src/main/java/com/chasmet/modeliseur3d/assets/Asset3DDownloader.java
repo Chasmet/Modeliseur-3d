@@ -11,16 +11,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-/** Téléchargement ou génération sécurisée des assets du catalogue. */
+/** Copie locale ou génération des assets du catalogue. */
 public final class Asset3DDownloader {
     public static final long MAXIMUM_ASSET_BYTES = 8_000_000L;
     private static final int BUFFER_SIZE = 64 * 1024;
-    private static final int MAXIMUM_REDIRECTS = 5;
 
     private Asset3DDownloader() {
     }
@@ -56,7 +53,7 @@ public final class Asset3DDownloader {
         if (ProceduralAsset3DGenerator.supports(item)) {
             return generateLocal(item, output, temporary, listener);
         }
-        return downloadRemote(item, output, temporary, listener);
+        return copyBundled(context, item, output, temporary, listener);
     }
 
     private static File generateLocal(
@@ -94,56 +91,32 @@ public final class Asset3DDownloader {
         }
     }
 
-    private static File downloadRemote(
-            Asset3DItem item,
-            File output,
-            File temporary,
-            ProgressListener listener
-    ) throws IOException {
-        HttpURLConnection connection = open(item.getDownloadUrl());
+    private static File copyBundled(Context context, Asset3DItem item, File output,
+                                   File temporary, ProgressListener listener) throws IOException {
         try {
-            int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) {
-                throw new IOException("Serveur asset indisponible : HTTP " + status);
-            }
-            int announcedInt = connection.getContentLength();
-            long announced = announcedInt < 0 ? -1L : announcedInt;
-            if (announced > MAXIMUM_ASSET_BYTES) {
-                throw new IOException("Asset refusé : plus de 8 Mo");
-            }
-            try (InputStream input = new BufferedInputStream(connection.getInputStream());
+            if (!item.getId().matches("[a-z0-9_]+")) throw new IOException("Asset invalide");
+            try (InputStream input = context.getAssets().open("catalogue/" + item.getId() + ".glb");
                  OutputStream target = new BufferedOutputStream(new FileOutputStream(temporary))) {
                 byte[] buffer = new byte[BUFFER_SIZE];
-                long downloaded = 0L;
+                long copied = 0;
                 int read;
                 while ((read = input.read(buffer)) != -1) {
-                    downloaded += read;
-                    if (downloaded > MAXIMUM_ASSET_BYTES) {
-                        throw new IOException("Asset refusé : plus de 8 Mo");
-                    }
-                    target.write(buffer, 0, read);
-                    if (listener != null) {
-                        listener.onProgress(downloaded, announced);
-                    }
+                    copied += read;
+                    if (copied > MAXIMUM_ASSET_BYTES) throw new IOException("Asset supérieur à 8 Mo");
+                    target.write(buffer,0,read);
+                    if (listener != null) listener.onProgress(copied,-1);
                 }
-                target.flush();
             }
-            if (!isValidGlb(temporary)) {
-                throw new IOException("Le fichier téléchargé n'est pas un GLB 2.0 valide");
-            }
-            GlbAttribution.attach(temporary, item);
+            if (!isValidGlb(temporary)) throw new IOException("GLB embarqué invalide");
+            GlbAttribution.attach(temporary,item);
             if (!isValidGlb(temporary)) throw new IOException("GLB avec attribution invalide");
-            if (!temporary.renameTo(output)) {
-                throw new IOException("Impossible de finaliser l'asset téléchargé");
-            }
-            writeLicenseFile(output.getParentFile(), item);
+            if (!temporary.renameTo(output)) throw new IOException("Copie locale impossible");
+            writeLicenseFile(output.getParentFile(),item);
             return output;
         } catch (IOException error) {
             deleteQuietly(temporary);
             deleteQuietly(output);
             throw error;
-        } finally {
-            connection.disconnect();
         }
     }
 
@@ -160,37 +133,6 @@ public final class Asset3DDownloader {
             return String.format(Locale.FRANCE, "%.2f Mo", bytes / 1_000_000.0);
         }
         return String.format(Locale.FRANCE, "%.0f ko", bytes / 1000.0);
-    }
-
-    private static HttpURLConnection open(String source) throws IOException {
-        URL current = new URL(source);
-        for (int redirect = 0; redirect <= MAXIMUM_REDIRECTS; redirect++) {
-            if (!"https".equals(current.getProtocol()) || current.getUserInfo() != null
-                    || !"raw.githubusercontent.com".equalsIgnoreCase(current.getHost()))
-                throw new IOException("Source officielle HTTPS requise");
-            HttpURLConnection connection = (HttpURLConnection) current.openConnection();
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(20_000);
-            connection.setReadTimeout(45_000);
-            connection.setRequestProperty("User-Agent", "Modeliseur3D-Android/5.9.9");
-            connection.setRequestProperty("Accept", "model/gltf-binary,application/octet-stream,*/*");
-            int status = connection.getResponseCode();
-            if (status == HttpURLConnection.HTTP_MOVED_PERM
-                    || status == HttpURLConnection.HTTP_MOVED_TEMP
-                    || status == HttpURLConnection.HTTP_SEE_OTHER
-                    || status == 307
-                    || status == 308) {
-                String location = connection.getHeaderField("Location");
-                connection.disconnect();
-                if (location == null || location.trim().isEmpty()) {
-                    throw new IOException("Redirection asset invalide");
-                }
-                current = new URL(current, location);
-                continue;
-            }
-            return connection;
-        }
-        throw new IOException("Trop de redirections pendant le téléchargement");
     }
 
     static boolean isValidGlb(File file) {
@@ -236,7 +178,7 @@ public final class Asset3DDownloader {
                 : item.getSourceUrl();
         String action = item.isGenerated()
                 ? "Généré localement"
-                : "Téléchargé depuis la source officielle";
+                : "Embarqué depuis la source officielle";
         String text = "Asset : " + item.getName() + "\n"
                 + "Catégorie : " + item.getCategory() + "\n"
                 + "Animation : " + (item.isAnimated() ? "oui" : "non") + "\n"
