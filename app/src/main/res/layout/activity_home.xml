@@ -117,18 +117,6 @@
             android:textAllCaps="false" android:textSize="18sp" />
         <Button android:id="@+id/assets3dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="80dp" android:layout_marginTop="24dp"
             android:backgroundTint="#006C61" android:text="Sync Collection\nExplorer les 259 modèles" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView android:id="@+id/mcpHomeStatus" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:paddingTop="8dp" android:paddingBottom="4dp"
-                android:text="Sync Lien · MCP déconnecté" android:textColor="@color/text_secondary" android:textSize="14sp" />
-            <Button android:id="@+id/mcpConnectionButton" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:text="Activer Sync Lien" android:textAllCaps="false"
-                android:contentDescription="Activer ou désactiver le serveur ChatGPT en arrière-plan" />
-        </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="La connexion à ChatGPT est facultative. L’atelier fonctionne aussi en mode avion."
-            android:textColor="@color/text_secondary" android:textSize="12sp" />
         <TextView android:id="@+id/updateHomeStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textColor="@color/text_secondary" android:paddingTop="10dp" />
     </LinearLayout>
