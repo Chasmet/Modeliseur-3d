@@ -19,4 +19,5 @@
     <string name="settings_verifying">Verificando somas de verificação dos motores de IA…</string>
     <string name="settings_reading">Lendo diagnóstico…</string>
     <string name="settings_error">Diagnóstico indisponível: %1$s</string>
+    <string name="settings_privacy">Política de privacidade</string>
 </resources>
