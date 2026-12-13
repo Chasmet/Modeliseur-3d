@@ -27,3 +27,7 @@ signing-encrypted.json
 
 /app/src/main/assets/models/*.data
 /app/src/main/assets/models/*.part
+
+/app/src/main/assets/studio/studio.js
+/app/src/main/assets/studio/studio.css
+/app/src/main/assets/studio/index.html

@@ -417,6 +417,8 @@ function write(m,rig,clips,keep){
   let total=0;
   for(const clip of clips){
     const a={name:clip.name,samplers:[],channels:[]},used=new Set();
+    if((clip.name==='combo'||clip.name==='kick_combo')&&typeof clip.pattern==='string'&&/^[GD]{2,8}$/.test(clip.pattern))
+      a.extras={sync30Pattern:clip.pattern};
     for(const {bone,path,times,values} of clip.tracks){
       const key=bone+'_'+path;
       check(validIndex(bone,bound.length)&&!used.has(key)&&['translation','rotation'].includes(path),ANIM);

@@ -51,6 +51,19 @@
 #console .vc-actions {display:grid;grid-template-columns:repeat(2,1fr);gap:7px;width:clamp(153px,48vw,216px)}
 #console .vc-actions button {height:calc(var(--pad)*.46);min-height:45px;padding:2px;border-radius:19px;font-size:12px;flex-direction:column;gap:3px;box-shadow:0 3px 7px #12203122;touch-action:none}
 #console .vc-actions button:first-child {color:var(--ink);background:var(--peach)}
+#console .vc-actions button[data-op=combat]{color:var(--active);border-color:#a9efdcaa}
+#console .vc-actions button[data-op=punch],#console .vc-actions button[data-op=kick]{
+  background:#244c5d;border-color:#defdf79c;gap:4px;
+}
+#console .vc-actions button[data-op=kick]{background:#553827;border-color:#ffe2c3bd}
+#console .vc-actions button span{display:flex;align-items:center;gap:4px;pointer-events:none}
+#console .vc-actions button span svg{width:17px;height:17px}
+#console .vc-actions button small{
+  display:block;letter-spacing:0;white-space:nowrap;
+  font:700 clamp(10px,2.9vw,12px)/1.35 system-ui,sans-serif;pointer-events:none;
+}
+#console .vc-actions button small b{color:var(--ink);background:#fff;border-radius:4px;padding:0 2px}
+#console .vc-actions button small[data-long]{font:700 11px/1.35 monospace;word-spacing:-5.5px}
 #console .vc-actions button.vc-pressed,#console .vc-actions button:active,#console .vc-actions button[aria-pressed=true] {color:var(--ink);background:var(--active);box-shadow:inset 0 0 0 2px #e9fff7}
 #console .vc-hint {position:absolute;top:104px;left:50%;width:max-content;max-width:96%;transform:translateX(-50%);background:var(--hud);border-radius:11px;padding:7px 12px;text-align:center;font-size:12px;font-weight:550;color:white}
 #console .vc-sheet {position:absolute;inset:0;background:#08192999;display:flex;align-items:center;justify-content:center;padding:14px}
@@ -90,4 +103,11 @@
   #console .vc-over {--pad:100px}
   #console .vc-nav {position:static;max-width:none;margin:5px auto;transform:none}
   #console .vc-hint {top:92px;max-width:90%;font-size:11px}
+}
+@media(max-height:605px) {
+  #console .vc-actions button[data-op=jump],#console .vc-actions button[data-op=combat],
+  #console .vc-actions button[data-op=crouch],#console .vc-actions button[data-op=dodge]{
+    height:44px;min-height:44px;flex-direction:row;gap:3px;font-size:11px;
+  }
+  #console .vc-actions button svg{width:15px;height:15px}
 }

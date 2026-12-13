@@ -6,6 +6,7 @@ import {robot} from './robot.js';
 import {inspect,writeGLB} from './codec.js';
 import {autoRig} from './rig.js';
 import {makeClip,floorSamples} from './motions.js';
+import {editSeries,readSeries} from './combat.js';
 import {openConsole} from './console.js';
 
 const $=id=>document.getElementById(id);
@@ -259,11 +260,12 @@ function frameModel(p){
   helper.setColors(new T.Color(0xffc258),new T.Color(0x75ffd0));helper.visible=p.show;scene.add(helper);press($('bones'),p.show);
   $('fileName').textContent=p.name+' · '+p.bones.length+' articulations';
   $('meta').textContent=num(p.m.index.length/3)+' triangles · '+(p.demo?'Robot d’essai':p.rig?'Squelette estimé':'Squelette importé');
-  $('consoleStart').disabled=false;count();
+  $('combat').disabled=$('consoleStart').disabled=false;count();
   select(active);rotate(side)
 }
-function make(p,id,speed=1,lift=p.lift){
-  return makeClip(id,p.bones,{speed,lift,support:p.support})
+function make(p,id,speed=1,lift=p.lift,config=p.combat){
+  const pattern=id==='combo'?config.punch:id==='kick_combo'?config.kick:undefined;
+  return makeClip(id,p.bones,{speed,lift,support:p.support,pattern})
 }
 function closeRecovery(){
   if(!recovery)return;
@@ -326,7 +328,7 @@ async function prepare(input,name,opts=null,retryPose=null){
     const bones=rig?.bones??m.bones;
     const data=rig??m.skinData;
     const support=floorSamples(m.pos,data?.joints,data?.weights,bones);
-    const p={m,rig,bones,support,adjust,name,demo:redo?project.demo:demo,lift:opts?.lift??true,
+    const p={m,rig,bones,support,adjust,combat:redo?project.combat:readSeries(m.doc.animations),name,demo:redo?project.demo:demo,lift:opts?.lift??true,
       show:rig?.assisted||redo&&project.show,speed:redo?project.speed:Object.fromEntries(ids.map(k=>[k,1]))};
     busy('Préparation des '+ids.length+' animations…');await nextPaint();if(key!==pending)return;
     // Always use the checked local document, never resolve URIs supplied by a file.
@@ -336,6 +338,11 @@ async function prepare(input,name,opts=null,retryPose=null){
     if(key!==pending){release(instance.scene);return}
     p.clips=new Map(instance.animations.map(c=>[c.name,c]));
     if(ids.some(id=>!p.clips.get(id)?.tracks?.length)){release(instance.scene);throw new Error('Un aperçu est incomplet.')}
+    p.bindings=new Map();
+    for(const src of all){
+      const loaded=p.clips.get(src.name);
+      src.tracks.forEach((tr,i)=>p.bindings.set(tr.bone+'/'+tr.path,loaded.tracks[i].name))
+    }
     p.model=instance.scene;
     closeRecovery();
     if(!redo){
@@ -346,6 +353,59 @@ async function prepare(input,name,opts=null,retryPose=null){
     if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Manuel, puis Ajuster.',true)
   }catch(e){if(key===pending)error(e)}
   finally{if(key===pending)busy()}
+}
+function consoleClip(clip){
+  const c=clip.clone(),rate=project.speed[c.name];
+  if(['jump','jump_forward'].includes(c.name)&&!project.lift){
+    const src=make(project,c.name,1,true);
+    const dst=c.tracks.find(t=>t.name.endsWith('.position'));
+    const pos=src.tracks.find(t=>t.path==='translation');
+    if(dst&&pos)dst.values=pos.values.slice()
+  }
+  if(rate!==1){for(const tr of c.tracks)tr.scale(1/rate);c.resetDuration()}
+  return c
+}
+function seriesClips(p,config){
+  // Reuse the exact binding names resolved by GLTFLoader, including duplicate names.
+  // The key combines the skin joint and glTF path, independent of track ordering.
+  return ['combo','kick_combo'].map(id=>{
+    const clip=make(p,id,1,p.lift,config);
+    const tracks=clip.tracks.map(t=>{
+      const name=p.bindings.get(t.bone+'/'+t.path);
+      if(!name)throw new Error('Articulation inconnue.');
+      const Type=t.path==='translation'?T.VectorKeyframeTrack:T.QuaternionKeyframeTrack;
+      return new Type(name,t.times,t.values)
+    });
+    return new T.AnimationClip(id,-1,tracks)
+  })
+}
+let cancelSeries=null;
+function tuneCombat(done){
+  if(cancelSeries||!project||recovery||!$('busy').hidden)return done?.([]);
+  const p=project;
+  const wasPlaying=play;
+  stopQueue();pause();
+  cancelSeries=editSeries({
+    combat:p.combat,start:active==='kick_combo'||active==='kick'||active==='kick_left'?'kick':'punch',
+    apply:draft=>{
+      const next=seriesClips(p,draft);
+      const scaled=next.map(consoleClip);
+      mixer.stopAllAction();
+      for(const c of next){
+        mixer.uncacheClip(p.clips.get(c.name));
+        p.clips.set(c.name,c)
+      }
+      Object.assign(p.combat,draft);
+      forgetURL();count();
+      return scaled
+    },
+    finish:(clips,kind)=>{
+      cancelSeries=null;
+      if(done)done(clips);
+      else if(clips.length)preview(kind==='kick'?'kick_combo':'combo');
+      else if(wasPlaying)resume()
+    }
+  })
 }
 function stopConsole(){
   if(!controller)return;
@@ -360,19 +420,9 @@ async function launch(){
     // Build the control rig from the original bind pose, not from a frozen frame.
     mixer.stopAllAction();project.model.updateMatrixWorld(true);
     const model=clone(project.model);
-    const clips=[...project.clips.values()].map(clip=>{
-      const c=clip.clone(),rate=project.speed[c.name];
-      if(['jump','jump_forward'].includes(c.name)&&!project.lift){
-        const src=make(project,c.name,1,true);
-        const dst=c.tracks.find(t=>t.name.endsWith('.position'));
-        const pos=src.tracks.find(t=>t.path==='translation');
-        if(dst&&pos)dst.values=pos.values.slice()
-      }
-      if(rate!==1){for(const tr of c.tracks)tr.scale(1/rate);c.resetDuration()}
-      return c
-    });
+    const clips=[...project.clips.values()].map(consoleClip);
     $('console').hidden=false;document.body.classList.add('locked');
-    controller=openConsole({host:$('console'),model,clips,onExit:stopConsole});
+    controller=openConsole({host:$('console'),model,clips,onExit:stopConsole,combat:project.combat,onCombat:tuneCombat});
     $('work').hidden=true
   }catch(e){
     $('console').hidden=true;document.body.classList.remove('locked');select(active);error(e)
@@ -437,6 +487,7 @@ function startUI(){
   $('searchButton').onclick=()=>search($('search').hidden);
   $('search').oninput=filter;
   $('sequence').onclick=playList;
+  $('combat').onclick=()=>tuneCombat();
   $('help').onclick=()=>openSheet('help');$('packs').onclick=()=>openSheet('packs');
   $('creations').hidden=!native?.creations;
   if(!native)$('open').lastChild.textContent='Importer un GLB';
@@ -498,6 +549,7 @@ window.studioResume=()=>{frozen=false;controller?.resume();draw()};
 window.studioSaved=(ok,text)=>{busy();notice(text,ok)};
 window.studioMessage=message=>{busy();notice(message)};
 window.studioBack=()=>{
+  if(cancelSeries){cancelSeries();return true}
   if(controller){stopConsole();return true}
   if(mode){closeSheet();return true}
   if(!$('busy').hidden)return true;
