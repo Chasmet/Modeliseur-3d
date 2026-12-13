@@ -10,6 +10,6 @@
     <string name="hub_animator">Animation GLB</string>
     <string name="hub_animator_desc">Génère les mouvements, joue avec la manette et exporte ton GLB</string>
     <string name="hub_recent">Animer ma dernière création  →</string>
-    <string name="hub_tip">Dans Animation GLB, essaie la manette avec le robot ou importe ton personnage.</string>
+    <string name="hub_tip">Dans Animation GLB, choisis le type de corps, du bipède au dragon, puis essaie la manette.</string>
     <string name="hub_version">Sync 30 Numérique · Version %1$s</string>
 </resources>

@@ -5,7 +5,8 @@ import { Vector3, Quaternion, Euler } from 'three';
 const DURATION = Object.freeze({
   idle: 3.2, walk: 1.08, run: .68, jump: 1.05, crouch: 1.8,
   attack_melee: .86, attack_energy: 1.14, hit: .62, defeat: 1.52,
-  dodge: .88, defend: 2, drive: 3.2, fly: 2.4, hover: 2.6, swim: 1.6,
+  dodge: .88, dodge_left: .68, dodge_right: .68, defend: 2, drive: 3.2, fly: 2.4, hover: 2.6, swim: 1.64,
+  swim_idle: 2.45, swim_dive: 1.21, breaststroke: 2.27,
   wave: 2.25, rap: 2, climb: 1.8, roll: 1.18, crouch_walk: 1.36,
   land: .64, dance: 2.4,
   sprint: .57, walk_back: 1.23, strafe_left: 1.04, strafe_right: 1.04,
@@ -16,7 +17,7 @@ const DURATION = Object.freeze({
   hurt_back: .83, cheer: 2.32, clap: 1.13, point: 1.94, look: 3.45,
   bow: 2.13, stretch: 3.84
 });
-const LOOP = new Set(['idle','walk','run','drive','fly','hover','swim','rap',
+const LOOP = new Set(['idle','walk','run','drive','fly','hover','swim','swim_idle','swim_dive','breaststroke','rap',
   'climb','crouch_walk','dance','defend','sprint','walk_back','strafe_left','strafe_right',
   'turn_left','turn_right','fall','crawl','push','pull','carry','clap','look','combo','kick_combo']);
 const SIDES = [['_R',-1],['_L',1]];
@@ -105,7 +106,11 @@ function measure(bones) {
   }
   const L=(legs._L.reach+legs._R.reach)*.5;
   if(!Number.isFinite(L)||L<1e-7) throw new Error('Longueur de jambe invalide.');
-  return {names,hips,legs,arms,L,rest,local,positions,parent,bones};
+  // The pelvis width varies across models. Leave space between the feet
+  // even when a wide bind pose is brought into a streamlined kick.
+  const sockets=abs(positions[legs._L.first].x-positions[legs._R.first].x);
+  const alignment=clamp(.142-sockets/(2*L),-.135,.11);
+  return {names,hips,legs,arms,L,rest,local,positions,parent,bones,alignment};
 }
 
 // Keep extremal vertices for each dominant joint in 26 directions. Additional
@@ -250,8 +255,68 @@ export function beatWindow(id,pattern,index,duration){
   return {start:beat.start*scale,end:(beat.start+beat.length)*scale}
 }
 
+// Directions in the thorax frame: lateral, towards the crown, then towards
+// the sternum. Curves pass through the catch, pull, push, exit and recovery.
+// Interpolating directions rather than positions keeps both bone lengths.
+const CRAWL = [
+  [.08,.986,.15, .02,.93,.36],
+  [.21,.92,.32, -.08,.75,.66],
+  [.56,.72,.44, -.28,.21,.94],
+  [.70,.27,.68, -.42,-.19,.88],
+  [.51,-.37,.78, -.40,-.68,.61],
+  [.33,-.80,.51, -.18,-.87,.45],
+  [.25,-.97,.05, -.10,-.95,.32],
+  [.35,-.84,-.43, -.02,-.88,.47],
+  [.68,-.46,-.57, .15,-.43,.89],
+  [.84,.19,-.50, .14,.23,.96],
+  [.71,.66,-.24, -.25,.83,.50],
+  [.31,.95,.05, -.18,.97,.14]
+];
+const BREAST = [
+  [.05,.99,.08, -.28,.95,.12],
+  [.09,.99,.09, -.12,.98,.17],
+  [.40,.89,.16, .26,.91,.33],
+  [.79,.58,.21, .14,.69,.72],
+  [.87,.22,.42, -.58,.34,.74],
+  [.71,-.24,.66, -.83,.50,.23],
+  [.35,-.39,.84, -.68,.71,-.11],
+  [.18,.52,.83, -.57,.81,-.15],
+  [.17,.90,.38, -.43,.90,-.05],
+  [.08,.99,.13, -.33,.94,.06],
+  [.05,.99,.08, -.28,.95,.12],
+  [.05,.99,.08, -.28,.95,.12]
+];
+function stroke(keys,phase){
+  const n=keys.length, k=phase*n, i=Math.floor(k), t=k-i;
+  const a=keys[(i+n-1)%n],b=keys[i%n],c=keys[(i+1)%n],d=keys[(i+2)%n];
+  return b.map((x,j)=>x+.5*t*(c[j]-a[j]+t*(2*a[j]-5*x+4*c[j]-d[j]+t*(3*x-a[j]-3*c[j]+d[j]))));
+}
+function swimArm(arm,sign,directions,wrist,set){
+  const [x,y,z,fx,fy,fz]=directions;
+  const elbow=v(x*sign,y,z).normalize(),fore=v(fx*sign,fy,fz).normalize();
+  // Swing via the outside of the shoulder. A direct bind-to-overhead arc
+  // has an antipodal singularity when the resting arm hangs vertically.
+  const side=v(sign);
+  const top=quat().setFromUnitVectors(side,elbow).multiply(
+    quat().setFromUnitVectors(arm.u.clone().normalize(),side));
+  const relative=quat().setFromUnitVectors(arm.w.clone().normalize(),fore.applyQuaternion(inv(top)));
+  set(arm.first,top);set(arm.second,relative);set(arm.third,rot(wrist));
+}
+function swimLeg(leg,sign,pitch,bend,spread,open,point,set){
+  // Use measured bind directions. Wide feet in a standing pose should
+  // become a narrow flutter kick without changing the imported geometry.
+  const down=v(0,-1,0);
+  const thigh=rot(pitch,0,spread*sign).multiply(
+    quat().setFromUnitVectors(leg.u.clone().normalize(),down));
+  const shin=rot(pitch+bend,0,(spread+open)*sign).multiply(
+    quat().setFromUnitVectors(leg.w.clone().normalize(),down));
+  set(leg.first,thigh);
+  set(leg.second,inv(thigh).multiply(shin));
+  set(leg.third,inv(shin).multiply(rot(point,sign*open*.67,sign*open*.3)));
+}
+
 function sample(id,t,rig,lift,beat) {
-  const {names,hips,legs,arms,L,positions}=rig;
+  const {names,hips,legs,arms,L,positions,alignment}=rig;
   const theta=TAU*t, s=sin(theta), c=cos(theta), b=sin(2*theta);
   const delta=new Map();
   const set=(i,q)=>{ if (i!==undefined) delta.set(i,q); };
@@ -282,6 +347,80 @@ function sample(id,t,rig,lift,beat) {
   function reachHand(side,sign,target,scale,out) {
     const arm=arms[side];
     solve(arm,target.multiplyScalar(scale*arm.reach),v(sign*out,-1,0),quat(),null,set);
+  }
+  if(rig.gait){
+    const waiting=id==='idle',fast=id==='run'||id==='sprint',sprint=id==='sprint';
+    const ape=rig.gait==='ape';
+    const strength=waiting?0:sprint?1.18:fast?1:.75;
+    const stance=fast?.406:.639;
+    const rock=cos(theta-PI*stance),swing=sin(theta-PI*stance);
+    const stepAt=(phase,extent,lift)=>{
+      const u=clamp((phase-stance)/(1-stance),0,1);
+      const z=phase<=stance?1-2*phase/stance:-cos(PI*u);
+      const h=sin(PI*u)**2;
+      return {z:z*extent*strength,up:lift*h*strength}
+    };
+    if(ape){
+      // A low, diagonal knuckle gait. Adapt torso height to arm reach
+      // rather than stretching an ordinary biped's wrists to the floor.
+      const tilt=waiting?.95:1.168+.048*b;
+      const sway=waiting?.29:1;
+      turn('Hips',tilt,.077*swing*sway);
+      turn('Spine',.308,-.108*swing*sway,.042*rock*sway);
+      turn('Chest',.09,-.136*swing*sway);
+      turn('Neck',-.532);turn('Head',-.557,.13*swing);
+      const floor=rig.support?.floor??(min(positions[legs._R.third].y,positions[legs._L.third].y)-.15*L);
+      const shoulder={};
+      function shoulderFrame(i){
+        if(i===hips)return {p:v(),q:delta.get(i)};
+        if(i<0)return {p:v(),q:quat()};
+        const parent=rig.bones[i].parent;
+        const frame=shoulderFrame(parent);
+        const offset=parent<0?v():positions[i].clone().sub(positions[parent]);
+        frame.p.add(offset.applyQuaternion(frame.q));
+        frame.q=frame.q.clone().multiply(delta.get(i)||quat());
+        return frame;
+      }
+      let height=0;
+      for(const [side] of SIDES){
+        const arm=arms[side],parent=rig.bones[arm.first].parent;
+        const frame=shoulderFrame(parent);
+        if(parent>=0)frame.p.add(positions[arm.first].clone().sub(positions[parent]).applyQuaternion(frame.q));
+        shoulder[side]=frame;
+        height+=(.866*arm.reach+.131*L-frame.p.y)*.5;
+      }
+      const y=clamp(height/L,.535,.919)+(waiting?.054+.013*s:.033*b*strength);
+      shift(-.059*rock*strength,y+(floor-positions[hips].y)/L,-.093);
+      for(const [side,sign] of SIDES){
+        const f=(t+(sign>0?.5:0))%1;
+        const foot=stepAt(f,fast?.307:.223,fast?.24:.156);
+        plant(side,sign,v(.118*sign,foot.up,foot.z-.167).multiplyScalar(L),.314*foot.up);
+        const arm=arms[side],hand=stepAt((f+.5)%1,fast?.278:.232,.187);
+        const frame=shoulder[side];
+        const dy=.139+hand.up-y-frame.p.y/L;
+        const target=v(sign*.048-hip.x/L,dy,hand.z+.091).multiplyScalar(L);
+        // Soften the last few degrees of elbow extension near full reach.
+        const ratio=target.length()/arm.reach;
+        if(ratio>.9)target.setLength(arm.reach*(.9+.096*Math.tanh((ratio-.9)/.096)));
+        solve(arm,target,v(sign*.55,-.03,-1),frame.q,rot(.073+.249*hand.up),set);
+      }
+    }else{
+      // A broad, weighty gait. The shoulders lag each footfall.
+      const load=waiting?.012*b:.073*rock*rock;
+      shift(-(waiting?.017:.09)*rock,-.12-load,-.059);
+      turn('Hips',.098,-.128*swing*strength);
+      turn('Spine',.268+.347*load,.194*strength*swing,.054*rock);
+      turn('Chest',.054,.182*strength*sin(theta-PI*stance-.43));
+      turn('Neck',-.212);turn('Head',-.147,-.092*swing);
+      for(const [side,sign] of SIDES){
+        const foot=stepAt((t+(sign>0?.5:0))%1,fast?.358:.312,fast?.286:.18);
+        plant(side,sign,v(.111*sign,foot.up,foot.z).multiplyScalar(L),foot.up);
+        upper(side,-.19+.731*sign*swing*strength,0,sign*(.27+.055*rock),
+          -.428-.367*strength+.162*sign*rock*strength);
+      }
+    }
+    scarf(.227+.102*b,.194*swing);
+    return {hip,delta};
   }
   switch(id) {
     case 'idle': {
@@ -415,6 +554,28 @@ function sample(id,t,rig,lift,beat) {
       keepAboveFloor(rig,delta,hip);
       break;
     }
+    case 'dodge_left':
+    case 'dodge_right': {
+      const dir=id==='dodge_left'?1:-1;
+      // The controller drives travel. The local offset is a weight
+      // transfer, so a sequence of dodges cannot accumulate root drift.
+      const load=pulse(t,0,.18,.21,.41),dash=pulse(t,.105,.385,.562,.864);
+      const land=pulse(t,.49,.695,.733,1);
+      const duck=.152*load+.088*dash+.183*land;
+      shift(dir*(-.045*load+.178*dash+.052*land),-duck,-.31*duck);
+      turn('Hips',.07*dash,-.112*dir*dash);
+      turn('Spine',.89*duck,.214*dir*dash,-dir*(.289*dash-.064*land));
+      turn('Chest',.031*dash,.103*dir*dash,-.091*dir*dash);
+      turn('Head',-.89*duck,-.169*dir*dash,.24*dir*dash);
+      for(const [side,sign] of SIDES){
+        const lead=sign===dir,step=lead?pulse(t,.104,.291,.347,.554):pulse(t,.35,.544,.617,.829);
+        const offset=lead?.292*pulse(t,.114,.341,.50,.759):.156*pulse(t,.392,.611,.702,.958);
+        plant(side,sign,v(dir*offset*L,.148*step*L,(lead?.038:-.027)*step*L),.128*step);
+        upper(side,-.21*load+(lead?-.34:.41)*dash-.38*land,0,
+          sign*(.108*load+(lead?.134:.54)*dash+.14*land),-.97*load-(lead?1.08:.56)*dash-.68*land);
+      }
+      scarf(.182*dash,-.248*dir*dash);break;
+    }
     case 'dodge': {
       const slip=pulse(t,0,.41,.49,1);
       const duck=pulse(t,0,.28,.55,.93);
@@ -441,21 +602,91 @@ function sample(id,t,rig,lift,beat) {
       }
       break;
     }
-    case 'fly':
     case 'swim': {
-      const swim=id==='swim';
-      shift(0,.029*(swim?b:s),0);
-      turn('Hips',swim?1.50+.035*b:1.32+.042*s,0,swim?.18*s:.047*c);
-      turn('Spine',swim?-.04:-.126,0,swim?.08*s:0);
-      turn('Chest',-.15,0,swim?.15*s:.027*c);
-      turn('Neck',-.45);turn('Head',-.39,swim?.53*max(0,s):.14*c);
-      for (const [side,sign] of SIDES) {
+      // One breath per full stroke. Hip, ribs and shoulders roll with a
+      // small phase lag. The free elbow leads the wrist above the surface.
+      const breath=pulse(t,.515,.69,.765,.946);
+      const roll=-sin(theta+.21);
+      shift(.014*s,.011*b+.023*breath,0);
+      turn('Hips',1.516+.012*b,.15*roll);
+      turn('Spine',-.027,.121*roll);
+      turn('Chest',-.036-.033*breath,-.176*sin(theta+.36));
+      turn('Neck',-.134-.056*breath,.323*breath-.094*roll);
+      turn('Head',-.153-.063*breath,.687*breath-.19*roll);
+      for(const [side,sign] of SIDES){
+        const phase=(t+(sign<0?.5:0))%1;
+        swimArm(arms[side],sign,stroke(CRAWL,phase),-.083-.19*pulse(phase,.075,.22,.37,.56),set);
+        const q=3*theta+(sign<0?PI:0);
+        swimLeg(legs[side],sign,-.102-.123*sin(q),.185+.15*cos(q-.74),alignment+.018,-.036,
+          1.086+.079*cos(q-1.08),set);
+      }
+      scarf(.48+.09*b,.105*roll);
+      break;
+    }
+    case 'breaststroke': {
+      // The legs recover as the hands draw in, then close after the
+      // forward reach. The last quarter is a long, horizontal glide.
+      const breath=pulse(t,.12,.43,.48,.73);
+      const fold=pulse(t,.29,.50,.53,.73);
+      const sweep=pulse(t,.38,.55,.62,.795);
+      const glide=pulse(t,.55,.708,.77,.94);
+      shift(0,.026*breath-.017*fold+.018*glide,0);
+      turn('Hips',1.524-.105*breath);
+      turn('Spine',-.038-.119*breath);
+      turn('Chest',-.03-.196*breath);
+      turn('Neck',-.182-.229*breath);
+      turn('Head',-.143-.266*breath);
+      for(const [side,sign] of SIDES){
+        swimArm(arms[side],sign,stroke(BREAST,t),-.15*breath,set);
+        swimLeg(legs[side],sign,-.042-.72*fold,.098+1.70*fold,
+          alignment+.361*fold+.238*sweep,.404*sweep-.43*fold,1.11-.568*fold+.20*glide,set);
+      }
+      scarf(.37+.18*breath);break;
+    }
+    case 'swim_dive': {
+      // Streamlined dolphin kick: motion travels from chest to feet.
+      const q=theta-.98;
+      shift(0,.031*s,.017*c);
+      turn('Hips',1.555+.072*s);
+      turn('Spine',-.048-.112*sin(theta+.35));
+      turn('Chest',-.025-.049*sin(theta+.67));
+      turn('Neck',-.13+.067*s);
+      turn('Head',-.146+.032*s);
+      for(const [side,sign] of SIDES){
+        swimArm(arms[side],sign,[.022,1,.031+.053*c,-.39,.93,.051+.048*c],.026*c,set);
+        swimLeg(legs[side],sign,-.15+.234*sin(q),.286+.24*sin(q-1.45),alignment+.01,-.024,
+          1.138+.174*sin(q-1.98),set);
+      }
+      scarf(.458+.152*c);break;
+    }
+    case 'swim_idle': {
+      // Upright sculling and opposed circular eggbeater strokes.
+      shift(.025*s,-.068+.029*b,-.046);
+      turn('Hips',.137,.109*s,.044*c);
+      turn('Spine',.046,-.057*s);
+      turn('Chest',-.047,-.098*s);
+      turn('Neck',-.101);
+      turn('Head',-.081,.16*s);
+      for(const [side,sign] of SIDES){
         const q=theta+(sign<0?PI:0);
-        turn('UpperLeg'+side,(swim?.25:.05)*sign*b+.05);
-        turn('LowerLeg'+side,.073+(swim?.38:.095)*max(0,-sign*b));
+        swimArm(arms[side],sign,[.82+.13*c,-.34+.121*b,.355-.132*c,
+          .583*cos(theta-.45)-.21,.13+.128*b,.80-.15*c],.27*s,set);
+        swimLeg(legs[side],sign,-.73+.24*sin(q),1.07+.35*cos(q),.29+.078*cos(q),
+          .351*sin(q-.45),.585+.235*sin(q-1.28),set);
+      }
+      scarf(.084*b,.113*s);break;
+    }
+    case 'fly': {
+      shift(0,.029*s,0);
+      turn('Hips',1.32+.042*s,0,.047*c);
+      turn('Spine',-.126);
+      turn('Chest',-.15,0,.027*c);
+      turn('Neck',-.45);turn('Head',-.39,.14*c);
+      for(const [side,sign] of SIDES) {
+        turn('UpperLeg'+side,.05*sign*b+.05);
+        turn('LowerLeg'+side,.073+.095*max(0,-sign*b));
         turn('Foot'+side,.57);
-        if(swim) upper(side,-PI+q,sign*.08,sign*(.23+.065*cos(q)),-.36-.38*sin(q));
-        else upper(side,-2.61+.034*s,0,sign*.046,-.12);
+        upper(side,-2.61+.034*s,0,sign*.046,-.12);
       }
       scarf(.51+.14*b,.1*s);break;
     }
@@ -878,13 +1109,16 @@ function sample(id,t,rig,lift,beat) {
 }
 
 /** Generate independent local translation / quaternion tracks for a glTF skin. */
-export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD'}={}) {
+export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD',profile='human'}={}) {
   if (!Object.prototype.hasOwnProperty.call(DURATION,id)) throw new Error('Mouvement inconnu.');
   if (!Number.isFinite(speed)||speed<=0) throw new Error('Vitesse incorrecte.');
   const rig=measure(bones);
   rig.support=support;
   const plan=id==='combo'||id==='kick_combo'?sequence(id,pattern):null;
-  const duration=plan?.duration??DURATION[id];
+  const pace=profile==='ape'?{idle:2.91,walk:1.24,run:.78,sprint:.64}:
+    profile==='humanoid'?{idle:4.15,walk:1.41,run:.94,sprint:.71}:null;
+  if(pace&&Object.prototype.hasOwnProperty.call(pace,id))rig.gait=profile;
+  const duration=plan?.duration??pace?.[id]??DURATION[id];
   const frames=Math.ceil(duration*(id==='idle'?30:['jump','land','dodge','crouch','jump_forward','sprint','kick','kick_left','kick_combo'].includes(id)?100:60));
   const times=Float32Array.from({length:frames+1},(_,i)=>i*duration/frames/speed);
   const tracks=[];

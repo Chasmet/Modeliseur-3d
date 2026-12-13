@@ -12,7 +12,7 @@
 <main id="work">
   <header>
     <button id="back" class="soft" aria-label="Retour">←</button>
-    <div class="grow"><h1>Animation GLB</h1><p id="fileName">Studio local</p></div>
+    <div class="grow"><h1><button id="profile" aria-haspopup="dialog"><span id="profileName">Humain</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button></h1><p id="fileName">Studio local</p></div>
     <button id="combat" disabled>Coups</button>
     <button id="help" class="soft" aria-label="Aide et options d’import">?</button>
   </header>
@@ -26,7 +26,7 @@
     <canvas id="canvas" aria-label="Personnage en 3D. Glisse pour tourner et pince pour zoomer."></canvas>
     <div id="badge">Aperçu</div>
     <div class="float">
-      <button id="angle">Profil</button><button id="bones" aria-pressed="false" hidden>Squelette</button>
+      <button id="angle">Côté</button><button id="bones" aria-pressed="false" hidden>Squelette</button>
     </div>
     <button id="consoleStart" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6h10q4 0 5 10c0 3-2 4-5 1l-2-2H9l-2 2c-3 3-5 2-5-1Q3 6 7 6Z"/><path d="M5.5 11h5M8 8.5v5M15 12h.2M18 10h.2"/></svg>
@@ -69,21 +69,27 @@
     </footer>
   </section>
   <section id="recovery" hidden>
-    <h2>Vérifier la position</h2><p id="why"></p>
-    <div class="row"><button id="upright" class="soft">Redresser</button><button id="flip" class="soft">Pivoter</button><button id="face" class="soft">De face</button></div>
+    <div class="row heading"><h2 class="grow">Quel type de corps ?</h2><button id="cancelRig" class="soft">Annuler</button></div>
+    <button id="fitProfile" aria-haspopup="dialog"></button><p id="why"></p>
+    <div class="row"><button id="upright" class="soft">Redresser</button><button id="flip" class="soft">Pivoter</button><button id="face" class="soft">Tourner</button></div>
     <button id="assisted" class="primary">Essayer un squelette assisté</button>
-    <div class="row"><button id="retry" class="dark">Réessayer</button><button id="cancelRig" class="soft">Annuler</button></div>
+    <button id="retry" class="primary">Animer ce modèle</button>
   </section>
 </main>
 <div id="sheet" hidden>
   <section role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="row sheetTop"><h2 class="grow" id="sheetTitle"></h2><button class="soft" id="close" aria-label="Fermer">✕</button></div>
+    <div id="profilePanel" hidden>
+      <p class="sub" id="profileHint"></p>
+      <div id="families"></div>
+      <button id="newDemo" class="soft">Essayer un modèle du studio</button>
+    </div>
     <div id="helpPanel" hidden>
       <p>Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.</p>
       <button id="browse" class="dark">Autre sélecteur de fichiers</button>
       <p>Tout est coché au départ. Touche <b>Aucun</b> pour repartir de zéro, puis coche tes mouvements. La flèche de lecture joue un aperçu sans changer la sélection.</p>
       <p>Avec <b>Packs</b>, sélectionne plusieurs gestes en une seule fois. Avec <b>Manuel</b>, règle la vitesse de chaque animation et vérifie le squelette.</p>
-      <p>Utilise un bipède debout, bras et jambes dégagés. Un seul maillage triangulé, textures intégrées, GLB de 64 Mio maximum. Les vêtements peuvent se déformer.</p>
+      <p>Choisis le type de corps en haut. Présente le modèle de face, debout, pattes séparées et ailes ouvertes. Utilise un seul maillage triangulé et indexé, avec textures intégrées. Taille maximale de 64 Mio. Les ailes repliées et les membres collés peuvent se déformer.</p>
       <p>Avec Coups, règle les poings et les pieds séparément. Pour les exporter, coche Série poings ou Série pieds dans Action. Le pack Séries de coups sélectionne les deux.</p>
       <p>Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Le décor et les commandes restent dans la manette.</p>
       <p id="meta" class="sub"></p>
@@ -95,6 +101,7 @@
       <div id="sliders"></div>
       <label><input type="checkbox" id="lift" checked>Saut avec hauteur</label>
       <p class="sub">Désactive la hauteur si ton jeu gère déjà la trajectoire verticale. Le réglage agit sur la copie exportée et l’aperçu. La console conserve toujours un saut visible.</p>
+      <button id="reorient" class="soft" hidden>Revoir la position du modèle</button>
       <button id="defaultRig" class="soft">Valeurs de départ</button>
     </div>
     <div class="sheetBottom"><button class="primary" id="accept">Générer</button></div>

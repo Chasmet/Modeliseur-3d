@@ -12,7 +12,7 @@ const {bones,joints,weights}=rig, support=floorSamples(m.pos,joints,weights,bone
 const clip=(id,speed=1)=>makeClip(id,bones,{speed,lift:true,support});
 const all=writeGLB(m,rig,ids.map(id=>clip(id)),false);
 
-test('Les 50 actions restent lisibles sur le même maillage',()=>{
+test('Les 55 actions restent lisibles sur le même maillage',()=>{
   const result=inspect(all);
   assert.deepEqual(result.animations,ids);
   assert.equal(result.bones.length,20);
@@ -26,7 +26,7 @@ test('Réexport sélectif, sans doublon si les autres actions sont conservées',
   const only=inspect(writeGLB(prior,null,[clip('run',1.25)],false));
   assert.deepEqual(only.animations,['run']);
   const mixed=inspect(writeGLB(prior,null,[clip('run',1.25)],true));
-  assert.equal(mixed.animations.length,50);
+  assert.equal(mixed.animations.length,55);
   assert.deepEqual(new Set(mixed.animations),new Set(ids));
 });
 test('Le lecteur refuse les données tronquées ou étrangères',()=>{
@@ -35,8 +35,8 @@ test('Le lecteur refuse les données tronquées ou étrangères',()=>{
 });
 
 test('Les packs ne contiennent que des mouvements distincts et disponibles',()=>{
-  assert.equal(ids.length,50);
-  assert.equal(new Set(ids).size,50);
+  assert.equal(ids.length,55);
+  assert.equal(new Set(ids).size,55);
   for(const set of Object.values(packs)){
     const list=set.split(' ');
     assert.equal(new Set(list).size,list.length);
@@ -102,3 +102,96 @@ test('Les touches utilisent le bon intervalle du GLB, y compris à vitesse modif
     }
   }
 });
+
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {staticCopy} from './studio/codec.js';
+import {catalogue,profiles,fitsProfile,importedProfile,suggestProfile} from './studio/profiles.js';
+import {animalRig} from './studio/animal-rig.js';
+import {animalClip} from './studio/animal-motions.js';
+import {animalDemo} from './studio/animal-demo.js';
+
+function loopTrack(track){
+  const n=track.path==='rotation'?4:3,v=track.values;
+  const sign=n===4&&v[3]*v.at(-1)<0?-1:1;
+  for(let i=0;i<n;i++)assert.ok(Math.abs(v[i]-sign*v[v.length-n+i])<.0001)
+}
+test('Sept profils, choix explicite et détection du nom si possible',()=>{
+  assert.equal(Object.keys(profiles).length,7);
+  assert.equal(suggestProfile('Mon_Renard-03'),'quad');
+  assert.equal(suggestProfile('modèle 001','humanoid'),'humanoid');
+  assert.equal(suggestProfile('AIGLE bleu'),'bird');
+  assert.throws(()=>catalogue('constructor'));
+  assert.throws(()=>catalogue('__proto__'));
+  assert.ok(!fitsProfile(rig.bones,'bird'));
+  assert.ok(fitsProfile(rig.bones,'ape'));
+});
+for(const [profile,n] of Object.entries({quad:20,beast:20,bird:23,dragon:25})){
+  test('GLB complet, poses, packs et relecture · '+profile,async()=>{
+    const raw=inspect(animalDemo(profile));
+    const fit=animalRig(raw.pos,raw.index,profile);
+    const cat=catalogue(profile);
+    assert.ok(fitsProfile(fit.bones,profile));
+    assert.equal(cat.ids.length,n);
+    assert.ok(!cat.ids.includes('drive')&&!cat.ids.includes('punch_left'));
+    assert.equal(cat.ids.includes('fly'),['bird','dragon'].includes(profile));
+    for(const pack of Object.values(cat.packs))assert.ok(pack.split(' ').every(k=>cat.ids.includes(k)));
+    const actions=cat.ids.map(id=>animalClip(id,fit.bones,profile));
+    for(const c of actions){
+      assert.ok(c.tracks.some(t=>t.values.some((v,i)=>Math.abs(v-t.values[i%(t.path==='rotation'?4:3)])>.001)),c.name);
+      if(cat.cyclic.has(c.name))c.tracks.forEach(loopTrack)
+    }
+    const bytes=writeGLB(raw,fit,actions,false,profile),check=inspect(bytes);
+    assert.equal(importedProfile(check),profile);
+    assert.deepEqual(check.animations,cat.ids);
+    assert.deepEqual(check.pos,raw.pos);assert.deepEqual(check.index,raw.index);
+    const parsed=await new GLTFLoader().parseAsync(bytes,'');
+    assert.equal(parsed.animations.length,n);
+    for(const a of parsed.animations)assert.ok(a.duration>0&&a.validate());
+    const changed=animalClip('walk',check.bones,profile,{speed:1.75});
+    const second=inspect(writeGLB(check,null,[changed],true,profile));
+    assert.equal(importedProfile(second),profile);assert.equal(second.animations.length,n);
+    const stripped=staticCopy(second);
+    assert.equal(stripped.bones.length,0);assert.equal(stripped.animations.length,0);
+    assert.deepEqual(stripped.pos,raw.pos);assert.deepEqual(stripped.index,raw.index);
+    assert.equal(inspect(bytes).animations.length,n)
+  });
+}
+test('Une esquive à gauche et une à droite déplacent le bassin dans des sens opposés',()=>{
+  const read=id=>clip(id).tracks.find(t=>t.path==='translation').values;
+  const left=read('dodge_left'),right=read('dodge_right');
+  const i=Math.round((left.length/3-1)*.45)*3;
+  assert.ok(left[i]>.05&&right[i]<-.05);
+  for(let k=0;k<left.length;k+=3)assert.ok(Math.abs(left[k]+right[k])<.00001);
+  assert.equal(left[0],left.at(-3));assert.equal(right[0],right.at(-3))
+});
+test('Nages distinctes et cycliques, démarches du primate et du bipède massif',()=>{
+  const moved=(a,b)=>a.tracks.some(t=>{
+    const alt=b.tracks.find(u=>u.path===t.path&&u.bone===t.bone);
+    return alt&&t.values.some((v,i)=>Math.abs(v-alt.values[i])>.015)
+  });
+  const strokes=['swim','breaststroke','swim_idle','swim_dive'].map(id=>clip(id));
+  strokes.forEach((s,i)=>{s.tracks.forEach(loopTrack);if(i)assert.ok(moved(s,strokes[0]))});
+  for(const key of ['walk','run','sprint','idle']){
+    for(const profile of ['ape','humanoid']){
+      const altered=makeClip(key,bones,{profile,support});
+      assert.ok(moved(altered,clip(key)));
+      altered.tracks.forEach(loopTrack)
+    }
+  }
+});
+import {bipedDemo} from './studio/biped-demo.js';
+for(const profile of ['ape','humanoid']){
+  test('Démonstration bipède et conservation du profil · '+profile,async()=>{
+    const source=bipedDemo(profile),raw=inspect(source.buffer);
+    const {bones,joints,weights}=source.rig;
+    const support=floorSamples(raw.pos,joints,weights,bones);
+    const clips=ids.map(id=>makeClip(id,bones,{profile,support}));
+    const bytes=writeGLB(raw,source.rig,clips,false,profile);
+    const baked=inspect(bytes);
+    assert.deepEqual(baked.animations,ids);
+    assert.equal(importedProfile(baked),profile);
+    assert.deepEqual(baked.pos,raw.pos);
+    const parsed=await new GLTFLoader().parseAsync(bytes,'');
+    assert.ok(parsed.animations.every(a=>a.duration>0&&a.validate()))
+  });
+}

@@ -3,14 +3,20 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {robot} from './robot.js';
-import {inspect,writeGLB} from './codec.js';
+import {inspect,writeGLB,staticCopy} from './codec.js';
+import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile} from './profiles.js';
+import {buildPicker,orientationHint} from './picker.js';
+import {animalRig} from './animal-rig.js';
+import {animalClip} from './animal-motions.js';
+import {animalDemo} from './animal-demo.js';
+import {bipedDemo} from './biped-demo.js';
 import {autoRig} from './rig.js';
 import {makeClip,floorSamples} from './motions.js';
 import {editSeries,readSeries} from './combat.js';
 import {openConsole} from './console.js';
 
 const $=id=>document.getElementById(id);
-import {groups,ids,titles,cyclic,packs,matches} from './catalog.js';
+let {groups,ids,titles,cyclic,packs,matches}=catalogue('human');
 import {orient} from './orient.js';
 const native=window.StudioAndroid;
 const initial={shoulder:0,hip:0,knee:0,width:1};
@@ -43,7 +49,7 @@ function busy(msg=''){
 function error(e){
   console.warn(e);
   const known=e&&typeof e.message==='string'&&e.message.length<=185;
-  notice(known?e.message:'Impossible de préparer ce fichier. Essaie un bipède debout au format GLB.')
+  notice(known?e.message:'Impossible de préparer ce fichier. Vérifie le type de corps et la position du modèle.')
 }
 function forgetURL(){
   if(url)URL.revokeObjectURL(url);
@@ -68,11 +74,15 @@ function resize(){
 }
 function rotate(profile){
   if(!orbit)return;
-  side=profile;$('angle').textContent=side?'Face':'Profil';
+  side=profile;$('angle').textContent=side?'Trois quarts':'Côté';
   // Center the model above the console button.
-  const range=Math.max(4.05,3.8/camera.aspect);
-  camera.position.set(profile?range:range*.38,1.34,profile?0:range*.925);
-  orbit.target.set(0,.76,0);orbit.update();draw()
+  const animal=isAnimal(project?.profile),wide=hasWings(project?.profile);
+  const height=animal?project.height:1.8;
+  const range=animal?Math.max(wide?4.3:3.85,(wide?5.5:4.7)/camera.aspect):Math.max(4.05,3.8/camera.aspect);
+  const yaw=profile?Math.PI/2:wide?.47:animal?.9:.39;
+  const focal=height*(wide?.52:.43);
+  camera.position.set(range*Math.sin(yaw),focal+(animal?1.18:.57),range*Math.cos(yaw));
+  orbit.target.set(0,focal,0);orbit.update();draw()
 }
 function initScene(){
   renderer=new T.WebGLRenderer({canvas:$('canvas'),antialias:true,alpha:true,powerPreference:'low-power'});
@@ -158,6 +168,8 @@ function playList(){
   select(queue.shift())
 }
 function buildList(){
+  sections.length=0;buttons.clear();
+  $('selection').replaceChildren();$('presets').replaceChildren();
   for(const [name,items] of Object.entries(groups)){
     const root=document.createElement('div'),label=document.createElement('span'),toggle=document.createElement('button');
     root.className='section';root.append(label,toggle);$('selection').append(root);
@@ -244,7 +256,11 @@ function frameModel(p){
   pivot.position.set(0,0,0);pivot.scale.setScalar(1);
   model.updateMatrixWorld(true);
   const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3());
-  const scale=1.8/Math.max(.00001,box.max.y-box.min.y);
+  const size=box.getSize(new T.Vector3());
+  const scale=isAnimal(p.profile)
+    ? Math.min(1.7/Math.max(size.y,.00001),2.64/Math.max(.00001,size.x,size.z))
+    : 1.8/Math.max(.00001,size.y);
+  p.height=size.y*scale;
   pivot.add(model);pivot.scale.setScalar(scale);pivot.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
   model.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false});
   mixer=new T.AnimationMixer(model);mixer.addEventListener('finished',()=>{
@@ -258,21 +274,24 @@ function frameModel(p){
   helper=new T.SkeletonHelper(model);
   helper.material.depthTest=false;helper.material.transparent=true;helper.renderOrder=10;
   helper.setColors(new T.Color(0xffc258),new T.Color(0x75ffd0));helper.visible=p.show;scene.add(helper);press($('bones'),p.show);
+  showProfile(p.profile);
   $('fileName').textContent=p.name+' · '+p.bones.length+' articulations';
-  $('meta').textContent=num(p.m.index.length/3)+' triangles · '+(p.demo?'Robot d’essai':p.rig?'Squelette estimé':'Squelette importé');
+  $('meta').textContent=num(p.m.index.length/3)+' triangles · '+(p.demo?'Modèle d’essai':p.rig?'Squelette estimé':'Squelette importé');
   $('combat').disabled=$('consoleStart').disabled=false;count();
   select(active);rotate(side)
 }
 function make(p,id,speed=1,lift=p.lift,config=p.combat){
+  if(isAnimal(p.profile))return animalClip(id,p.bones,p.profile,{speed,lift});
   const pattern=id==='combo'?config.punch:id==='kick_combo'?config.kick:undefined;
-  return makeClip(id,p.bones,{speed,lift,support:p.support,pattern})
+  return makeClip(id,p.bones,{speed,lift,support:p.support,pattern,profile:p.profile})
 }
 function closeRecovery(){
   if(!recovery)return;
   const r=recovery;recovery=null;scene.remove(r.root);release(r.root);
-  $('work').classList.remove('recover');$('panel').hidden=false;$('recovery').hidden=true;
+  $('work').classList.remove('recover');$('panel').hidden=false;$('recovery').hidden=true;resize();
   pivot.visible=true;
   if(project){
+    showProfile(project.profile);
     if(helper)helper.visible=project.show;
     $('fileName').textContent=project.name+' · '+project.bones.length+' articulations';
     $('badge').textContent=titles[active]
@@ -283,61 +302,118 @@ function placeRaw(){
   const r=recovery;if(!r)return;
   r.root.rotation.set(r.x*Math.PI/2,r.y*Math.PI/2,r.z*Math.PI/2,'YZX');
   r.root.position.set(0,0,0);r.root.scale.setScalar(1);
-  const b=new T.Box3().setFromObject(r.root),s=1.84/Math.max(...b.getSize(new T.Vector3()).toArray(),.00001);
+  const b=new T.Box3().setFromObject(r.root),size=b.getSize(new T.Vector3());
+  const s=Math.min(1.86/Math.max(size.y,.00001),2.02*camera.aspect/Math.max(size.x,.00001),
+    3.65/Math.max(size.z,.00001));
   r.root.scale.setScalar(s);
   const c=b.getCenter(new T.Vector3());r.root.position.set(-c.x*s,-b.min.y*s,-c.z*s);
-  camera.fov=36;camera.updateProjectionMatrix();camera.position.set(0,1.05,4.2);
-  orbit.target.set(0,.92,0);orbit.update();draw()
+  camera.fov=36;camera.updateProjectionMatrix();
+  const focus=size.y*s*.51;
+  camera.position.set(0,focus+.18,4.2+size.z*s*.34);
+  orbit.target.set(0,focus,0);orbit.update();draw()
 }
-async function recover(m,name,e,key){
+function showProfile(profile){
+  const title=profiles[profile].title;
+  $('profileName').textContent=title;
+  $('profile').setAttribute('aria-label','Type de corps · '+title);
+  $('combat').hidden=isAnimal(profile)||!!recovery;
+  if(recovery){
+    $('fitProfile').textContent=title;
+    $('why').textContent=orientationHint(profile,recovery.replace);
+    $('retry').textContent=recovery.replace?'Créer une copie et animer':'Animer ce modèle';
+    $('assisted').hidden=true
+  }
+}
+let demoPicker=false;
+function openProfiles(demos=false){
+  demoPicker=demos;
+  const profile=recovery?.profile??project?.profile??'human';
+  for(const b of $('families').querySelectorAll('button'))press(b,b.dataset.profile===profile);
+  $('profileHint').textContent=demos?'Choisis un modèle d’essai. Tu pourras ensuite importer ton propre GLB.':
+    recovery?'Choisis le corps du modèle que tu viens d’ouvrir.':'Choisis le corps pour adapter la liste, les articulations et la manette.';
+  $('newDemo').hidden=demos||!!recovery;
+  openSheet('profile')
+}
+function chooseProfile(profile){
+  closeSheet();
+  if(demoPicker){prepare(null,profiles[profile].demo,null,null,profile);return}
+  if(recovery){
+    recovery.profile=profile;showProfile(profile);return
+  }
+  if(!project)return;
+  if(profile===project.profile){resume();return}
+  // Keep the imported source. Only demo models can switch mesh automatically.
+  prepare(()=>null,project.name,null,null,profile,true)
+}
+async function recover(m,name,profile,key,replace=false){
   const asset=await new GLTFLoader().parseAsync(m.bin.buffer,'');
   if(key!==pending){release(asset.scene);return}
   closeRecovery();const root=new T.Group();root.add(asset.scene);scene.add(root);
-  recovery={root,m,name,x:0,y:0,z:0};
+  recovery={root,m,name,profile,replace,x:0,y:0,z:0};
   $('work').classList.add('recover');$('panel').hidden=true;$('recovery').hidden=false;
-  $('fileName').textContent=name+' · GLB ouvert';$('badge').textContent='Position à vérifier';
-  $('why').textContent=e.message;$('assisted').hidden=!e.assisted;
+  $('fileName').textContent=name+' · GLB ouvert';$('badge').textContent='Orientation';
+  showProfile(profile);
   pivot.visible=false;if(helper)helper.visible=false;
-  placeRaw()
+  $('recovery').scrollTop=0;resize();placeRaw()
 }
 function retry(assisted){
   const r=recovery;
-  if(r)prepare(()=>null,r.name,null,{r,assisted})
+  if(r)prepare(()=>null,r.name,null,{r,assisted},r.profile)
 }
-async function prepare(input,name,opts=null,retryPose=null){
-  const key=++pending;
-  const demo=!input,redo=!!opts;
-  stopQueue();pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du personnage…');
+async function prepare(input,name,opts=null,retryPose=null,preferred=null,changeBody=false){
+  const key=++pending,demo=!input,redo=!!opts;
+  stopQueue();pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du modèle…');
   try{
     await nextPaint();if(key!==pending)return;
-    const fixture=demo?robot():null;
     const r=retryPose?.r;
-    const m=r?orient(r.m,r.x,r.y,r.z):redo?project.m:inspect(fixture?.buffer??await input());
+    let profile=preferred??project?.profile??'human';
+    const fixture=demo&&!isAnimal(profile)?(profile==='human'?robot():bipedDemo(profile)):null;
+    let m=r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
+      inspect(demo?(fixture?.buffer??animalDemo(profile)):await input());
     if(key!==pending)return;
+    if(!redo&&!demo&&!r){
+      // A tagged GLB restores its actual body type. A static mesh always
+      // gets an orientation preview before any vertex weights are assigned.
+      const inferred=importedProfile(m);
+      if(!changeBody&&!inferred&&profile==='human')profile=suggestProfile(name,profile);
+      if(!changeBody&&inferred){
+        profile=!m.doc.asset.extras?.sync30Profile&&fitsProfile(m.bones,profile)?profile:inferred
+      }
+      const replace=!!m.bones.length&&!fitsProfile(m.bones,profile);
+      if(replace||(!m.bones.length&&!changeBody)){
+        await recover(replace?staticCopy(m):m,name,profile,key,replace);
+        return
+      }
+    }
+    const cat=catalogue(profile);
     busy('Préparation des articulations…');await nextPaint();if(key!==pending)return;
     const adjust=opts?.adjust||{...initial};
     if(retryPose?.assisted||(redo&&project.rig?.assisted))adjust.assisted=true;
     let rig;
-    try{rig=redo&&project.demo?project.rig:fixture?.rig??(m.bones.length?null:autoRig(m.pos,m.index,adjust))}
-    catch(e){
+    try{
+      rig=redo&&project.demo&&!isAnimal(profile)?project.rig:
+        fixture?.rig??(m.bones.length?null:isAnimal(profile)?animalRig(m.pos,m.index,profile,adjust):autoRig(m.pos,m.index,adjust))
+    }catch(e){
       if(e.name!=='RigPoseError'||redo)throw e;
-      if(r){$('why').textContent=e.message;$('assisted').hidden=!e.assisted}
-      else await recover(m,name,e,key);
+      if(!r)await recover(m,name,profile,key);
+      if(key===pending){$('why').textContent=e.message;$('assisted').hidden=!e.assisted}
       return
     }
     const bones=rig?.bones??m.bones;
     const data=rig??m.skinData;
-    const support=floorSamples(m.pos,data?.joints,data?.weights,bones);
-    const p={m,rig,bones,support,adjust,combat:redo?project.combat:readSeries(m.doc.animations),name,demo:redo?project.demo:demo,lift:opts?.lift??true,
-      show:rig?.assisted||redo&&project.show,speed:redo?project.speed:Object.fromEntries(ids.map(k=>[k,1]))};
-    busy('Préparation des '+ids.length+' animations…');await nextPaint();if(key!==pending)return;
-    // Always use the checked local document, never resolve URIs supplied by a file.
-    const all=ids.map(id=>make(p,id));
-    const buffer=writeGLB(m,rig,all,false);
+    const support=isAnimal(profile)?null:floorSamples(m.pos,data?.joints,data?.weights,bones);
+    const similar=changeBody&&ids.join(' ')===cat.ids.join(' ');
+    const p={m,rig,bones,support,profile,adjust,combat:redo||similar?project.combat:readSeries(m.doc.animations),
+      name,demo:redo?project.demo:demo,lift:opts?.lift??(similar?project.lift:true),
+      show:!!(rig?.assisted||redo&&project.show),
+      speed:redo||similar?project.speed:Object.fromEntries(cat.ids.map(k=>[k,1]))};
+    busy('Préparation des '+cat.ids.length+' animations…');await nextPaint();if(key!==pending)return;
+    const all=cat.ids.map(id=>make(p,id));
+    const buffer=writeGLB(m,rig,all,false,profile);
     const instance=await new GLTFLoader().parseAsync(buffer,'');
     if(key!==pending){release(instance.scene);return}
     p.clips=new Map(instance.animations.map(c=>[c.name,c]));
-    if(ids.some(id=>!p.clips.get(id)?.tracks?.length)){release(instance.scene);throw new Error('Un aperçu est incomplet.')}
+    if(cat.ids.some(id=>!p.clips.get(id)?.tracks?.length)){release(instance.scene);throw new Error('Un aperçu est incomplet.')}
     p.bindings=new Map();
     for(const src of all){
       const loaded=p.clips.get(src.name);
@@ -346,11 +422,16 @@ async function prepare(input,name,opts=null,retryPose=null){
     p.model=instance.scene;
     closeRecovery();
     if(!redo){
-      active='run';side=false;selection=new Set(ids);$('keep').checked=false;
-      search(false);switchTab(!!rig?.assisted);
+      ({groups,ids,titles,cyclic,packs,matches}=cat);
+      if(!similar){
+        active=hasWings(profile)?'fly':isAnimal(profile)?'walk':'run';side=false;
+        selection=new Set(ids);$('keep').checked=false;
+      }
+      buildList();search(false);switchTab(!!rig?.assisted)
     }
     forgetURL();frameModel(p);
-    if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Manuel, puis Ajuster.',true)
+    if(rig?.warning)notice(rig.warning,true);
+    else if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Manuel, puis Ajuster.',true)
   }catch(e){if(key===pending)error(e)}
   finally{if(key===pending)busy()}
 }
@@ -422,7 +503,7 @@ async function launch(){
     const model=clone(project.model);
     const clips=[...project.clips.values()].map(consoleClip);
     $('console').hidden=false;document.body.classList.add('locked');
-    controller=openConsole({host:$('console'),model,clips,onExit:stopConsole,combat:project.combat,onCombat:tuneCombat});
+    controller=openConsole({host:$('console'),model,clips,profile:project.profile,labels:titles,loops:cyclic,bones:project.bones,onExit:stopConsole,combat:project.combat,onCombat:tuneCombat});
     $('work').hidden=true
   }catch(e){
     $('console').hidden=true;document.body.classList.remove('locked');select(active);error(e)
@@ -432,15 +513,19 @@ function closeSheet(){
   mode='';$('sheet').hidden=true;document.body.classList.remove('locked');count()
 }
 function openSheet(type){
-  if(!project&&type!=='help')return;
+  if(!project&&type!=='help'&&type!=='profile')return;
   stopQueue();pause();mode=type;
+  $('profilePanel').hidden=type!=='profile';
   $('helpPanel').hidden=type!=='help';$('adjustments').hidden=type!=='adjust';
   $('packsPanel').hidden=type!=='packs';$('accept').parentNode.hidden=type!=='adjust';
-  $('sheetTitle').textContent=({help:'Aide et import',adjust:'Ajuster le personnage',packs:'Sélections rapides'})[type];
+  $('sheetTitle').textContent=({profile:demoPicker?'Modèles d’essai':'Type de corps',help:'Aide et import',adjust:'Ajuster le personnage',packs:'Sélections rapides'})[type];
   $('sheet').hidden=false;document.body.classList.add('locked');$('sheet').firstElementChild.scrollTop=0;
   if(type==='adjust'){
-    const manual=!!project.rig&&!project.demo;
+    const manual=!!project.rig&&(!project.demo||isAnimal(project.profile));
+    $('reorient').hidden=project.demo||!!project.m.bones.length;
+    $('defaultRig').hidden=!manual;
     $('rigHelp').textContent=manual?'Décale les articulations selon la hauteur du modèle. La largeur règle l’écartement entre les deux épaules.':'Les articulations de ce modèle sont déjà définies. Importe un GLB statique pour ajuster ses repères.';
+    if(manual&&isAnimal(project.profile))$('rigHelp').textContent='Ajuste les pattes et le corps, puis vérifie la pose avec le bouton Squelette.';
     $('sliders').hidden=!manual;
     for(const k of Object.keys(sliders)){$(k).value=Math.round(project.adjust[k]*100);$(k).oninput()}
     $('lift').checked=project.lift;$('accept').disabled=false;$('accept').textContent='Appliquer et revoir en 3D'
@@ -448,7 +533,7 @@ function openSheet(type){
 }
 function exportBuffer(p){
   const clips=namesFor(selection).map(id=>make(p,id,p.speed[id]));
-  const buffer=writeGLB(p.m,p.rig,clips,$('keep').checked);
+  const buffer=writeGLB(p.m,p.rig,clips,$('keep').checked,p.profile);
   const check=inspect(buffer);
   if(!check.bones.length||clips.some(({name})=>!check.animations.includes(name))||check.index.length!==p.m.index.length)
     throw new Error('Fichier incomplet. Export annulé.');
@@ -481,7 +566,11 @@ async function generate(){
   }catch(e){native?.cancel();busy();error(e)}
 }
 function startUI(){
-  buildList();
+  buildPicker($('families'),chooseProfile);
+  $('profile').onclick=()=>openProfiles(!recovery&&!!project?.demo);
+  $('fitProfile').onclick=()=>openProfiles();
+  $('newDemo').onclick=()=>openProfiles(true);
+  $('reorient').onclick=()=>{closeSheet();prepare(()=>project.m.bin.buffer,project.name)};
   $('auto').onclick=()=>switchTab(false);
   $('manual').onclick=()=>switchTab(true);
   $('searchButton').onclick=()=>search($('search').hidden);
@@ -538,7 +627,7 @@ function startUI(){
     const adjust=Object.fromEntries(Object.keys(initial).map(k=>[k,Number($(k).value)/100]));
     closeSheet();prepare(()=>null,project.name,{adjust,lift:$('lift').checked})
   };
-  $('demo').onclick=()=>{closeSheet();prepare(null,'Robot')};
+  $('demo').onclick=()=>{closeSheet();prepare(null,'Robot',null,null,'human')};
   $('back').hidden=!native;
   $('back').onclick=()=>{if(!window.studioBack())native?.back()};
   document.addEventListener('visibilitychange',()=>document.hidden?window.studioPause():window.studioResume());
