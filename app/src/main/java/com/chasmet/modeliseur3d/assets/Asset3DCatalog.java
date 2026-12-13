@@ -29,9 +29,9 @@ public final class Asset3DCatalog {
     public static final String OBJECTS = "Objets";
 
     private static final String RAW =
-            "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/";
+            "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/";
     private static final String SOURCE =
-            "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/";
+            "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/";
 
     private static final String[] CHARACTER_NAMES = {
             "Capitaine pirate", "Pirate sabreur", "Pirate tireur",
@@ -252,45 +252,45 @@ public final class Asset3DCatalog {
     private static void addOfficialAssets(List<Asset3DItem> assets) {
         assets.add(official("rigged_simple", "Personnage articulé simple",
                 CHARACTERS, "Personnage avec squelette et animation.",
-                "CC BY 4.0", "Cesium", "RiggedSimple", true));
+                "CC BY 4.0", "Cesium (2017)", "RiggedSimple", true));
         assets.add(official("rigged_figure", "Personnage articulé complet",
                 CHARACTERS, "Silhouette humanoïde avec armature et animation.",
-                "CC BY 4.0", "Cesium", "RiggedFigure", true));
+                "CC BY 4.0", "Cesium (2017)", "RiggedFigure", true));
         assets.add(official("recursive_skeletons", "Personnages squelettés",
                 CHARACTERS, "Plusieurs structures de squelette animées.",
-                "CC BY 4.0", "Cesium / Fran Calvente / DGG",
+                "CC BY 4.0", "SharpGLTF (2021), Vicente Penades; Cesium (2017), as credited by Khronos",
                 "RecursiveSkeletons", true));
         assets.add(official("fox_animated", "Renard animé", ANIMALS,
                 "Renard avec animations observation, marche et course.",
-                "CC0 + CC BY 4.0", "PixelMannen / tomkranis / AsoboStudio",
+                "CC0 + CC BY 4.0", "PixelMannen (model, 2014); tomkranis (rigging/animation, 2014); AsoboStudio and scurest (glTF conversion, 2017)",
                 "Fox", true));
         assets.add(official("toy_car", "Voiture jouet détaillée", VEHICLES,
                 "Voiture complète avec matériaux modernes.",
-                "CC0 1.0", "Adobe", "ToyCar", false));
+                "CC0 1.0", "Guido Odendahl (initial model); Eric Chadwick (extensions and scene composition), 2020", "ToyCar", false));
         assets.add(official("simple_instancing", "Décor avec objets répétés",
                 NATURE, "Scène légère utilisant plusieurs instances.",
-                "CC0 1.0", "Marco Hutter", "SimpleInstancing", false));
+                "CC0 1.0", "Marco Hutter (2023)", "SimpleInstancing", false));
         assets.add(official("alpha_blend_scene", "Décor transparences", WATER,
                 "Scène de référence pour surfaces transparentes.",
-                "CC BY 4.0", "Analytical Graphics / Ed Mackey",
+                "CC BY 4.0", "Analytical Graphics, Inc. (2018); Ed Mackey",
                 "AlphaBlendModeTest", false));
         assets.add(official("animated_colors_cube", "Cube couleurs animées",
                 OBJECTS, "Animation de couleurs pour effets magiques.",
-                "CC0 1.0", "Ed Mackey", "AnimatedColorsCube", true));
+                "CC0 1.0", "Ed Mackey (2024)", "AnimatedColorsCube", true));
         assets.add(official("box_animated", "Caisse animée", OBJECTS,
                 "Boîte avec rotation et translation animées.",
-                "CC BY 4.0", "Cesium", "BoxAnimated", true));
+                "CC BY 4.0", "Cesium (2017)", "BoxAnimated", true));
         assets.add(official("cube_visibility", "Cube apparition et disparition",
                 OBJECTS, "Objet animé utilisant la visibilité des nœuds.",
-                "CC0 1.0", "Aaron Franke / Khronos Group",
+                "CC0 1.0", "Khronos Group (2025); Aaron Franke",
                 "CubeVisibility", true));
         assets.add(official("box_vertex_colors", "Caisse colorée légère",
                 OBJECTS, "Objet très léger avec couleurs intégrées au maillage.",
-                "CC0 1.0", "Marco Hutter", "BoxVertexColors", false));
+                "CC0 1.0", "Marco Hutter (2023)", "BoxVertexColors", false));
         assets.add(official("clearcoat_car_paint",
                 "Matériau peinture automobile", OBJECTS,
                 "Boule de démonstration avec peinture brillante.",
-                "CC0 1.0", "Eric Chadwick", "ClearCoatCarPaint", false));
+                "CC0 1.0", "Eric Chadwick (2023)", "ClearCoatCarPaint", false));
     }
 
     private static void addGeneratedSeries(
