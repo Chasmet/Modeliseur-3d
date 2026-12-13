@@ -1,7 +1,6 @@
 <resources>
     <string name="settings_heading">Sync Configurações</string>
     <string name="settings_version">Sync3D · Versão %1$s</string>
-    <string name="settings_mcp">Sync Link · Conexão e servidor MCP</string>
     <string name="settings_license">Sync Licença · Compra vitalícia e restauração</string>
     <string name="settings_credits">Sync Créditos · Tecnologias e licenças</string>
     <string name="settings_attribution">Sync 30 Numérique\nSync Photo, Sync Volume e Sync Fusion usam TripoSR (Tripo AI e Stability AI).</string>
