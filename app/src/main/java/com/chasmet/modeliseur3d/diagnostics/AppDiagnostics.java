@@ -4,7 +4,6 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.os.*;
 import com.chasmet.modeliseur3d.update.UpdateManager;
-import com.chasmet.modeliseur3d.mcp.*;
 import java.io.*;
 import java.security.MessageDigest;
 import java.util.Locale;
@@ -22,9 +21,7 @@ public final class AppDiagnostics {
         Runtime runtime=Runtime.getRuntime();out.append(String.format(Locale.FRANCE,"Mémoire application : %.0f / %.0f Mio · espace libre : %.0f Mio\n",(runtime.totalMemory()-runtime.freeMemory())/1048576.0,runtime.maxMemory()/1048576.0,c.getFilesDir().getUsableSpace()/1048576.0));
         ActivityManager manager=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
         if(manager!=null){ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();manager.getMemoryInfo(info);out.append("Pression mémoire Android : ").append(info.lowMemory?"ÉLEVÉE":"normale").append("\n");}
-        out.append("MCP : ").append(McpConnectionService.enabled(c)?"activé":"désactivé").append(" · transport ").append(PhoneMcpSettings.direct(c)?"direct téléphone":"relais").append("\n");
-        out.append("État MCP : ").append(DiagnosticLog.sanitize(McpConnectionService.status(c))).append("\n");
-        out.append("Accès ChatGPT : ").append(PhoneMcpSettings.prefs(c).getLong("external_client",0)>0?"accès authentifié observé":"non confirmé par ce diagnostic local").append("\n");
+        out.append("Atelier local hors ligne\n");
         out.append("Mises à jour : Google Play uniquement\n");
         out.append("Moteurs embarqués — ").append(verify?"contrôle SHA-256":"présence seulement").append(" :\n");
         for(int i=0;i<MODELS.length;i++){
