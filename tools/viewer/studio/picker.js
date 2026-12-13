@@ -30,9 +30,9 @@ export function buildPicker(root,choose){
   }
 }
 export function orientationHint(profile,replace){
-  const front='Place le modèle de face, tête en haut. ';
+  const front=t('Place le modèle de face, tête en haut.')+' ';
   const body=isMarine(profile)?'Oriente le museau vers toi, le dos en haut et les nageoires écartées. Pour la pieuvre, étale les bras.':
     isMechanical(profile)?'Présente l’avant vers toi, roues ou coque en bas. Les pièces mobiles doivent être distinctes.':hasWings(profile)?'Les ailes doivent être déployées et les pattes visibles.':isAnimal(profile)?
     'Les quatre pattes doivent être séparées, au sol.':'Dégage les bras et les jambes.';
-  return (isMarine(profile)||isMechanical(profile)?'':front)+body+(replace?' La copie aura un nouveau squelette, sans les anciennes animations. Ton original reste intact.':'')
+  return (isMarine(profile)||isMechanical(profile)?'':front)+t(body)+(replace?' '+t('La copie aura un nouveau squelette, sans les anciennes animations. Ton original reste intact.'):'')
 }
