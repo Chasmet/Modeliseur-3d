@@ -156,9 +156,44 @@ public final class TripoDetailAndroidTest {
             assertEquals(2,((Spinner)ReflectionHelpers.getField(activity,"quality")).getSelectedItemPosition());assertTrue(((CheckBox)ReflectionHelpers.getField(activity,"assistDetail")).isChecked());assertNotNull(ReflectionHelpers.getField(activity,"detailRegion"));assertTrue(app.getSharedPreferences("offline_workshop",0).getBoolean("assistDetail",false));
             CheckBox face=ReflectionHelpers.getField(activity,"faceRelief");
             assertTrue(face.isChecked());assertTrue(face.isEnabled());
+            CheckBox head=ReflectionHelpers.getField(activity,"headCompletion");
+            assertEquals("Crâne et profils · oreilles estimées",head.getText().toString());
+            assertEquals(View.VISIBLE,head.getVisibility());
+            assertTrue(head.isChecked());assertTrue(head.isEnabled());
+            head.performClick();
+            assertFalse(app.getSharedPreferences("offline_workshop",0).getBoolean("headCompletion",true));
+            face.performClick();
+            assertEquals(View.GONE,head.getVisibility());assertFalse(head.isEnabled());
+            face.performClick();
+            assertFalse(head.isChecked());assertTrue(head.isEnabled());
+            SeekBar strength=ReflectionHelpers.getField(activity,"detailStrength");
+            strength.setProgress(0);assertFalse(head.isEnabled());
+            strength.setProgress(70);assertTrue(head.isEnabled());
+            head.performClick();
+            assertTrue(app.getSharedPreferences("offline_workshop",0).getBoolean("headCompletion",false));
             CheckBox assist=ReflectionHelpers.getField(activity,"assistDetail");
             assist.performClick();assertFalse(face.isEnabled());
+            assertEquals(View.GONE,head.getVisibility());assertFalse(head.isEnabled());
         }finally{source.delete();}
+    }
+    @Test public void headCompletionRespectsTheSavedChoiceAndRequiresASingleImage()throws Exception{
+        var app=RuntimeEnvironment.getApplication();
+        var prefs=app.getSharedPreferences("offline_workshop",0);
+        prefs.edit().putString("detailRegion","[0.2,0.2,0.8,0.8]").putBoolean("assistDetail",true)
+                .putBoolean("faceRelief",true).putBoolean("headCompletion",false).putInt("detailStrength",70).commit();
+        Intent launch=new Intent(app,Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_SINGLE_IMAGE,true);
+        try(var controller=Robolectric.buildActivity(Offline3DActivity.class,launch).setup()){
+            Offline3DActivity activity=controller.get();
+            shadowOf(Looper.getMainLooper()).idle();
+            CheckBox head=ReflectionHelpers.getField(activity,"headCompletion");
+            assertTrue(head.isEnabled());assertFalse(head.isChecked());
+        }
+        Intent four=new Intent(app,Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_FUSION_360,true);
+        try(var controller=Robolectric.buildActivity(Offline3DActivity.class,four).setup()){
+            shadowOf(Looper.getMainLooper()).idle();
+            CheckBox head=ReflectionHelpers.getField(controller.get(),"headCompletion");
+            assertEquals(View.GONE,head.getVisibility());assertFalse(head.isEnabled());
+        }finally{prefs.edit().clear().commit();}
     }
     @Test public void powerfulPhoneGetsMoreCpuThreadsButMemoryPressureKeepsTheSafeBudget(){
         long gb=1024L*1024*1024,mb=1024L*1024;

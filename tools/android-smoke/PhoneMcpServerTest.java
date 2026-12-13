@@ -62,10 +62,33 @@ public class PhoneMcpServerTest {
         JSONObject created=tool("create_model_from_images",new JSONObject().put("images",new JSONArray().put(image())).put("detail_region",region).put("detail_strength",.65).put("face_relief",true));
         JSONObject options=store.get(created.getString("primary_model_id")).getJSONObject("options");assertEquals(region.toString(),options.getJSONArray("detail_region").toString());assertEquals(.65,options.getDouble("detail_strength"),1e-6);
         assertTrue(options.getBoolean("face_relief"));
+        assertFalse(options.optBoolean("head_completion",false));
         int before=store.listing().getJSONArray("commands").length();
         JSONObject args=new JSONObject().put("images",new JSONArray().put(image())).put("detail_region",new JSONArray().put(.8).put(.2).put(.3).put(.5));
         String call=new JSONObject().put("jsonrpc","2.0").put("id",1).put("method","tools/call").put("params",new JSONObject().put("name","create_model_from_images").put("arguments",args)).toString();
         assertTrue(new String(request("POST",path,call,"",false),StandardCharsets.UTF_8).contains("-32602"));assertEquals(before,store.listing().getJSONArray("commands").length());
+    }
+    @Test public void headCompletionIsOptInAndRequiresFaceReliefBeforeQueueing()throws Exception{
+        assertTrue(tool("application_capabilities",new JSONObject()).getBoolean("head_completion"));
+        JSONArray region=new JSONArray().put(.25).put(.15).put(.75).put(.45);
+        JSONObject args=new JSONObject().put("images",new JSONArray().put(image())).put("detail_region",region)
+                .put("face_relief",true).put("head_completion",true);
+        JSONObject created=tool("create_model_from_images",args);
+        JSONObject options=store.get(created.getString("primary_model_id")).getJSONObject("options");
+        assertTrue(options.getBoolean("face_relief"));assertTrue(options.getBoolean("head_completion"));
+        int before=store.listing().getJSONArray("commands").length();
+        for(JSONObject invalid:new JSONObject[]{
+                new JSONObject(args.toString()).put("face_relief",false),
+                new JSONObject(args.toString()).put("head_completion","true"),
+                new JSONObject(args.toString()).put("detail_region",(Object)null)}){
+            String call=new JSONObject().put("jsonrpc","2.0").put("id",1).put("method","tools/call")
+                    .put("params",new JSONObject().put("name","create_model_from_images").put("arguments",invalid)).toString();
+            String reply=new String(request("POST",path,call,"",false),StandardCharsets.UTF_8);
+            assertTrue(reply,reply.contains("-32602"));
+        }
+        assertThrows(IOException.class,()->store.create(args.getJSONArray("images"),"triposr","precise",
+                true,region,.7f,false,true));
+        assertEquals(before,store.listing().getJSONArray("commands").length());
     }
     @Test public void localMcpDefaultsToTheManualPrecisePipelineAndKeepsPngAlpha() throws Exception {
         assertEquals("2025-06-18",rpc("initialize",new JSONObject().put("protocolVersion","2025-06-18")).getString("protocolVersion"));

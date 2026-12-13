@@ -1,4 +1,9 @@
-# Modéliseur 3D 6.8.0 · Relief du visage hors ligne
+# Modéliseur 3D 6.9.0 · Crâne et profils hors ligne
+
+**TripoSR avec une photo** — Touche **Améliorer un visage / détail**, cadre un visage de face et choisis **Visage**. La nouvelle option avancée **Crâne et profils · oreilles estimées** complète le relief du visage à partir du volume 3D existant. Les parties cachées restent approximatives. Le traitement peut être désactivé séparément. [Réglage, limites et tests](docs/TRIPO_PROFILS_690.md).
+
+## Relief du visage de la 6.8.0
+
 
 **Nouveau dans 1 photo** — Touche **Améliorer un visage / détail**, cadre un visage de face et choisis **Visage**. Le calcul local combine les 468 repères de Face Mesh, TripoSR et Depth Anything V2. Pour une autre zone, choisis **Autre détail**. [Fonctionnement et contrôles](docs/TRIPO_VISAGE_680.md).
 
