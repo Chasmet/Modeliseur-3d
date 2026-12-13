@@ -1,0 +1,91 @@
+name: Sync3D - Audit du bundle de test
+on:
+  push:
+    branches: [work/sync3d-play]
+    paths:
+      - '.github/workflows/sync3d-package-audit.yml'
+      - 'app/build.gradle'
+      - 'tools/offline-models/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sync3d-package-audit
+  cancel-in-progress: true
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/work/sync3d-play'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/offline-models/requirements.txt
+      - run: python -m pip install -r tools/offline-models/requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/assets/models/triposr_encoder_int4.onnx
+            app/src/main/assets/models/triposr_encoder_int4.onnx.data
+            app/src/main/assets/models/triposr_decoder.onnx
+            app/src/main/assets/models/triposr_decoder.onnx.data
+            app/src/main/assets/models/isnet_anime_fp32.onnx
+            app/src/main/assets/models/depth_anything_v2_small_fp32.onnx
+          key: sync3d-model-audit-pinned-v1
+      - name: SDK 36
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          chmod +x gradlew
+      - name: Bundle et APK debug complets (jamais une release)
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleDebug :app:assembleDebug
+      - name: Mesure et inspection
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          AAB=app/build/outputs/bundle/debug/app-debug.aab
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          sha256sum "$AAB" "$APK" | tee audit/sha256.txt
+          stat -c '%n %s bytes' "$AAB" "$APK" | tee audit/size.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > audit/badging.txt
+          grep -F "package: name='com.sync30.sync3d'" audit/badging.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$APK" > audit/permissions.txt
+          ! grep -E 'REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS' audit/permissions.txt
+          python tools/offline-models/check_apk.py "$APK" | tee audit/models.txt
+          curl --fail --location --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$AAB" | tee audit/bundle-validation.txt
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$AAB" | tee audit/bundle-config.txt
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle="$AAB" --output="$RUNNER_TEMP/sync3d.apks"
+          java -jar "$RUNNER_TEMP/bundletool.jar" get-size total --apks="$RUNNER_TEMP/sync3d.apks" | tee audit/download-size.csv
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK" > audit/zipalign.txt
+          unzip -q "$APK" 'lib/*/*.so' -d "$RUNNER_TEMP/native"
+          python - <<'PY'
+          from pathlib import Path
+          import os, subprocess
+          paths = list((Path(os.environ['RUNNER_TEMP'])/'native').rglob('*.so'))
+          assert paths, 'Aucune bibliothèque native détectée'
+          bad = []
+          with open('audit/elf.txt','w') as log:
+              for p in paths:
+                  result = subprocess.check_output(['readelf','-lW',str(p)],text=True)
+                  log.write(str(p.name)+'\n'+result+'\n')
+                  loads = [line.split() for line in result.splitlines() if line.strip().startswith('LOAD ')]
+                  if not loads or any(int(line[-1],16)<16384 for line in loads): bad.append(p.name)
+          if bad: raise SystemExit('ELF incompatibles 16 Kio : '+', '.join(bad))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sync3d-package-audit-report
+          path: audit/
+          if-no-files-found: warn
+          retention-days: 14
