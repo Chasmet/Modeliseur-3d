@@ -33,4 +33,9 @@
     <string name="billing_none">Aucune licence à vie retrouvée sur ce compte Google Play.</string>
     <string name="billing_offer_unavailable">Offre indisponible. Vérifiez la connexion et réessayez.</string>
     <string name="billing_flow_error">La fenêtre de paiement n’a pas pu s’ouvrir.</string>
+    <string name="review_access">Accès examinateur · Google Play</string>
+    <string name="review_code">Code d’accès</string>
+    <string name="review_unlock">Déverrouiller</string>
+    <string name="review_invalid">Code incorrect.</string>
+    <string name="review_active">Session de vérification active (sans achat).</string>
 </resources>
