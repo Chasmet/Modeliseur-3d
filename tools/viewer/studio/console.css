@@ -50,7 +50,7 @@
 #console [data-puck] {width:45%;height:45%;border-radius:50%;border:2px solid #defdf7;background:radial-gradient(circle at 30% 25%,#cefff5,#83dfca 78%);box-shadow:0 4px 9px #0f243d6b,inset 0 0 0 4px #599b9f4d;pointer-events:none}
 #console .vc-actions {display:grid;grid-template-columns:repeat(2,1fr);gap:7px;width:clamp(153px,48vw,216px)}
 #console .vc-actions button {height:calc(var(--pad)*.46);min-height:45px;padding:2px;border-radius:19px;font-size:12px;flex-direction:column;gap:3px;box-shadow:0 3px 7px #12203122;touch-action:none}
-#console .vc-actions>button:first-child {color:var(--ink);background:var(--peach)}
+#console .vc-actions>button:is([data-op=jump],[data-op=gas],[data-op=up],[data-op=climb]) {color:var(--ink);background:var(--peach)}
 #console .vc-actions button[data-op=combat]{color:var(--active);border-color:#a9efdcaa}
 #console .vc-actions button[data-op=punch],#console .vc-actions button[data-op=kick]{
   background:#244c5d;border-color:#defdf79c;gap:4px;
@@ -128,11 +128,6 @@
 #console .vc-actions .vc-dodge button.vc-dir{
   background:var(--active);color:var(--ink);box-shadow:inset 0 0 0 2px #e0fff8
 }
-#console .vc-foot .vc-lower{
-  position:absolute;bottom:calc(50% + var(--pad)*.5 + 9px);
-  left:calc(var(--pad)*.5);transform:translateX(-50%);touch-action:none;
-  min-height:42px;width:calc(var(--pad)*.9);font-size:12px;padding:0 6px
-}
 #console .vc-actions button[data-op=stroke]{
   grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;height:46px;
   min-height:46px;gap:3px;padding:4px;border-radius:15px;touch-action:manipulation
@@ -148,5 +143,39 @@
     height:44px;min-height:44px;font-size:11px;gap:4px;flex-direction:row
   }
   #console .vc-dodge button[data-op=dodge]{font-size:10.5px}
-  #console .vc-over .vc-lower{font-size:11px;gap:3px}
+}
+
+/* One thumb per side. The entire grid, including Sprint, mirrors as a unit. */
+#console .vc-foot.vc-mirror{flex-direction:row-reverse}
+#console .vc-foot{align-items:flex-end}
+#console [data-pad]{flex-shrink:0;margin-bottom:8px}
+#console .vc-actions{gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#console .vc-actions>button{
+  min-width:0;height:clamp(46px,min(7.6vh,15vw),63px);
+  white-space:normal;line-height:1.04;border-radius:16px
+}
+#console .vc-actions[data-mode=foot] button[data-op=speed]:not(.vc-pressed):not([aria-pressed=true]){
+  color:#112b3b;background:#ffca76;border:1px solid #fff3cc
+}
+#console .vc-actions>button:is([data-op=talon_dive],[data-op=air_strike]){
+  grid-column:1/-1;flex-direction:row;height:45px;gap:7px;border-color:#ffc787
+}
+#console .vc-tabs,#console .vc-settings,#console .vc-order{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}
+#console .vc-tabs{background:#071d2b;padding:4px;border-radius:16px}
+#console .vc-tabs button{border:none}
+#console .vc-settings button,#console .vc-order button{white-space:normal;padding:5px;font-size:12px}
+#console .vc-order button{background:#244858;border-color:#96c5d77a;min-height:48px}
+#console .vc-order button[aria-pressed=true]{background:var(--peach);color:var(--ink)}
+#console [data-stock]{width:100%;margin-top:14px}
+@media (max-width:395px){
+  #console .vc-nav button{font-size:11px;padding:0 1px}
+  #console .vc-nav button svg{display:none}
+}
+@media (orientation:landscape) and (max-height:430px){
+  #console .vc-actions{gap:4px;width:clamp(174px,29vw,220px)}
+  #console .vc-actions>button{height:44px;min-height:44px;font-size:11px}
+  #console .vc-actions>button:not([data-op=punch]):not([data-op=kick]){flex-direction:row}
+  #console .vc-actions button svg{width:14px;height:14px}
+  #console .vc-nav svg{display:none}
+  #console .vc-hint{left:50%;right:auto;transform:translateX(-50%);top:87px;max-width:35%;font-size:11px}
 }

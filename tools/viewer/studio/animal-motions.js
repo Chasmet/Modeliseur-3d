@@ -1,6 +1,9 @@
 // Animal poses in the model's rest frame (+Y up, +Z forward, +X left).
 // Each output channel is converted back to the joint's own glTF basis.
 import {Vector3, Quaternion, Euler} from 'three';
+import {gait,stride,gaitBody} from './gait.js';
+import {flightPose,flightLeg} from './flight.js';
+import {attackPose,attackLeg,attackSeconds} from './animal-attacks.js';
 
 const {PI,sin,cos,min,max,sqrt,abs}=Math, TAU=2*PI;
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z);
@@ -15,8 +18,8 @@ const pulse=(x,a,b,c,d)=>rise(x,a,b)-rise(x,c,d);
 const seconds={
   idle:3.2,walk:1.04,run:.68,sprint:.54,jump:1.02,land:.61,crouch:.94,
   dodge_left:.66,dodge_right:.66,swim:1.16,swim_idle:2,swim_dive:1.02,
-  attack_melee:.87,look:3.9,eat:2.56,sleep:4.7,shake:1.42,hit:.56,
-  fly:1.12,hover:1,glide:3.1,takeoff:1.34,flap:1.36,tail_wag:.8,roar:2.33
+  ...attackSeconds,look:3.9,eat:2.56,sleep:4.7,shake:1.42,hit:.56,
+  fly:1.24,hover:1.04,glide:3.4,takeoff:1.56,touchdown:1.5,flap:.94,tail_wag:.8,roar:2.33
 };
 const loops=new Set('idle walk run sprint swim swim_idle swim_dive look eat sleep fly hover glide flap tail_wag'.split(' '));
 const profiles={
@@ -66,12 +69,12 @@ function measure(bones,profile){
         throw new Error('Vérifie les articulations des pattes.');
       const fore=prefix==='Fore',axis=u.clone().add(w).normalize();
       const pole=u.clone().addScaledVector(axis,-u.dot(axis));
-      if(pole.length()<reach*.012)pole.set(0,0,fore?-1:1);
+      if(pole.length()<reach*.012)pole.set(0,0,bird||fore?-1:1);
       legs.push({a,b,c,fore,sign,top,low,reach,pole:pole.normalize(),u:u.normalize(),w:w.normalize()})
     }
   }
   const L=legs.reduce((s,leg)=>s+leg.reach,0)/legs.length;
-  return {bones,names,hips,points,local,rest,parents,order,legs,L,bird,winged,...profiles[profile]}
+  return {profile,bones,names,hips,points,local,rest,parents,order,legs,L,bird,winged,...profiles[profile]}
 }
 
 // Solve a two-segment limb in world space. An ankle planted during stance
@@ -98,56 +101,26 @@ export function animalStride(id,bones,profile){
   return gait(id,measure(bones,profile)).distance
 }
 
-function gait(id,rig){
-  const walk=id==='walk',gallop=id==='sprint'&&!rig.bird;
-  const duty=walk?.64:gallop?.34:id==='sprint'?.395:.46;
-  // All paws advance by the same amount, even on a sloped back.
-  const length=min(rig.L,...rig.legs.map(leg=>1.2*leg.reach));
-  const amplitude=(walk?.207:gallop?.315:id==='sprint'?.367:.276)*length*rig.drive;
-  return {duty,amplitude,distance:2*amplitude/duty}
-}
-
-function stride(id,t,leg,rig){
-  const {fore,sign,reach}=leg,side=sign===1?0:.5;
-  const walk=id==='walk',gallop=id==='sprint'&&!rig.bird;
-  const delay=gallop?(fore?.47:0)+side*.21:side+(fore?(walk?.74:.5):0);
-  const u=phase(t-delay),{duty,amplitude}=rig.gait;
-  const swing=clamp((u-duty)/(1-duty)),arc=sin(PI*swing)**2;
-  const z=amplitude*(1-2*u/duty+2*ease(swing)/duty);
-  return {z,y:reach*arc*(walk?.129:gallop?.305:.214),
-    x:sign*.024*reach*arc,pitch:(walk?.21:.44)*sin(TAU*swing)*sin(PI*swing)}
-}
-
 function pose(id,t,rig,lift){
   const {hips,names,points,bones,order,legs,L,bird,winged,drive,tail}=rig;
   const a=TAU*t,s=sin(a),c=cos(a),twice=sin(2*a);
   const walking=id==='walk'||id==='run'||id==='sprint';
-  const flying=id==='fly'||id==='glide'||id==='hover';
+  const dive=id==='talon_dive'||id==='air_strike';
+  const flight=winged?flightPose(dive?'glide':id,t,rig,lift):null;
+  const attack=attackPose(id,t,rig,lift,dive?flight:null);
   const water=id.startsWith('swim'),dodge=id.startsWith('dodge');
   const delta=bones.map(q),shift=v(),turns=[],moved=[];
   const set=(name,x,y,z)=>{if(names.has(name))delta[names.get(name)]=rot(x,y,z)};
   let pitch=0,yaw=0,roll=0,spine=0,sway=0,neck=0,head=0,look=0,tilt=0;
   let tailLift=0,tailYaw=(.15*s+.045*twice)*tail,tailLag=.14*sin(a-.8)*tail;
-  let air=0,off=0,hop=0,tuck=0;
+  let air=0,hop=0,tuck=0;
   // Wing rotations are mirrored. Folded wings sweep alongside the flanks.
   let sweep=bird?1.13:.88,dihedral=bird?.09:.27,tip=.41,lag=-.16,twist=.03;
   if(walking){
-    const brisk=id!=='walk',gallop=id==='sprint'&&!bird;
-    const bounce=gallop?cos(a-.95):cos(2*a-.55);
-    shift.set((brisk?.02:.041)*sin(a+.3),-.062+(brisk?.065:.026)*bounce,0);
-    pitch=gallop?.105*sin(a-.6):.019*twice;
-    roll=(brisk?.036:.053)*s;
-    yaw=(brisk?.058:.085)*s;
-    spine=gallop?-.145*sin(a-1.06):-.037*twice;
-    sway=-1.52*yaw;
-    neck=-.72*(pitch+spine)+.031*sin(2*a-.65);
-    head=-.6*neck+(bird?.062:.016)*cos(2*a);
-    look=-.75*(yaw+sway);
-    tilt=-.67*roll;
-    tailLift=.092*bounce;
-    tailYaw=.24*tail*sin(a-.7);tailLag=.18*tail*sin(a-1.35);
-    dihedral+=(brisk?.11:.056)*bounce;sweep-=brisk?.16:0;
-    if(bird&&id==='sprint'){pitch+=.15;neck-=.13;sweep-=.43;dihedral+=.22*twice}
+    const body=gaitBody(id,t,rig);
+    shift.set(body.x,body.y,body.z);
+    ({pitch,yaw,roll,spine,sway,neck,head,look,tilt,tailLift,tailYaw,tailLag}=body);
+    sweep+=body.sweep;dihedral+=body.dihedral;
   }else if(water){
     const idle=id==='swim_idle',dive=id==='swim_dive';
     shift.set(.028*s,(idle?.048:.027)*twice,0);
@@ -157,27 +130,11 @@ function pose(id,t,rig,lift){
     head=dive?.04:.105;look=-.055*s;tilt=-.46*roll;
     tailYaw=.27*tail*sin(a-.9);tailLag=.25*tail*sin(a-1.58);
     if(bird&&dive){sweep=.8+.23*c;dihedral=.22*twice;lag=.23*sin(2*a-.95)}
-  }else if(flying||id==='takeoff'||id==='flap'){
-    const take=id==='takeoff',flap=id==='flap',glide=id==='glide',hover=id==='hover';
-    const open=take?rise(t,.08,.42):1;
-    const beat=take?a*1.6-.81:a;
-    const stroke=glide?.08*sin(beat):sin(beat)+.105*sin(2*beat-.3);
-    const load=take?pulse(t,0,.18,.2,.39):0;
-    off=flap?0:take?rise(t,.22,.52):1;
-    air=off;
-    shift.y=-.23*load+.054*open*sin(beat-1.66);
-    if(lift)hop=take?.74*off:hover?.35:flap?0:.2;
-    pitch=.17*load-(hover?.27:take?.21:.05)*off+.044*open*cos(beat);
-    roll=(glide?.112:.038)*open*sin(beat-.4);
-    spine=-.052*open*cos(beat-.7);
-    head=-.68*pitch;neck=-.3*pitch;tilt=-.57*roll;
-    tailLift=.085*sin(beat-1.29)*open;
-    const travel=flap?.49:glide?.52:hover?.8:.71;
-    sweep+=(.19+.106*cos(beat)-sweep)*open;
-    dihedral+=((flap?.27:glide?.14:.29)+travel*stroke-dihedral)*open;
-    tip+=(.115+.125*cos(beat-.5)-tip)*open;
-    lag+=((glide?.05:.32)*sin(beat-1.13)-.074+.15*cos(beat)-lag)*open;
-    twist=.19*open*cos(beat-.4);
+  }else if(attack||flight){
+    const body=attack||flight;
+    ({pitch,yaw,roll,spine,sway,neck,head,look,tilt,tailLift,tailYaw,tailLag,hop}=body);
+    shift.copy(body.shift);
+    if(flight)({sweep,dihedral,tip,lag,twist}=flight);
   }else if(id==='jump'||id==='land'||dodge){
     const land=id==='land',sign=id==='dodge_left'?1:-1;
     const squat=land?pulse(t,0,.22,.31,.94):pulse(t,0,.14,.17,.29)+.85*pulse(t,.71,.815,.84,1);
@@ -205,26 +162,18 @@ function pose(id,t,rig,lift){
     look=sleep?.47:eat?.13*s:0;
     tailYaw=sleep?.73:.16*s;tailLag=sleep?.55:.15*sin(a-.6);
     tailLift=sleep?.2:.076*tuck;
-  }else if(id==='attack_melee'||id==='hit'||id==='roar'){
-    const hit=id==='hit',roar=id==='roar';
+  }else if(id==='hit'||id==='roar'){
+    const hit=id==='hit',roar=!hit;
     const load=hit?0:pulse(t,0,.21,.23,.43);
-    const push=hit?pulse(t,0,.18,.23,.85):roar?pulse(t,.18,.42,.71,1):pulse(t,.255,.409,.47,.86);
+    const push=hit?pulse(t,0,.18,.23,.85):pulse(t,.18,.42,.71,1);
     shift.set(hit?.095*push:0,-.17*load-(hit?.133:.043)*push,(-.112*load+(hit?-.154:.157)*push)*drive);
-    pitch=.08*load+(hit?.084:roar?-.065:.054)*push;
+    pitch=.08*load+(hit?.084:-.065)*push;
     roll=(hit?.14:.035)*push;
     spine=roar?-.05*push:.027*load;
-    neck=(roar?-.43+.034*sin(9*a):hit?.21:.165)*push-.163*load;
-    head=(roar?-.28:hit?-.30:-.06)*push+.1*load;
+    neck=(roar?-.43+.034*sin(9*a):.21)*push-.163*load;
+    head=(roar?-.28:-.30)*push+.1*load;
     look=hit?-.28*push:.049*load;
     tailLift=.21*push;tailYaw=.18*push;tailLag=.22*load;
-    if(!hit&&!roar&&!bird){
-      const u=clamp((t-.235)/.435);
-      air=pulse(t,.235,.393,.51,.67);
-      hop=lift?.25*4*u*(1-u):0;
-      shift.z+=.16*push;
-      shift.y-=.107*pulse(t,.6,.715,.74,.925);
-      pitch-=.117*sin(TAU*u)*air
-    }
     dihedral+=.38*push;sweep-=.41*push;
   }else{
     const shake=id==='shake'?pulse(t,0,.14,.79,1):0;
@@ -250,8 +199,16 @@ function pose(id,t,rig,lift){
   set('Tail',tailLift,tailYaw,0);set('TailTip',.61*tailLift,tailLag,0);
   if(winged)for(const sign of [1,-1]){
     const side=sign===1?'_L':'_R';
-    set('Wing'+side,twist,sign*sweep,sign*dihedral);
-    set('WingTip'+side,-twist*.59,sign*tip,sign*lag)
+    if(attack){
+      const w=attack.wing(sign);
+      set('Wing'+side,...w.base);
+      set('WingWrist'+side,...w.wrist);
+      set('WingTip'+side,...w.tip)
+    }else{
+      set('Wing'+side,twist,sign*sweep,sign*dihedral);
+      set('WingTip'+side,flight?flight.tipTwist:-twist*.59,sign*tip,sign*lag);
+      if(flight)set('WingWrist'+side,flight.wristTwist,sign*flight.wristSweep,sign*flight.wristBend)
+    }
   }
 
   // Positions after torso motion, before leg constraints.
@@ -277,10 +234,14 @@ function pose(id,t,rig,lift){
       const sweep=take*.43*cos(beat);
       offset.set(sign*.095,-.665-take*.164*sin(beat),sweep-(bird?.237:0)).multiplyScalar(reach);
       toe=take*.42*sin(beat-.56)
+    }else if(attack){
+      toe=attackLeg(attack,leg,offset)
+    }else if(flight){
+      toe=flightLeg(flight,leg,offset)
     }else if(air>0){
-      const goal=off>0?v(sign*.075,-.29,fore?-.4:-.535):v(sign*.057,-.59,fore?.165:-.093);
+      const goal=v(sign*.057,-.59,fore?.165:-.093);
       offset.lerp(goal.multiplyScalar(reach),air);
-      toe=(off>0?.94:.41)*air
+      toe=.41*air
     }
     return {leg,offset,toe}
   });

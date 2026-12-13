@@ -4,7 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {robot} from './robot.js';
 import {inspect,writeGLB,staticCopy} from './codec.js';
-import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile} from './profiles.js';
+import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile,treeClips} from './profiles.js';
 import {buildPicker,orientationHint} from './picker.js';
 import {animalRig} from './animal-rig.js';
 import {animalClip} from './animal-motions.js';
@@ -80,7 +80,7 @@ function rotate(profile){
   const height=animal?project.height:1.8;
   const range=animal?Math.max(wide?4.3:3.85,(wide?5.5:4.7)/camera.aspect):Math.max(4.05,3.8/camera.aspect);
   const yaw=profile?Math.PI/2:wide?.47:animal?.9:.39;
-  const focal=height*(wide?.52:.43);
+  const focal=height*(wide?.52:project?.profile==='ape'?.36:.43);
   camera.position.set(range*Math.sin(yaw),focal+(animal?1.18:.57),range*Math.cos(yaw));
   orbit.target.set(0,focal,0);orbit.update();draw()
 }
@@ -242,7 +242,7 @@ function select(id){
   const speed=project.speed[id];action.timeScale=speed;
   $('badge').textContent=titles[id]+(queue?' · '+(selection.size-queue.length)+'/'+selection.size:'');
   $('speed').value=Math.round(100*speed);$('rate').textContent='× '+num(speed);
-  camera.fov=id==='jump_forward'?53:id==='jump'&&project.lift?44:36;camera.updateProjectionMatrix();
+  camera.fov=hasWings(project.profile)&&['fly','flap','takeoff','touchdown','hover','talon_dive','air_strike'].includes(id)?46:project.profile==='ape'&&treeClips.includes(id)?50:id==='jump_forward'?53:id==='jump'&&project.lift?44:36;camera.updateProjectionMatrix();
   action.play();mixer.update(0);resume();
   for(const [k,item] of buttons)item.cell.classList.toggle('chosen',k===id);
   draw()
@@ -437,8 +437,11 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
 }
 function consoleClip(clip){
   const c=clip.clone(),rate=project.speed[c.name];
-  if(['jump','jump_forward'].includes(c.name)&&!project.lift){
-    const src=make(project,c.name,1,true);
+  // The controller drives altitude itself. Keep vertical movement in the
+  // exported flight when requested, but never stack both trajectories.
+  const air=hasWings(project.profile)&&['fly','hover','flap','glide','takeoff','touchdown','air_strike','talon_dive'].includes(c.name);
+  if(air&&project.lift||!project.lift&&['jump','jump_forward','attack_melee','ground_slam'].includes(c.name)){
+    const src=make(project,c.name,1,!air);
     const dst=c.tracks.find(t=>t.name.endsWith('.position'));
     const pos=src.tracks.find(t=>t.path==='translation');
     if(dst&&pos)dst.values=pos.values.slice()
@@ -631,7 +634,7 @@ function startUI(){
   $('back').hidden=!native;
   $('back').onclick=()=>{if(!window.studioBack())native?.back()};
   document.addEventListener('visibilitychange',()=>document.hidden?window.studioPause():window.studioResume());
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')window.studioBack()})
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();window.studioBack()}})
 }
 window.studioPause=()=>{frozen=true;stopQueue();pause();controller?.pause()};
 window.studioResume=()=>{frozen=false;controller?.resume();draw()};
@@ -639,7 +642,7 @@ window.studioSaved=(ok,text)=>{busy();notice(text,ok)};
 window.studioMessage=message=>{busy();notice(message)};
 window.studioBack=()=>{
   if(cancelSeries){cancelSeries();return true}
-  if(controller){stopConsole();return true}
+  if(controller){if(!controller.dismiss())stopConsole();return true}
   if(mode){closeSheet();return true}
   if(!$('busy').hidden)return true;
   if(recovery){closeRecovery();return true}
