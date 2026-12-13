@@ -79,9 +79,19 @@ public final class Offline3DActivity extends AppCompatActivity {
         }message("GLB exporté hors connexion.");});
     });
     private void ui(Runnable action){runOnUiThread(()->{if(!isDestroyed())action.run();});}
+    private TextView toolTitle;
+    private void updateToolTitle() {
+        int position=engine.getSelectedItemPosition();
+        String name=fusion360?"Sync Fusion":position==2?"Sync Photo":position==1?"Sync Contour":"Sync Volume";
+        if (!name.contentEquals(toolTitle.getText())) {
+            toolTitle.setText(name);
+            SyncUi.icon(toolTitle,fusion360?R.drawable.sync_fusion:position==2?R.drawable.sync_photo:
+                    position==1?R.drawable.sync_contour:R.drawable.sync_volume,false);
+        }
+    }
     private void message(String value){
         if(!value.endsWith("%…"))DiagnosticLog.record("INFO",value);
-        ui(()->{if(!cancelled)status.setText(value);});
+        ui(()->{if(!cancelled)status.setText(SyncUi.progress(value, toolTitle.getText().toString()));});
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private int photoLimit(){return fusion360||engine.getSelectedItemPosition()==2?TripoComputePolicy.imageLimit():1024;}
@@ -125,7 +135,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             }catch(OutOfMemoryError e){
                 DiagnosticLog.record("ERREUR","Mémoire insuffisante dans l’atelier",e);
                 reportMcpFailure("Mémoire Android insuffisante pendant la reconstruction locale.");
-                message("Mémoire de l’application insuffisante. Choisis le moteur Silhouettes et le détail Rapide pour un calcul plus léger.");
+                message("Mémoire de l’application insuffisante. Choisis Sync Contour et le détail Rapide pour un calcul plus léger.");
             }catch(Exception e){
                 DiagnosticLog.record("ERREUR","Opération atelier",e);
                 String value=e.getMessage()==null?"Opération locale impossible.":e.getMessage();
@@ -185,16 +195,17 @@ public final class Offline3DActivity extends AppCompatActivity {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);
         int pad=dp(16);p.setPadding(pad,pad,pad,pad);scroll.addView(p);setContentView(root);
-        TextView tag=text(p,"SUR CET APPAREIL   /   HORS LIGNE",12);
+        TextView tag=text(p,"SYNC ATELIER   /   HORS LIGNE",12);
         tag.setTextColor(0xFF006658);tag.setLetterSpacing(.08f);
-        TextView title=text(p,fusion360?"Tripo Fusion 360°":"Atelier 3D",28);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        toolTitle=text(p,"",26);
+        toolTitle.setTypeface(Typeface.DEFAULT_BOLD);
         projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("Nom du projet (facultatif)");projectName.setText(isMcp()?"ChatGPT "+mcpCommandId.substring(0,8):prefs().getString("projectName",""));p.addView(projectName);
         modeHelp=text(p,"",15);
-        engine=spinner(p,"TripoSR · 4 images","Silhouettes · rapide","TripoSR · 1 seule image");
+        engine=spinner(p,"Sync Volume · 4 vues","Sync Contour · rapide","Sync Photo · 1 image");
         int requestedEngine=fusion360?0:getIntent().getBooleanExtra(EXTRA_SINGLE_IMAGE,false)?2:Math.max(0,Math.min(2,prefs().getInt("engine",0)));
         if(isMcp())requestedEngine=mcpMode.startsWith("silhouettes")?1:(mcpMode.endsWith("_single")?2:0);
         engine.setSelection(requestedEngine);
+        updateToolTitle();
         fourViews=new CheckBox(this);fourViews.setText("Reconstruction avec les 4 vues (recommandé)");
         fourViews.setChecked(fusion360||(isMcp()?mcpMode.endsWith("_four"):(engine.getSelectedItemPosition()==0||(engine.getSelectedItemPosition()==1&&prefs().getBoolean("fourViews",true)))));p.addView(fourViews);
         countLabel=text(p,"",15);
@@ -236,7 +247,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> v,View row,int pos,long id){updatePowerHint();}
             public void onNothingSelected(AdapterView<?> v){}
         });
-        selectDetail=button(p,"Améliorer un visage / détail",this::selectDetail);
+        selectDetail=button(p,"Sync Zoom · Cadrer un détail",this::selectDetail);
         styleButton(selectDetail,0xFF00645E,0xFFFFFFFF);
         showAdvanced=button(p,"Afficher les réglages avancés",()->{
             boolean expand=advanced.getVisibility()!=View.VISIBLE;
@@ -250,21 +261,21 @@ public final class Offline3DActivity extends AppCompatActivity {
         depth.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int value,boolean user){updateDepthLabel();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         depthLabel.setText("Réglage de l’épaisseur : "+depth.getProgress()+" / 100");
         text(options,"Tolérance du fond uni",18);tolerance=new SeekBar(this);tolerance.setMax(100);tolerance.setProgress(prefs().getInt("tolerance",35));options.addView(tolerance);
-        ai=new CheckBox(this);ai.setText("Détourage IA local IS-Net · plus lent");ai.setChecked(isMcp()||prefs().getBoolean(fusion360?"fusionAi":"ai",fusion360));options.addView(ai);
-        depthAi=new CheckBox(this);depthAi.setText("Profondeur IA locale · Depth Anything V2 Small");depthAi.setChecked(isMcp()||prefs().getBoolean("depthAi",true));options.addView(depthAi);
-        fusionDepth=new CheckBox(this);fusionDepth.setText("Option expérimentale : relief Depth Anything V2 sur 4 vues");fusionDepth.setChecked(prefs().getBoolean("fusionDepthSafeV2",false));options.addView(fusionDepth);
+        ai=new CheckBox(this);ai.setText("Sync Découpe · Détourage IA local");ai.setChecked(isMcp()||prefs().getBoolean(fusion360?"fusionAi":"ai",fusion360));options.addView(ai);
+        depthAi=new CheckBox(this);depthAi.setText("Sync Profondeur · Estimer le relief");depthAi.setChecked(isMcp()||prefs().getBoolean("depthAi",true));options.addView(depthAi);
+        fusionDepth=new CheckBox(this);fusionDepth.setText("Sync Profondeur · Relief sur 4 vues (expérimental)");fusionDepth.setChecked(prefs().getBoolean("fusionDepthSafeV2",false));options.addView(fusionDepth);
         if(fusion360)text(options,"Option désactivée par défaut : la profondeur monoculaire n’est pas métrique et peut déformer les vêtements ou le visage. Teste d’abord le scan sans cette option. Si tu l’actives, les corrections sont limitées et contrôlées.",14);
-        if(!fusion360)text(options,"Option une image uniquement — Objet rond à 360° : photographie un objet vertical et symétrique. Sa forme tourne autour de son axe ; cette méthode convient aux vases et bouteilles, pas aux personnages. Choisis le moteur Silhouettes pour utiliser cette option.",14);
+        if(!fusion360)text(options,"Option une image uniquement — Objet rond à 360° : photographie un objet vertical et symétrique. Sa forme tourne autour de son axe ; cette méthode convient aux vases et bouteilles, pas aux personnages. Choisis Sync Contour pour utiliser cette option.",14);
         smoothing=new CheckBox(this);smoothing.setText("Lissage léger du maillage IA");smoothing.setChecked(isMcp()?mcpSmoothing:prefs().getBoolean("smoothing",true));options.addView(smoothing);
-        finishTitle=text(options,"Finition TripoSR",20);
+        finishTitle=text(options,"Sync Finition",20);
         textureQuality=spinner(options,"Texture légère · 512 pixels par face","Texture HD · 768 pixels par face","Texture maximale · 1 024 pixels par face");textureQuality.setSelection(Math.max(0,Math.min(2,prefs().getInt(fusion360?"fusionTexture":"textureQuality",2))));
         textureQuality.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> v,View row,int pos,long id){updatePowerHint();}
             public void onNothingSelected(AdapterView<?> v){}
         });
-        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · TripoSR 1 image");fineDetail.setChecked(prefs().getBoolean(fusion360?"fusionFine":"fineDetail",true));options.addView(fineDetail);
+        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · Sync Photo");fineDetail.setChecked(prefs().getBoolean(fusion360?"fusionFine":"fineDetail",true));options.addView(fineDetail);
         maximumPower=new CheckBox(this);maximumPower.setText("Puissance maximale · calcul plus long");maximumPower.setChecked(prefs().getBoolean("maximumPower",true));options.addView(maximumPower);
-        tripoInputBoost=new CheckBox(this);tripoInputBoost.setText("Améliorer les détails de l’image avant TripoSR · local / sans crédits");tripoInputBoost.setChecked(fusion360?prefs().getBoolean("fusionBoostSafeV2",false):prefs().getBoolean("tripoInputBoost",true));options.addView(tripoInputBoost);
+        tripoInputBoost=new CheckBox(this);tripoInputBoost.setText("Renforcer les détails avant le calcul local");tripoInputBoost.setChecked(fusion360?prefs().getBoolean("fusionBoostSafeV2",false):prefs().getBoolean("tripoInputBoost",true));options.addView(tripoInputBoost);
         adaptiveMesh=new CheckBox(this);adaptiveMesh.setText(fusion360?"Maillage HD adaptatif des quatre silhouettes · calcul plus long":"Précision 3D adaptative + finition des faces cachées · 100 % locale");adaptiveMesh.setChecked(prefs().getBoolean(fusion360?"fusionAdaptive":"adaptiveMesh",true));options.addView(adaptiveMesh);
         maximumPower.setOnCheckedChangeListener((button,checked)->{
             if(!isMcp())prefs().edit().putBoolean("maximumPower",checked).apply();
@@ -273,8 +284,8 @@ public final class Offline3DActivity extends AppCompatActivity {
         photoFidelityLabel=text(options,"Fidélité de la photo visible : "+prefs().getInt("photoFidelity",100)+" %",16);
         photoFidelity=new SeekBar(this);photoFidelity.setMax(100);photoFidelity.setProgress(Math.max(0,Math.min(100,prefs().getInt("photoFidelity",100))));options.addView(photoFidelity);
         photoFidelity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar bar,int value,boolean user){photoFidelityLabel.setText("Fidélité de la photo visible : "+value+" % · une image");}public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}});
-        detectFaceDetail=button(options,"Détecter mon visage automatiquement · hors ligne",this::detectFaceDetail);
-        assistDetail=new CheckBox(this);assistDetail.setText("Assistant gros plan · TripoSR + Depth Anything");assistDetail.setChecked(prefs().getBoolean("assistDetail",false));options.addView(assistDetail);
+        detectFaceDetail=button(options,"Sync Visage · Détecter le visage",this::detectFaceDetail);
+        assistDetail=new CheckBox(this);assistDetail.setText("Sync Zoom · Activer le gros plan");assistDetail.setChecked(prefs().getBoolean("assistDetail",false));options.addView(assistDetail);
         try{String saved=prefs().getString("detailRegion","");if(!saved.isEmpty())detailRegion=TripoDetailRegion.fromJson(new org.json.JSONArray(saved));}catch(Exception ignored){assistDetail.setChecked(false);}
         faceRelief=new CheckBox(this);
         faceRelief.setText("Relief du visage · 468 repères hors ligne");
@@ -284,7 +295,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         headCompletion.setText("Côtés et dos · crâne, nuque et textures");
         headCompletion.setChecked(prefs().getBoolean("headCompletion",true));
         options.addView(headCompletion);
-        headHelp=text(options,"Ajuste les profils et les matières visibles de côté ou de dos. Les oreilles et la nuque sont estimées. Avec des photos des deux profils et du dos, utilise la fusion 360°.",14);
+        headHelp=text(options,"Ajuste les profils et les matières visibles de côté ou de dos. Les oreilles et la nuque sont estimées. Avec des photos des deux profils et du dos, utilise Sync Fusion.",14);
         headCompletion.setOnCheckedChangeListener((box,checked)->{
             if(!isMcp())prefs().edit().putBoolean("headCompletion",checked).apply();
         });
@@ -300,22 +311,38 @@ public final class Offline3DActivity extends AppCompatActivity {
             public void onStartTrackingTouch(SeekBar bar){}
             public void onStopTrackingTouch(SeekBar bar){}
         });
-        photoCheck=button(p,"Diagnostiquer mes images avant calcul",this::diagnosePhotos);
-        compare=button(p,"Comparer les silhouettes des quatre vues",this::compareSilhouettes);
-        inspect=button(p,"Vérifier le détourage avant de générer",this::inspectCutout);
+        photoCheck=button(p,"Sync Contrôle · Vérifier les photos",this::diagnosePhotos);
+        compare=button(p,"Sync Comparaison · Superposer les vues",this::compareSilhouettes);
+        inspect=button(p,"Sync Découpe · Vérifier les contours",this::inspectCutout);
         text(p,"Mes créations",19).setTypeface(Typeface.DEFAULT_BOLD);
-        open=button(p,"Ouvrir mon modèle",()->openModel(lastId));
-        animateGlb=button(p,"Animer ce modèle",()->{
+        open=button(p,"Sync Vue · Ouvrir le modèle",()->openModel(lastId));
+        animateGlb=button(p,"Sync Motion · Animer ce modèle",()->{
             if(lastId!=null&&lastId.matches("[a-f0-9]{32}")&&model(lastId).isFile())
                 startActivity(new Intent(this,AnimationStudioActivity.class).putExtra("job",lastId));
         });
         animateGlb.setVisibility(isMcp()?View.GONE:View.VISIBLE);
-        export=button(p,"Exporter mon GLB",()->exporter.launch("volume-local-"+lastId.substring(0,8)+".glb"));
-        retouchGlb=button(p,"Retoucher un GLB TripoSR",this::chooseRetouch);
+        export=button(p,"Sync Export · Enregistrer le GLB",()->exporter.launch("volume-local-"+lastId.substring(0,8)+".glb"));
+        retouchGlb=button(p,"Sync Retouche · Modifier une copie",this::chooseRetouch);
         retouchGlb.setVisibility(isMcp()?View.GONE:View.VISIBLE);
-        gallery=button(p,"Mes modèles conservés hors connexion",this::gallery);
-        button(advanced,"Libérer les calculs en cache",this::clearDerivedCaches);
-        button(advanced,"Réglages · diagnostic et logs copiables",()->startActivity(new Intent(this,SettingsActivity.class)));
+        gallery=button(p,"Sync Galerie · Mes modèles",this::gallery);
+        Button cacheButton=button(advanced,"Sync Cache · Libérer les calculs",this::clearDerivedCaches);
+        Button settingsButton=button(advanced,"Sync Réglages · Diagnostic et journaux",()->startActivity(new Intent(this,SettingsActivity.class)));
+        SyncUi.icon(selectDetail, R.drawable.sync_zoom, false);
+        SyncUi.icon(detectFaceDetail, R.drawable.sync_visage, false);
+        SyncUi.icon(finishTitle, R.drawable.sync_finition, false);
+        SyncUi.icon(ai, R.drawable.sync_decoupe, false);
+        SyncUi.icon(depthAi, R.drawable.sync_profondeur, false);
+        SyncUi.icon(fusionDepth, R.drawable.sync_profondeur, false);
+        SyncUi.icon(photoCheck, R.drawable.sync_controle, false);
+        SyncUi.icon(compare, R.drawable.sync_comparaison, false);
+        SyncUi.icon(inspect, R.drawable.sync_decoupe, false);
+        SyncUi.icon(open, R.drawable.sync_vue, false);
+        SyncUi.icon(animateGlb, R.drawable.sync_motion, false);
+        SyncUi.icon(export, R.drawable.sync_export, false);
+        SyncUi.icon(retouchGlb, R.drawable.sync_retouche, false);
+        SyncUi.icon(gallery, R.drawable.sync_galerie, false);
+        SyncUi.icon(cacheButton, R.drawable.sync_cache, false);
+        SyncUi.icon(settingsButton, R.drawable.sync_reglages, false);
         LinearLayout footer=column(root);footer.setBackgroundColor(Color.WHITE);
         footer.setPadding(pad,dp(5),pad,dp(10));footer.setElevation(dp(6));
         elapsed=text(footer,"",13);elapsed.setTextColor(0xFF006658);
@@ -324,8 +351,8 @@ public final class Offline3DActivity extends AppCompatActivity {
         status=text(footer,"Prêt hors connexion. Aucun compte requis.",14);
         status.setMaxLines(2);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setOnClickListener(v->details("Suivi du calcul",status.getText().toString()));
-        generate=button(footer,fusion360?"Créer mon scan Tripo Fusion 360°":"Générer sur ce téléphone",this::generate);
-        styleButton(generate,0xFFA83D00,Color.WHITE);generate.setTextSize(17);
+        generate=button(footer,fusion360?"Générer avec Sync Fusion":"Générer sur ce téléphone",this::generate);
+        styleButton(generate,0xFF006C61,Color.WHITE);generate.setTextSize(17);
         cancel=button(footer,"Arrêter après l’étape en cours",this::stopWork);
         getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){
             @Override public void handleOnBackPressed(){
@@ -363,7 +390,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         });
         if(isMcp()&&!prefs().getBoolean("mcpComplete_"+mcpCommandId,false)){
             mcpGenerating=true;
-            status.setText("Commande ChatGPT reçue. Génération locale automatique…");
+            status.setText("Sync Lien · Commande ChatGPT reçue. Génération locale automatique…");
             status.postDelayed(()->{if(!isDestroyed()&&!isFinishing())generate();},300);
         }
     }
@@ -378,6 +405,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         headCompletion.setEnabled(available&&!busy&&detailStrength.getProgress()>0);
     }
     private void buttons(){
+        updateToolTitle();
         boolean managed=isMcp();
         boolean single=engine.getSelectedItemPosition()==2,learned=engine.getSelectedItemPosition()!=1,multiple=!single&&fourViews.isChecked(),saved=lastId.matches("[a-f0-9]{32}")&&model(lastId).isFile();int count=0;
         for(int slot=0;slot<4;slot++) {
@@ -561,7 +589,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                     ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageBitmap(overlay);content.addView(image,new LinearLayout.LayoutParams(-1,pad*12));
                     var dialog=new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Comparaison avant calcul IA").setView(content).setPositiveButton("Fermer",null).create();dialog.setOnDismissListener(d->overlay.recycle());dialog.show();
                 });
-                message(agreement+(Math.min(calibration.frontAgreement,calibration.profileAgreement)<.65f?" · Écarts importants : vérifie les photos avant de lancer l’IA.":" · Comparaison disponible sans lancer TripoSR."));
+                message(agreement+(Math.min(calibration.frontAgreement,calibration.profileAgreement)<.65f?" · Écarts importants : vérifie les photos avant de lancer l’IA.":" · Comparaison disponible sans lancer le calcul."));
             }finally{for(Bitmap image:images)if(image!=null)image.recycle();}
         });
     }
@@ -577,7 +605,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             try{detected=TripoFaceLocator.locate(image);}finally{image.recycle();}
             checkpoint();
             if(detected==null){
-                message("Visage frontal non reconnu localement. Utilise Améliorer un visage / détail pour placer le cadre manuellement.");
+                message("Visage frontal non reconnu localement. Utilise Sync Zoom pour placer le cadre manuellement.");
                 return;
             }
             String selectedKey=prefs().getString(key("cutoutKey",0),"");
@@ -591,7 +619,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 fineDetail.setChecked(true);photoFidelity.setProgress(100);buttons();
                 status.setText(headCompletion.isChecked()&&detailStrength.getProgress()>0
                         ?"Visage détecté. Les profils et les oreilles cachées seront estimés. Vérifie le cadre avant de générer."
-                        :"Visage trouvé sur le téléphone. Vérifie le cadre avec Améliorer un visage / détail, puis lance TripoSR.");
+                        :"Visage trouvé sur le téléphone. Vérifie le cadre avec Sync Zoom, puis lance Sync Photo.");
             });
         });
     }
@@ -682,7 +710,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     });}
     private void clearDerivedCaches(){
         if(busy)return;
-        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Libérer les calculs en cache ?")
+        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sync Cache · Libérer les calculs ?")
             .setMessage("Les quatre photos, les modèles GLB et les poids IA restent conservés. Le prochain calcul IA sera plus long.")
             .setPositiveButton("Libérer",(dialog,which)->work(()->{
                 new File(getFilesDir(),"offline-workshop-detail-depth.bin").delete();new File(getFilesDir(),"offline-workshop-detail-depth.bin.key").delete();
@@ -712,7 +740,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         DiagnosticLog.record("INFO","Reconstruction : "+(single?"TripoSR 1 image":learned?"TripoSR 4 images":"Silhouettes")+" · détail "+selected+" · texture demandée "+finishOptions.textureCell+" / effective "+finishOptions.effectiveTextureCell()+" · budget "+finishOptions.triangleBudget()+" · "+TripoComputePolicy.summary(this));
         String project=projectName.getText().toString().trim();if(project.length()>80)project=project.substring(0,80);final String savedProject=project;
         saveWorkshopSettings();
-        if(learned&&!single&&!multiple){status.setText("TripoSR utilise les quatre vues. Ajoute face, dos et les deux profils.");return;}
+        if(learned&&!single&&!multiple){status.setText("Sync Volume utilise les quatre vues. Ajoute face, dos et les deux profils.");return;}
         if(multiple)for(int slot=0;slot<4;slot++)if(!source(slot).isFile()){status.setText("Ajoute la vue "+VIEWS[slot]+" avant de générer.");return;}
         if(isMcp())mcpGenerating=true;
         message(isMcp()?"Commande ChatGPT : création du modèle avec le moteur local…":"Création du volume local…");work(()->{
@@ -739,7 +767,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                         catch(Exception error){
                             checkpoint();if(!useFusionDepth)throw error;
                             DiagnosticLog.record("ERREUR","Depth Anything V2 multivue indisponible",error);
-                            fields=null;message("Profondeur IA indisponible sur cette vue : fusion TripoSR sans relief supplémentaire.");
+                            fields=null;message("Profondeur IA indisponible sur cette vue : fusion sans relief supplémentaire.");
                         }
                     }checkpoint();
                 }
@@ -749,7 +777,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 for(int slot=0;slot<bitmaps.length;slot++){
                     checkpoint();
                     if(boostInput){
-                        message(VIEWS[slot]+" · renforcement local des contours avant TripoSR…");
+                        message(VIEWS[slot]+" · renforcement local des contours avant le calcul…");
                         inferenceBitmaps[slot]=TripoInputDetailBoost.enhance(bitmaps[slot],single?boostRegion:null,.8f);
                     }else inferenceBitmaps[slot]=bitmaps[slot];
                 }
@@ -764,7 +792,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                         if(prefs().getString("detailCutoutKey","").equals(prefs().getString(key("cutoutKey",0),""))){
                             appliedRegion=requestedRegion;
                             if(requestedStrength>0)detailDepth=TripoDetailDepth.estimate(this,bitmaps[0],appliedRegion,new File(getFilesDir(),"offline-workshop-detail-depth.bin"),prefs().getString(key("cutoutKey",0),""),new TripoSREngine.Progress(){public void update(String value){message(value);}public void check(){checkpoint();}});
-                        }else message("Le détourage a changé : sélectionne à nouveau le gros plan. Génération TripoSR standard pour cette image.");
+                        }else message("Le détourage a changé : sélectionne à nouveau le gros plan. Génération Sync Photo standard pour cette image.");
                     }
                     TripoFaceRelief face=fitFace&&detailDepth!=null
                             ?TripoFaceLandmarks.optional(this,bitmaps[0],appliedRegion,new TripoSREngine.Progress(){
@@ -779,7 +807,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                     int neuralDetail=new int[]{64,88,112}[selected];
                     TripoSRField[] learnedFields=TripoSREngine.reconstruct(this,inferenceBitmaps,caches,keys,neuralDetail,new TripoSREngine.Progress(){
                         public void update(String value){message(value);}public void check(){checkpoint();}
-                    });checkpoint();message((fusion360?"Tripo Fusion 360°":"Fusion multivue")+" · maillage texturé HD…");
+                    });checkpoint();message((fusion360?"Sync Fusion":"Sync Volume")+" · maillage texturé HD…");
                     int meshResolution=fusion360?finishOptions.fusionResolution(selected):neuralDetail;
                     result=fusion360?TripoSRFourViewVolume.buildFusion(bitmaps,learnedFields,meshResolution,profileScale,smooth,finishOptions,useFusionDepth?fields:null):
                         TripoSRFourViewVolume.build(bitmaps,learnedFields,neuralDetail,profileScale,smooth,finishOptions);
@@ -834,7 +862,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                         new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Modèle prêt")
                             .setMessage(triangles+" triangles · "+String.format(Locale.FRANCE,"%.1f Mo",output.length()/1048576.0)
                                 +" · "+seconds+" s\n"+method)
-                            .setPositiveButton("Ouvrir en 3D",(d,w)->openModel(id))
+                            .setPositiveButton("Sync Vue",(d,w)->openModel(id))
                             .setNeutralButton("Exporter",(d,w)->exporter.launch("volume-local-"+id.substring(0,8)+".glb"))
                             .setNegativeButton("Fermer",null).show();
                     }
@@ -850,7 +878,7 @@ public final class Offline3DActivity extends AppCompatActivity {
 
     private void chooseRetouch(){
         if(busy||isMcp())return;
-        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Retoucher un GLB TripoSR")
+        new androidx.appcompat.app.AlertDialog.Builder(this).setIcon(R.drawable.sync_retouche).setTitle("Sync Retouche")
                 .setItems(new String[]{"Mes modèles sur ce téléphone","Choisir un fichier GLB"},(dialog,which)->{
                     if(which==0)gallery(true);
                     else retouchPicker.launch(new String[]{"*/*"});
@@ -863,7 +891,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(4),dp(20),dp(8));
         scroll.addView(panel);
-        text(panel,"Pour les GLB créés avec 1 photo · TripoSR. Une nouvelle copie est enregistrée. L’original reste intact.",15);
+        text(panel,"Pour les GLB créés avec Sync Photo (une image). Une nouvelle copie est enregistrée. L’original reste intact.",15);
         TextView amount=text(panel,"Lissage du relief · 90 %",16);
         SeekBar strength=new SeekBar(this);strength.setMax(99);strength.setProgress(89);panel.addView(strength);
         strength.setContentDescription("Force du lissage de 1 à 100 %");
@@ -891,7 +919,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             image.setContentDescription("Photo actuellement sélectionnée dans l’atelier");
             panel.addView(image,new LinearLayout.LayoutParams(-1,dp(100)));
         }
-        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Améliorer une copie").setView(scroll)
+        new androidx.appcompat.app.AlertDialog.Builder(this).setIcon(R.drawable.sync_retouche).setTitle("Sync Retouche · Copie").setView(scroll)
                 .setPositiveButton("Créer la copie",(dialog,which)->retouch(saved,selected,
                         (strength.getProgress()+1)/100f,face.isChecked(),photo.isChecked(),profiles.isChecked()))
                 .setNegativeButton("Annuler",null).show();
@@ -942,7 +970,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                     lastId=id;status.setText("Copie enregistrée · "+summary);
                     if(!isFinishing())new androidx.appcompat.app.AlertDialog.Builder(this)
                             .setTitle("Copie enregistrée").setMessage(summary)
-                            .setPositiveButton("Ouvrir en 3D",(dialog,which)->openModel(id))
+                            .setPositiveButton("Sync Vue",(dialog,which)->openModel(id))
                             .setNegativeButton("Fermer",null).show();
                 });
             }finally{
@@ -980,7 +1008,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             ui(()->{
                 gallery.setEnabled(!busy);
                 if(isFinishing()||busy)return;
-                new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(editing?"Quel GLB veux-tu retoucher ?":"Modèles disponibles hors connexion")
+                new androidx.appcompat.app.AlertDialog.Builder(this).setIcon(editing?R.drawable.sync_retouche:R.drawable.sync_galerie).setTitle(editing?"Sync Retouche · Choisir un GLB":"Sync Galerie")
                     .setItems(labels,(dialog,index)->{
                         if(editing){retouchOptions(files[index],null);return;}
                         lastId=files[index].getName().substring(0,32);

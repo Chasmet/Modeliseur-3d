@@ -63,17 +63,17 @@ public class NavigationUpdateTest {
             assertEquals(5,specs.size());
             for(String tag:new String[]{"viewer","25d","3d","trellis","fusion360"})assertNotNull(shadowOf(tabs).getSpecByTag(tag));
             assertEquals("viewer",tabs.getCurrentTabTag());
-            assertNotNull(text(home.findViewById(R.id.tabViewer),"Lecteur GLB intégré"));
+            assertNotNull(text(home.findViewById(R.id.tabViewer),"Sync Vue"));
             assertNotNull(home.findViewById(R.id.tabOpenGlbButton));
             home.findViewById(R.id.tabOpenAssetsButton).performClick();
             assertEquals(Asset3DActivity.class.getName(),
                     shadowOf(home).getNextStartedActivity().getComponent().getClassName());
             TextView indicator=(TextView)shadowOf(shadowOf(tabs).getSpecByTag("3d")).getIndicatorAsView();
-            assertTrue(indicator.getText().toString().contains("4 images"));
+            assertTrue(indicator.getText().toString().contains("Sync Profils"));
             int unselected=indicator.getTextColors().getColorForState(new int[]{},0);
             int selected=indicator.getTextColors().getColorForState(new int[]{android.R.attr.state_selected},0);
             assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(unselected,0xFFDEE5EF)>=4.5);
-            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(selected,0xFFA83D00)>=4.5);
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(selected,0xFF006C61)>=4.5);
             tabs.setCurrentTabByTag("trellis");
             assertNull(text(home.findViewById(R.id.tabTrellis),"GPU distant"));
             assertNull(text(home.findViewById(R.id.tabTrellis),"MCP"));
@@ -86,7 +86,7 @@ public class NavigationUpdateTest {
                 assertEquals(targets[i].getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
             }
             tabs.setCurrentTabByTag("fusion360");
-            assertNotNull(text(home.findViewById(R.id.tabFusion360),"Tripo Fusion 360°"));
+            assertNotNull(text(home.findViewById(R.id.tabFusion360),"Sync Fusion"));
             home.findViewById(R.id.fusion360Button).performClick();
             Intent fusionIntent=shadowOf(home).getNextStartedActivity();
             assertEquals(Offline3DActivity.class.getName(),fusionIntent.getComponent().getClassName());
@@ -99,7 +99,7 @@ public class NavigationUpdateTest {
         try(var controller=Robolectric.buildActivity(SettingsActivity.class).setup()){
             SettingsActivity settings=controller.get();View root=settings.getWindow().getDecorView();
             assertNotNull(text(root,"Réglages"));assertNotNull(text(root,"Mise à jour automatique"));
-            assertNotNull(text(root,"Version actuelle : 6.0.0"));
+            assertNotNull(text(root,"Sync 3D · Version 6.0.0"));
             finishNetworkTasks();
             ReleaseInfo available=ReflectionHelpers.getField(settings,"available");
             assertNotNull("A real public GitHub Release with an APK must exist",available);

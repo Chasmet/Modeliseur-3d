@@ -181,7 +181,7 @@ public final class TripoLocalGlbTest {
             Offline3DActivity activity=controller.get();
             android.widget.Button button=org.robolectric.util.ReflectionHelpers.getField(activity,"retouchGlb");
             assertTrue(button.isEnabled());
-            assertTrue(button.getText().toString().contains("Retoucher"));
+            assertTrue(button.getText().toString().contains("Sync Retouche"));
             org.robolectric.util.ReflectionHelpers.callInstanceMethod(activity,"retouch",
                     org.robolectric.util.ReflectionHelpers.ClassParameter.from(File.class,(File)null),
                     org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.net.Uri.class,android.net.Uri.fromFile(file)),

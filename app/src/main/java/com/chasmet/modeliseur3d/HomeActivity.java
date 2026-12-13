@@ -41,8 +41,8 @@ public final class HomeActivity extends AppCompatActivity {
     private final Runnable refreshConnection = new Runnable() {
         @Override public void run() {
             boolean enabled = McpConnectionService.enabled(HomeActivity.this);
-            ((android.widget.Button)findViewById(R.id.mcpConnectionButton)).setText(enabled ? "Désactiver MCP" : "Activer MCP");
-            ((TextView)findViewById(R.id.mcpHomeStatus)).setText(McpConnectionService.status(HomeActivity.this));
+            ((android.widget.Button)findViewById(R.id.mcpConnectionButton)).setText(enabled ? "Désactiver Sync Lien" : "Activer Sync Lien");
+            ((TextView)findViewById(R.id.mcpHomeStatus)).setText("Sync Lien · "+McpConnectionService.status(HomeActivity.this));
             if(enabled)connectionUi.postDelayed(this, 2000);
         }
     };
@@ -52,7 +52,22 @@ public final class HomeActivity extends AppCompatActivity {
         com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.initialize(this);
         com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("INFO","Ouverture de l’application "+UpdateManager.currentVersion(this));
         setContentView(R.layout.activity_home);
-        ((TextView)findViewById(R.id.homeVersion)).setText("Modéliseur 3D V"+UpdateManager.currentVersion(this));
+        SyncUi.icon(findViewById(R.id.settingsButton), R.drawable.sync_reglages, false);
+        SyncUi.icon(findViewById(R.id.quickSingle), R.drawable.sync_photo, true);
+        SyncUi.icon(findViewById(R.id.quickFusion), R.drawable.sync_fusion, true);
+        SyncUi.icon(findViewById(R.id.quickLast), R.drawable.sync_vue, false);
+        SyncUi.icon(findViewById(R.id.tabOpenGlbButton), R.drawable.sync_vue, false);
+        SyncUi.icon(findViewById(R.id.tabOpenAssetsButton), R.drawable.sync_collection, false);
+        SyncUi.icon(findViewById(R.id.mode25dButton), R.drawable.sync_relief, false);
+        SyncUi.icon(findViewById(R.id.mode3dButton), R.drawable.sync_profils, false);
+        SyncUi.icon(findViewById(R.id.offline3dButton), R.drawable.sync_ia, false);
+        SyncUi.icon(findViewById(R.id.singleImage3dButton), R.drawable.sync_photo, false);
+        SyncUi.icon(findViewById(R.id.fusion360Button), R.drawable.sync_fusion, false);
+        SyncUi.icon(findViewById(R.id.openGlbButton), R.drawable.sync_vue, false);
+        SyncUi.icon(findViewById(R.id.assets3dButton), R.drawable.sync_collection, false);
+        SyncUi.icon(findViewById(R.id.mcpConnectionButton), R.drawable.sync_lien, false);
+
+        ((TextView)findViewById(R.id.homeVersion)).setText("Sync 3D · "+UpdateManager.currentVersion(this));
 
         findViewById(R.id.mcpConnectionButton).setOnClickListener(view -> {
             boolean connect = !McpConnectionService.enabled(this);
@@ -72,11 +87,11 @@ public final class HomeActivity extends AppCompatActivity {
         TabHost tabs = findViewById(android.R.id.tabhost);
         tabs.setup();
         // Le lecteur GLB est un véritable onglet permanent, en première position.
-        tabs.addTab(tabs.newTabSpec("viewer").setIndicator(tabTitle("Lecteur GLB")).setContent(R.id.tabViewer));
-        tabs.addTab(tabs.newTabSpec("25d").setIndicator(tabTitle("2.5D")).setContent(R.id.tab25d));
-        tabs.addTab(tabs.newTabSpec("3d").setIndicator(tabTitle("3D · 4 images")).setContent(R.id.tab3d));
-        tabs.addTab(tabs.newTabSpec("trellis").setIndicator(tabTitle("IA locale")).setContent(R.id.tabTrellis));
-        tabs.addTab(tabs.newTabSpec("fusion360").setIndicator(tabTitle("Fusion 360°")).setContent(R.id.tabFusion360));
+        tabs.addTab(tabs.newTabSpec("viewer").setIndicator(tabTitle("Sync Vue", R.drawable.sync_vue)).setContent(R.id.tabViewer));
+        tabs.addTab(tabs.newTabSpec("25d").setIndicator(tabTitle("Sync Relief", R.drawable.sync_relief)).setContent(R.id.tab25d));
+        tabs.addTab(tabs.newTabSpec("3d").setIndicator(tabTitle("Sync Profils", R.drawable.sync_profils)).setContent(R.id.tab3d));
+        tabs.addTab(tabs.newTabSpec("trellis").setIndicator(tabTitle("Sync IA", R.drawable.sync_ia)).setContent(R.id.tabTrellis));
+        tabs.addTab(tabs.newTabSpec("fusion360").setIndicator(tabTitle("Sync Fusion", R.drawable.sync_fusion)).setContent(R.id.tabFusion360));
         findViewById(R.id.quickSingle).setOnClickListener(v -> findViewById(R.id.singleImage3dButton).performClick());
         findViewById(R.id.quickFusion).setOnClickListener(v -> findViewById(R.id.fusion360Button).performClick());
         android.content.SharedPreferences tabsPrefs = getPreferences(MODE_PRIVATE);
@@ -149,7 +164,7 @@ public final class HomeActivity extends AppCompatActivity {
         }
     }
 
-    private TextView tabTitle(String text) {
+    private TextView tabTitle(String text, int icon) {
         TextView title = new TextView(this);
         title.setText(text); title.setTextSize(12); title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_selected},{}},
@@ -157,11 +172,13 @@ public final class HomeActivity extends AppCompatActivity {
         title.setGravity(android.view.Gravity.CENTER);
         title.setMinWidth((int) (96 * getResources().getDisplayMetrics().density));
         int inset = (int) (8 * getResources().getDisplayMetrics().density);
-        title.setPadding(inset, 0, inset, 0);
+        title.setPadding(inset, inset, inset, inset);
+        title.setMinHeight(inset*7);
+        SyncUi.icon(title, icon, true);
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
         for (boolean selected : new boolean[]{true,false}) {
             android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
-            shape.setColor(selected ? 0xFFA83D00 : 0xFFDEE5EF); shape.setCornerRadius(8 * getResources().getDisplayMetrics().density);
+            shape.setColor(selected ? 0xFF006C61 : 0xFFDEE5EF); shape.setCornerRadius(8 * getResources().getDisplayMetrics().density);
             background.addState(selected ? new int[]{android.R.attr.state_selected} : new int[]{},shape);
         }
         title.setBackground(background);

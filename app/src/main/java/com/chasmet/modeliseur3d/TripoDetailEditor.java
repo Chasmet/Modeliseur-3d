@@ -56,7 +56,7 @@ final class TripoDetailEditor extends LinearLayout {
         LinearLayout work=new LinearLayout(ctx);work.setOrientation(VERTICAL);
         top=new LinearLayout(ctx);top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(d(12),d(4),d(6),d(4));
-        TextView title=label("Cadrage précis",19,INK);title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView title=label("Sync Zoom",16,INK);SyncUi.icon(title,R.drawable.sync_zoom,false);title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.CENTER_VERTICAL);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(title,new LayoutParams(0,-2,1));
         verify=key("Repères","Vérifier le visage dans le cadre",KEY,ACCENT,this::verifyFace);

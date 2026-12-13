@@ -90,7 +90,7 @@ public class McpConnectionService extends Service {
         if (manager!=null) { wifi=manager.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,"Modeliseur3D:McpWifi");wifi.setReferenceCounted(false); }
 
         if (Build.VERSION.SDK_INT>=26) {
-            NotificationChannel channel=new NotificationChannel(CHANNEL,"Connexion ChatGPT et calcul 3D",NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel channel=new NotificationChannel(CHANNEL,"Sync Lien · Connexion ChatGPT et calcul 3D",NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("Le service reste actif pendant YouTube, Netflix ou lorsque l’écran de l’application est fermé.");
             getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
@@ -290,9 +290,10 @@ public class McpConnectionService extends Service {
     private Notification notification() {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,HomeActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,McpConnectionService.class).setAction(DISCONNECT),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        return new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("Modéliseur 3D · serveur téléphone actif").setContentText(progress)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(progress)).setContentIntent(open)
+        String display=com.chasmet.modeliseur3d.SyncUi.progress(progress,"Sync IA");
+        return new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.sync_lien)
+                .setContentTitle("Sync Lien · Serveur actif").setContentText(display)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(display)).setContentIntent(open)
                 .setOngoing(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .addAction(0,"Déconnecter",stop).build();
     }

@@ -318,7 +318,7 @@ public final class Asset3DActivity extends AppCompatActivity
             viewer.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             viewer.setClipData(ClipData.newRawUri("Asset GLB", uri));
             startActivity(viewer);
-            status.setText(item.getName() + " • lecteur GLB intégré"
+            status.setText(item.getName() + " • Sync Vue"
                     + (item.isAnimated() ? " • animations disponibles" : ""));
         } catch (RuntimeException error) {
             status.setText("Ouverture interne impossible : " + error.getMessage());

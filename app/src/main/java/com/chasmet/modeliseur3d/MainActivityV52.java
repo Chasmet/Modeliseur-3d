@@ -452,18 +452,18 @@ public final class MainActivityV52 extends AppCompatActivity {
         share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
         share.putExtra(
                 Intent.EXTRA_SUBJECT,
-                "Personnage 2.5D V5.2 Face + Dos — GLB HD + mobile"
+                "Sync Relief Face + Dos — GLB HD + mobile"
         );
         share.putExtra(
                 Intent.EXTRA_TEXT,
-                "GLB V5.2 créé localement dans : "
+                "GLB Sync Relief créé localement dans : "
                         + result.getDirectory().getAbsolutePath()
                         + "\nCopie mobile : "
                         + result.getMobileSizeBytes()
                         + " octets."
         );
         share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        ClipData clipData = ClipData.newRawUri("Personnage 2.5D V5.2", uris.get(0));
+        ClipData clipData = ClipData.newRawUri("Sync Relief", uris.get(0));
         for (int index = 1; index < uris.size(); index++) {
             clipData.addItem(new ClipData.Item(uris.get(index)));
         }

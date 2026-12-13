@@ -49,7 +49,12 @@ public final class PhoneMcpSettingsActivity extends AppCompatActivity {
         ScrollView scroll=new ScrollView(this);LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
         int padding=(int)(20*getResources().getDisplayMetrics().density);layout.setPadding(padding,padding,padding,padding);
         scroll.addView(layout);setContentView(scroll);
-        text(layout,"Serveur MCP du téléphone",26);
+        android.widget.TextView heading=new android.widget.TextView(this);
+        heading.setText("Sync Lien");
+        heading.setTextSize(26);
+        com.chasmet.modeliseur3d.SyncUi.icon(heading,com.chasmet.modeliseur3d.R.drawable.sync_lien,false);
+        layout.addView(heading);
+        text(layout,"Serveur MCP du téléphone",16);
         text(layout,"Les images, le calcul 3D et les modèles restent sur ce téléphone. Qualité Précis + IS-Net par défaut, comme dans l’atelier manuel.",16);
         direct=new CheckBox(this);direct.setText("Serveur direct sur ce téléphone · sans relais");
         direct.setChecked(PhoneMcpSettings.direct(this));layout.addView(direct);
@@ -191,7 +196,7 @@ public final class PhoneMcpSettingsActivity extends AppCompatActivity {
         return out.toString("UTF-8");
     }
     private void copy(String value,String message) {
-        ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MCP Modéliseur",value));state.setText(message);
+        ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Sync Lien · MCP",value));state.setText(message);
     }
     private void battery() {
         if(Build.VERSION.SDK_INT<23) {refresh();return;}

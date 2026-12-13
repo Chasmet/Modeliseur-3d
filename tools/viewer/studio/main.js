@@ -38,7 +38,8 @@ function notice(text='',ok=false){
     hide.onclick=()=>notice();$('notice').append(hide);window.scrollTo(0,0)
   }
 }
-function busy(msg=''){
+function busy(msg='',module='Sync Motion'){
+  $('busyBrand').textContent=module;
   $('step').textContent=msg;$('busy').hidden=!msg
 }
 function error(e){
@@ -102,7 +103,7 @@ function initScene(){
 function count(){
   const n=selection.size;
   $('total').textContent=ids.length+' animations';
-  $('choose').textContent=n?'Générer le GLB · '+totalClips():'Coche un mouvement';
+  $('choose').textContent=n?'Exporter GLB · '+totalClips():'Coche un mouvement';
   $('choose').disabled=!project||!n;
   $('sequence').disabled=!project||!n;
   $('keepRow').hidden=!project?.m.animations.length;
@@ -305,7 +306,7 @@ function placeRaw(){
 function showProfile(profile){
   const title=profiles[profile].title;
   $('profileName').textContent=title;
-  $('profile').setAttribute('aria-label','Type de corps · '+title);
+  $('profile').setAttribute('aria-label','Sync Morphologie · '+title);
   $('combat').hidden=!isBiped(profile)||!!recovery;$('park').hidden=!!recovery;
   if(recovery){
     $('fitProfile').textContent=title;
@@ -352,7 +353,7 @@ function retry(assisted){
 }
 async function prepare(input,name,opts=null,retryPose=null,preferred=null,changeBody=false){
   const key=++pending,demo=!input,redo=!!opts;
-  stopQueue();pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du modèle…');
+  stopQueue();pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du modèle…',redo?'Sync Squelette':'Sync Import');
   try{
     await nextPaint();if(key!==pending)return;
     const r=retryPose?.r;
@@ -376,7 +377,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       }
     }
     const cat=catalogue(profile);
-    busy('Préparation des articulations…');await nextPaint();if(key!==pending)return;
+    busy('Préparation des articulations…','Sync Squelette');await nextPaint();if(key!==pending)return;
     const adjust=opts?.adjust||{...initial};
     if(retryPose?.assisted||(redo&&project.rig?.assisted))adjust.assisted=true;
     let rig;
@@ -428,7 +429,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     }
     forgetURL();frameModel(p);
     if(rig?.warning)notice(rig.warning,true);
-    else if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Manuel, puis Ajuster.',true)
+    else if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Sync Manuel, puis Ajuster.',true)
   }catch(e){if(key===pending)error(e)}
   finally{if(key===pending)busy()}
 }
@@ -498,7 +499,7 @@ function stopConsole(){
 }
 async function launch(){
   if(!project||controller)return;
-  stopQueue();pause();notice();busy('Ouverture du terrain…');await nextPaint();
+  stopQueue();pause();notice();busy('Ouverture du terrain…','Sync Terrain');await nextPaint();
   try{
     // Build the control rig from the original bind pose, not from a frozen frame.
     mixer.stopAllAction();project.model.updateMatrixWorld(true);
@@ -528,7 +529,20 @@ function openSheet(type){
   });
   $('helpPanel').hidden=type!=='help';$('adjustments').hidden=type!=='adjust';
   $('packsPanel').hidden=type!=='packs';$('accept').parentNode.hidden=type!=='adjust';
-  $('sheetTitle').textContent=({park:'Mon parc',profile:demoPicker?'Modèles d’essai':'Type de corps',help:'Aide et import',adjust:'Ajuster le personnage',packs:'Sélections rapides'})[type];
+  const [label,path]={
+    park:['Sync Parc','M3 5l6-3 7 3 5-3v17l-5 3-7-3-6 3zM9 2v17M16 5v17'],
+    profile:demoPicker?['Sync Démo','M3 3h18v18H3zM10 8l6 4-6 4z']:
+      ['Sync Morphologie','M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 10h18m-9 0v5l-5 7m5-7 5 7'],
+    help:['Sync Aide','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M9 9a3 3 0 1 1 4 3l-1 1v1m0 3h.1'],
+    adjust:['Sync Squelette','M7 17l10-10M4 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M5 8l4 4m3 3 4 4'],
+    packs:['Sync Packs','M3 6h7l3 3h8v11H3zM6 3h6l3 3h5']
+  }[type];
+  const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  mark.setAttribute('viewBox','0 0 24 24');mark.setAttribute('aria-hidden','true');
+  mark.setAttribute('class','syncIcon');
+  const line=document.createElementNS(mark.namespaceURI,'path');
+  line.setAttribute('d',path);mark.append(line);
+  $('sheetTitle').replaceChildren(mark,label);
   $('sheet').hidden=false;document.body.classList.add('locked');$('sheet').firstElementChild.scrollTop=0;
   if(type==='adjust'){
     const manual=!!project.rig&&(!project.demo||!isBiped(project.profile));
@@ -557,13 +571,13 @@ function exportBuffer(p){
 }
 async function generate(){
   if(!project||!selection.size||recovery)return;
-  stopQueue();pause();notice();busy('Génération des mouvements…');await nextPaint();
+  stopQueue();pause();notice();busy('Génération des mouvements…','Sync Export');await nextPaint();
   try{
     const bytes=exportBuffer(project);
     const file=project.name.replace(/[^a-zA-Z0-9._ -]/g,'-').slice(0,64)+'-anime.glb';
     forgetURL();
     if(native){
-      busy('Préparation de la copie…');await nextPaint();
+      busy('Préparation de la copie…','Sync Export');await nextPaint();
       if(!native.begin(file,bytes.byteLength))throw new Error('Impossible de préparer la copie.');
       const src=new Uint8Array(bytes),size=131072;
       for(let i=0;i<src.length;i+=size){
@@ -571,9 +585,9 @@ async function generate(){
         let chunk='';
         for(let k=i;k<end;k+=8192)chunk+=String.fromCharCode(...src.subarray(k,Math.min(end,k+8192)));
         if(!native.chunk(btoa(chunk)))throw new Error('Copie interrompue. Vérifie l’espace disponible.');
-        if(i%(size*16)===0){busy('Copie · '+Math.round(end*100/src.length)+' %');await nextPaint()}
+        if(i%(size*16)===0){busy('Copie · '+Math.round(end*100/src.length)+' %','Sync Export');await nextPaint()}
       }
-      busy('Choisis un dossier…');native.finish()
+      busy('Choisis un dossier…','Sync Export');native.finish()
     }else{
       const a=$('download');url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
       a.href=url;a.download=file;a.hidden=false;a.click();busy();

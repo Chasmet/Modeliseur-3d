@@ -6,7 +6,7 @@ const byId = id => document.getElementById(id);
 const status = byId('status'), stage = document.querySelector('main');
 try {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x101725);
+  scene.background = new THREE.Color(0x10283d);
   const camera = new THREE.PerspectiveCamera(40, 1, .01, 1000);
   const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'low-power'});
   stage.appendChild(renderer.domElement);
@@ -139,7 +139,7 @@ try {
       button.onclick=()=>{spin(false);frameModel(new THREE.Vector3(...directions[button.dataset.view]));};
     }
     const metadata=gltf.userData;
-    byId('provenance').textContent=[metadata?.projectName,metadata?.engine,metadata?.appVersion?'v'+metadata.appVersion:''].filter(Boolean).join(' · ') || 'LECTEUR GLB';
+    byId('provenance').textContent=[metadata?.projectName,metadata?.engine,metadata?.appVersion?'v'+metadata.appVersion:''].filter(Boolean).join(' · ') || 'Fichier GLB';
     status.textContent=triangles.toLocaleString('fr-FR')+' triangles · Pince pour zoomer';
     const clips=gltf.animations;
     if(clips.length){

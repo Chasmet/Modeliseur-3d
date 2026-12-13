@@ -7,7 +7,7 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">
             <TextView android:id="@+id/homeVersion" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:text="Modéliseur 3D"
+                android:layout_height="wrap_content" android:text="Sync 3D"
                 android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold" />
             <Button android:id="@+id/settingsButton" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="Réglages"
@@ -17,27 +17,27 @@
             android:background="@drawable/bg_studio" android:orientation="vertical"
             android:layout_marginTop="10dp" android:padding="18dp">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="STUDIO LOCAL" android:textColor="#91E7CC" android:textSize="12sp"
+                android:text="SYNC 30   /   CRÉATION" android:textColor="#91E7CC" android:textSize="12sp"
                 android:letterSpacing="0.13" android:textStyle="bold" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp" android:text="Créer en 3D"
+                android:layout_marginTop="6dp" android:text="Sync Atelier"
                 android:textSize="29sp" android:textColor="#FFFFFF" android:textStyle="bold" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" android:text="De la photo au modèle texturé, sans connexion."
+                android:layout_marginTop="4dp" android:text="Choisis le nombre de photos pour commencer."
                 android:textSize="15sp" android:textColor="#DBE7ED" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="16dp" android:orientation="horizontal">
                 <Button android:id="@+id/quickSingle" android:layout_width="0dp" android:layout_weight="1"
                     android:layout_height="wrap_content" android:minHeight="78dp"
                     android:padding="10dp" android:layout_marginEnd="5dp"
-                    android:background="@drawable/bg_local_action" android:text="1 photo\nTripoSR"
-                    android:textAllCaps="false" android:textSize="16sp" android:textStyle="bold"
+                    android:background="@drawable/bg_local_action" android:text="Sync Photo\n1 image"
+                    android:textAllCaps="false" android:textSize="15sp" android:textStyle="bold"
                     android:textColor="#172534" />
                 <Button android:id="@+id/quickFusion" android:layout_width="0dp" android:layout_weight="1"
                     android:layout_height="wrap_content" android:minHeight="78dp" android:layout_marginStart="5dp"
                     android:padding="10dp" android:background="@drawable/bg_local_fusion"
-                    android:text="4 photos\nFusion 360°" android:textAllCaps="false"
-                    android:textSize="16sp" android:textStyle="bold" android:textColor="#102F2B" />
+                    android:text="Sync Fusion\n4 images" android:textAllCaps="false"
+                    android:textSize="15sp" android:textStyle="bold" android:textColor="#102F2B" />
             </LinearLayout>
             <Button android:id="@+id/quickLast" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="10dp"
@@ -51,23 +51,23 @@
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:fillViewport="false" android:scrollbars="horizontal">
                     <TabWidget android:id="@android:id/tabs"
-                        android:layout_width="wrap_content" android:layout_height="56dp" />
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="58dp" />
                 </HorizontalScrollView>
                 <FrameLayout android:id="@android:id/tabcontent" android:layout_width="match_parent" android:layout_height="wrap_content">
                     <LinearLayout android:id="@+id/tabViewer" android:layout_width="match_parent"
                         android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="18dp">
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:text="Lecteur GLB intégré · fichiers du téléphone"
+                            android:text="Explore tes fichiers et les modèles du catalogue."
                             android:textColor="@color/text_secondary" android:textSize="16sp" />
                         <Button android:id="@+id/tabOpenGlbButton"
                             android:layout_width="match_parent" android:minHeight="82dp" android:layout_height="wrap_content"
                             android:layout_marginTop="18dp" android:backgroundTint="@color/viewer_background"
-                            android:text="Ouvrir un fichier GLB"
-                            android:textColor="#FFFFFF" android:textAllCaps="false" android:textSize="20sp" />
+                            android:text="Sync Vue · Ouvrir un GLB"
+                            android:textColor="#FFFFFF" android:textAllCaps="false" android:textSize="17sp" />
                         <Button android:id="@+id/tabOpenAssetsButton"
                             android:layout_width="match_parent" android:minHeight="72dp" android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp" android:backgroundTint="#A83D00"
-                            android:text="Catalogue · 259 modèles"
+                            android:layout_marginTop="14dp" android:backgroundTint="#006C61"
+                            android:text="Sync Collection · 259 modèles"
                             android:textColor="#FFFFFF" android:textAllCaps="false" android:textSize="18sp" />
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -77,53 +77,53 @@
                     <LinearLayout android:id="@+id/tab25d" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="18dp">
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Reconstruction locale à partir de la face et du dos."
                             android:textColor="@color/text_secondary" android:textSize="16sp" />
-                        <Button android:id="@+id/mode25dButton" android:layout_width="match_parent" android:layout_height="112dp" android:layout_marginTop="16dp"
-                            android:backgroundTint="#A83D00" android:text="2.5D\nFace + Dos" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="23sp" />
+                        <Button android:id="@+id/mode25dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="80dp" android:layout_marginTop="16dp"
+                            android:backgroundTint="#006C61" android:text="Sync Relief\nFace et dos · 2,5D" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="18sp" />
                     </LinearLayout>
                     <LinearLayout android:id="@+id/tab3d" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="18dp">
-                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ton mode 3D original : importe les quatre images — face, dos, profil droit et profil gauche. Reconstruction locale et export GLB."
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aligne à la main la face, le dos et les deux profils."
                             android:textColor="@color/text_secondary" android:textSize="16sp" />
-                        <Button android:id="@+id/mode3dButton" android:layout_width="match_parent" android:layout_height="112dp" android:layout_marginTop="16dp"
-                            android:backgroundTint="@color/viewer_background" android:text="Ouvrir le mode 3D original\nFace · Dos · Droite · Gauche" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="20sp" />
+                        <Button android:id="@+id/mode3dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="80dp" android:layout_marginTop="16dp"
+                            android:backgroundTint="@color/viewer_background" android:text="Sync Profils\nAligner quatre vues" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
                     </LinearLayout>
                     <LinearLayout android:id="@+id/tabTrellis" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="18dp">
-                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Utilise TripoSR ou choisis le moteur Silhouettes pour un calcul léger. Tes photos et tes modèles restent sur cet appareil."
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sync IA regroupe les moteurs locaux. Pour un calcul léger, choisis Sync Contour dans le sélecteur."
                             android:textColor="@color/text_secondary" android:textSize="16sp" />
-                        <Button android:id="@+id/offline3dButton" android:layout_width="match_parent" android:layout_height="112dp" android:layout_marginTop="16dp"
-                            android:backgroundTint="@color/viewer_background" android:text="IA 3D hors connexion\n4 images → modèle texturé · GLB" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="20sp" />
-                        <Button android:id="@+id/singleImage3dButton" android:layout_width="match_parent" android:layout_height="96dp" android:layout_marginTop="14dp"
-                            android:backgroundTint="#A83D00" android:text="TripoSR — 1 seule image\nVolume + couleurs IA · GLB hors ligne" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="20sp" />
+                        <Button android:id="@+id/offline3dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="80dp" android:layout_marginTop="16dp"
+                            android:backgroundTint="@color/viewer_background" android:text="Sync IA · Choisir un moteur\nVolume, contour ou photo" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
+                        <Button android:id="@+id/singleImage3dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="96dp" android:layout_marginTop="14dp"
+                            android:backgroundTint="#006C61" android:text="Sync Photo\nCréer un GLB à partir d’une image" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
                     </LinearLayout>
                     <LinearLayout android:id="@+id/tabFusion360" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="18dp">
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:text="Tripo Fusion 360° combine les photos de face, de dos et des deux profils. Garde le sujet dans la même pose."
+                            android:text="Réunis la face, le dos et les deux profils. Garde la même pose pour les quatre photos."
                             android:textColor="@color/text_secondary" android:textSize="16sp" />
-                        <Button android:id="@+id/fusion360Button" android:layout_width="match_parent" android:layout_height="120dp"
-                            android:layout_marginTop="16dp" android:backgroundTint="#A83D00"
-                            android:text="Tripo Fusion 360°\n4 vues · textures photo · GLB"
-                            android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="21sp" />
+                        <Button android:id="@+id/fusion360Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="96dp"
+                            android:layout_marginTop="16dp" android:backgroundTint="#006C61"
+                            android:text="Sync Fusion\nAssembler les quatre vues"
+                            android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="18sp" />
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
-                            android:text="Scan assisté hors ligne : une reconstruction estimée, et non une mesure photogrammétrique parfaite. Importation, comparaison, génération, bibliothèque et export GLB."
+                            android:text="Le volume est estimé. Vérifie les contours et les textures avant l’export GLB."
                             android:textColor="@color/text_secondary" android:textSize="13sp"/>
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>
         </TabHost>
         <Button android:id="@+id/openGlbButton" android:layout_width="match_parent"
-            android:layout_height="86dp" android:layout_marginTop="20dp"
+            android:layout_height="wrap_content" android:minHeight="80dp" android:layout_marginTop="20dp"
             android:backgroundTint="@color/viewer_background" android:textColor="#FFFFFF"
-            android:text="Lecteur GLB • Ouvrir un fichier 3D\nRotation · zoom · animations · hors ligne"
+            android:text="Sync Vue\nOuvrir un fichier GLB"
             android:textAllCaps="false" android:textSize="18sp" />
-        <Button android:id="@+id/assets3dButton" android:layout_width="match_parent" android:layout_height="112dp" android:layout_marginTop="24dp"
-            android:backgroundTint="#A83D00" android:text="Assets 3D disponibles\n259 modèles • ouverture + export" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="20sp" />
+        <Button android:id="@+id/assets3dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="80dp" android:layout_marginTop="24dp"
+            android:backgroundTint="#006C61" android:text="Sync Collection\nExplorer les 259 modèles" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical">
-            <TextView android:id="@+id/mcpHomeStatus" android:layout_width="0dp" android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:id="@+id/mcpHomeStatus" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:paddingTop="8dp" android:paddingBottom="4dp"
-                android:text="ChatGPT MCP : déconnecté" android:textColor="@color/text_secondary" android:textSize="14sp" />
-            <Button android:id="@+id/mcpConnectionButton" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Activer MCP" android:textAllCaps="false"
+                android:text="Sync Lien · MCP déconnecté" android:textColor="@color/text_secondary" android:textSize="14sp" />
+            <Button android:id="@+id/mcpConnectionButton" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="Activer Sync Lien" android:textAllCaps="false"
                 android:contentDescription="Activer ou désactiver le serveur ChatGPT en arrière-plan" />
         </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

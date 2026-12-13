@@ -23,8 +23,8 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
-        android:icon="@drawable/ic_launcher_foreground"
-        android:label="Modéliseur 3D V6.18.1"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Sync 3D · Modéliseur 3D V6.19.0"
         android:supportsRtl="true"
         android:theme="@style/Theme.Modeliseur3D">
 
@@ -40,7 +40,7 @@
             </intent-filter>
         </receiver>
         <activity
-            android:name=".StudioHubActivity"
+            android:name=".StudioHubActivity" android:label="@string/app_name"
             android:exported="true"
             android:screenOrientation="portrait">
             <intent-filter>
