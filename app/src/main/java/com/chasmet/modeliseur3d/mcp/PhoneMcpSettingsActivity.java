@@ -55,9 +55,9 @@ public final class PhoneMcpSettingsActivity extends AppCompatActivity {
         com.chasmet.modeliseur3d.SyncUi.icon(heading,com.chasmet.modeliseur3d.R.drawable.sync_lien,false);
         layout.addView(heading);
         text(layout,"Serveur MCP du téléphone",16);
-        text(layout,"Le calcul 3D s’effectue sur le téléphone. Si tu actives Sync Lien, les images reçues et les GLB peuvent transiter par le relais ou être accessibles à un client MCP autorisé. N’active ce service que pour une connexion de confiance.",16);
+        text(layout,"Le calcul 3D reste sur le téléphone. Sync Lien utilise uniquement le serveur direct : un client disposant du lien privé peut envoyer des images et récupérer les GLB. Ne partage ce lien qu’avec un client de confiance. Aucun relais personnel n’est utilisé.",16);
         direct=new CheckBox(this);direct.setText("Serveur direct sur ce téléphone · sans relais");
-        direct.setChecked(PhoneMcpSettings.direct(this));layout.addView(direct);
+        direct.setChecked(true);direct.setEnabled(false);layout.addView(direct);
         button(layout,"Configurer la connexion automatiquement",this::enableAutomatic);
         button(layout,"Désactiver le MCP",()->{McpConnectionService.setEnabled(this,false);refresh();});
         button(layout,"Diagnostic réseau",this::diagnose);
@@ -108,7 +108,7 @@ public final class PhoneMcpSettingsActivity extends AppCompatActivity {
     private void enableAutomatic() {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Certificat public Let’s Encrypt")
-                .setMessage("Un certificat gratuit pour ton IP publique sera demandé et renouvelé depuis ce téléphone. En activant, tu acceptes les conditions Let’s Encrypt consultables ci-dessous. La connexion publique sans authentification expose uniquement l’état non sensible et les capacités de l’application. Les 6 outils complets restent sur le lien privé.")
+                .setMessage("Un certificat gratuit pour ton IP publique sera demandé et renouvelé depuis ce téléphone. Cette fonction tente d’ouvrir les ports de ta box pour rendre le téléphone accessible depuis Internet. N’active cette option que sur un réseau que tu es autorisé à administrer. En activant, tu acceptes les conditions Let’s Encrypt consultables ci-dessous. La connexion publique sans authentification expose uniquement l’état non sensible et les capacités de l’application. Les 6 outils complets restent sur le lien privé.")
                 .setNeutralButton("Conditions",(dialog,which)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://letsencrypt.org/repository/"))))
                 .setNegativeButton("Annuler",null).setPositiveButton("Activer",(dialog,which)->{
                     if(!getSharedPreferences("mcp_background",0).getString("command","").isEmpty()) {state.setText("Termine la commande conservée avant de changer de connexion.");return;}
