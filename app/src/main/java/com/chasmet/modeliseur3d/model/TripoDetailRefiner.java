@@ -100,7 +100,7 @@ public final class TripoDetailRefiner {
                 head.textureOnly=true;
                 float[] shell=positions.clone();
                 if(TripoHeadShape.apply(frame,shell,ids,strength,smoothing)){
-                    TripoSurfaceCrossings.Report skull=verifyShell(positions,shell,ids);
+                    TripoSurfaceCrossings.Report skull=TripoProfileRepair.verifyCombined(before,positions,shell,ids);
                     if(skull!=null){
                         head.textureOnly=false;
                         positions=shell;
