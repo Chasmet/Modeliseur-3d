@@ -17,6 +17,7 @@
         android:required="true" />
 
     <application
+        android:name=".billing.PlayApplication"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -38,6 +39,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <activity android:name=".billing.LicenseActivity" android:exported="false" />
         <activity
             android:name=".StudioHubActivity" android:label="@string/app_name"
             android:exported="true"
