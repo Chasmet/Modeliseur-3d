@@ -134,3 +134,24 @@ footer .soft{min-height:48px;padding:0 13px}
   #panel,#recovery{grid-row:1/4;grid-column:2;overflow:auto}
   #notice:not([hidden])~#panel,#notice:not([hidden])~#recovery{grid-row:2/4}
 }
+
+#combat{color:#094b41;background:var(--mint);font-size:14px}
+#combatSheet{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:clamp(6px,3vw,16px);background:#071e2ac4;touch-action:pan-y}
+#combatSheet section{background:var(--bg);color:var(--ink);border-radius:24px;max-width:425px;width:100%;max-height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 18px max(14px,env(safe-area-inset-bottom))}
+#combatSheet p{font-size:13px;color:var(--muted);line-height:1.45}
+#combatSheet .sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#combatSheet .sides button{padding:7px 3px;min-height:47px;font-size:14px;border:1px solid #d5e0e7;background:white}
+#combatSheet .sides [data-limb]{flex-direction:column;gap:4px;font-size:16px;background:var(--pale)}
+#combatSheet .sides [data-limb][aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+#combatSheet small{font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:.3px}
+#combatSheet .sides [data-series][aria-pressed=true]{color:#094b41;border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);background:var(--mint)}
+#beats{display:flex;align-items:center;justify-content:center;min-height:43px;gap:4px;margin:10px 0 5px}
+#beats span{display:grid;place-items:center;border-radius:12px;flex:0 1 36px;height:36px;font-weight:800;background:#c7efe8;color:#07483f}
+#beats [data-side=D]{background:#ffdfbd;color:#823402}
+#manualSeries{margin-top:8px;border-block:1px solid #d5e0e7}
+#manualSeries summary{padding:13px 0;font-weight:650;cursor:pointer;font-size:14px}
+#combatSheet #combatError:not(:empty){margin-top:9px;color:#982e03}
+#remix{margin-top:8px;width:100%}
+#applyCombat{margin-bottom:0}
+@media(max-width:365px){header{gap:5px}header h1{font-size:16px}#combat{padding:0 8px}#combatSheet section{padding:8px 12px}}
+@media(max-height:500px){#combatSheet{padding:6px}#combatSheet section{padding-top:4px;border-radius:18px}#combatSheet .sides{margin:8px 0}}

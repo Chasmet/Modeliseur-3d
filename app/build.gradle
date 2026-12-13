@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 21
         targetSdk 34
-        versionCode 77
-        versionName '6.14.0'
+        versionCode 78
+        versionName '6.15.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -148,6 +148,20 @@ tasks.register('buildMobileViewer', Exec) {
     inputs.file(rootProject.file('tools/viewer/viewer.js'))
     outputs.file(file('src/main/assets/viewer/viewer.js'))
 }
+// The studio and viewer share the pinned local npm installation. Run the
+// round-trip tests before bundling so a stale WebView cannot ship.
+tasks.register('buildMobileStudio', Exec) {
+    dependsOn tasks.named('installMobileViewer')
+    workingDir rootProject.projectDir
+    commandLine viewerNpm, 'run', 'studio', '--prefix', 'tools/viewer'
+    inputs.dir(rootProject.file('tools/viewer/studio'))
+    inputs.files(rootProject.file('tools/viewer/build-studio.mjs'),
+        rootProject.file('tools/viewer/studio.test.mjs'),
+        rootProject.file('tools/viewer/package.json'),
+        rootProject.file('tools/viewer/package-lock.json'))
+    outputs.files(file('src/main/assets/studio/studio.js'),
+        file('src/main/assets/studio/studio.css'), file('src/main/assets/studio/index.html'))
+}
 tasks.register('prepareOfflineFaceModel', Exec) {
     workingDir rootProject.projectDir
     commandLine 'python3', 'tools/offline-models/fetch_face.py'
@@ -182,6 +196,7 @@ tasks.named('preBuild').configure {
     if (!tripoSourceCheckOnly) {
         dependsOn tasks.named('downloadOfflineTripoSRModels')
         dependsOn tasks.named('buildMobileViewer')
+        dependsOn tasks.named('buildMobileStudio')
         dependsOn tasks.named('downloadAnimeSegmentationModel')
         dependsOn tasks.named('downloadOfflineDepthModel')
         dependsOn tasks.named('prepareOfflineFaceModel')

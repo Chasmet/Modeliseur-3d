@@ -45,6 +45,23 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(sdk=28)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class StudioNavigationTest {
+    @Test public void bundledStudioIncludesTheControllerAndBothEditableSeries() throws Exception {
+        var assets = RuntimeEnvironment.getApplication().getAssets();
+        try (InputStream html = assets.open("studio/index.html");
+             InputStream js = assets.open("studio/studio.js");
+             InputStream css = assets.open("studio/studio.css")) {
+            String page = new String(html.readAllBytes(), StandardCharsets.UTF_8);
+            String script = new String(js.readAllBytes(), StandardCharsets.UTF_8);
+            String style = new String(css.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(page.contains("id=\"combatSheet\""));
+            assertTrue(page.contains("data-limb=\"punch\""));
+            assertTrue(page.contains("data-limb=\"kick\""));
+            assertTrue(script.contains("kick_left") && script.contains("kick_combo"));
+            assertTrue(script.contains("sync30Pattern") && script.contains("punch_right"));
+            assertTrue(style.contains("#combatSheet") && style.contains("[data-op=punch]"));
+        }
+    }
+
     @Before public void setupScheduler() {
         // Robolectric does not run AndroidX Startup for this test configuration.
         var app = RuntimeEnvironment.getApplication();

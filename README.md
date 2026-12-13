@@ -1,3 +1,9 @@
+# Modéliseur 3D 6.15.0 · Poings et pieds indépendants
+
+La manette possède deux commandes distinctes. Dans **Coups**, règle les côtés et les doubles pour chaque bouton. Un appui joue un seul geste. Le maintien enchaîne les mouvements. Les deux séries sont exportables parmi les 50 animations locales.
+
+[Utilisation et tests du studio](docs/STUDIO_COUPS_6150.md)
+
 # Modéliseur 3D 6.14.0 · Import direct et liste de mouvements
 
 Ouvre **Animation GLB** puis choisis **Importer du téléphone** ou **Mes créations**. Coche les mouvements sous le personnage, lance **Lire la liste** et enregistre ton GLB. Les 48 animations, cinq packs et les réglages manuels fonctionnent sur l’appareil.
