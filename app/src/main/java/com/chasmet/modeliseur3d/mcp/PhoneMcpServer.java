@@ -196,6 +196,9 @@ public final class PhoneMcpServer implements AutoCloseable {
             case "application_capabilities":result=new JSONObject().put("engines",new JSONArray().put("TripoSR local").put("Silhouettes local").put("IS-Net local").put("Depth Anything V2 local")).put("default_quality","precise").put("pipeline","manual-workshop-v1").put("detail_closeup",true).put("face_relief",true).put("head_completion",true).put("detail_coordinates","normalized foreground cutout").put("animation",false).put("skinning",false);break;
             case "list_models_and_images":result=store.listing();break;
             case "create_model_from_images":
+                if (!com.chasmet.modeliseur3d.billing.PlayLicense.get(context).owned() &&
+                    com.chasmet.modeliseur3d.billing.TrialStore.remaining(context) <= 0L)
+                    throw new RpcError(-32602,"Sync3D: trial expired; lifetime license required.");
                 result=store.create(args.getJSONArray("images"),args.optString("engine","auto"),
                         args.optString("quality","precise"),args.optBoolean("smoothing",true),
                         args.optJSONArray("detail_region"),(float)args.optDouble("detail_strength",.7),
@@ -296,7 +299,7 @@ public final class PhoneMcpServer implements AutoCloseable {
                     properties.put("head_completion",new JSONObject().put("type","boolean").put("default",false)
                             .put("description","Estimate hidden skull, profiles and ears from a single frontal photo. Requires face_relief and detail_region. Zero detail strength disables geometry changes."));
                     properties.put("detail_strength",new JSONObject().put("type","number").put("minimum",0).put("maximum",1).put("default",.7));
-                    description="Create GLB locally using the manual workshop pipeline. Default: TripoSR precise + IS-Net cutout. One image: front. Four: front, back, right, left. Input: HTTPS direct image or base64 PNG. No animation or rigging.";break;
+                    description="Create GLB locally using the manual workshop pipeline. Default: TripoSR precise + IS-Net cutout. One image: front. Four: front, back, right, left. Input: base64 image bytes (remote URLs are disabled in the Play edition). No animation or rigging.";break;
                 case "model_status":case "model_download":properties.put("model_id",new JSONObject().put("type","string"));schema.put("required",new JSONArray().put("model_id"));description="Read model status or retrieve the saved GLB from the phone.";break;
                 default:description="Read the local Android application state and actual modeling capabilities.";
             }
