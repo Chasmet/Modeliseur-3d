@@ -1,3 +1,4 @@
+import {t,localizeTree} from './i18n.js';
 import {profiles,isBiped,isMarine,isMechanical} from './profiles.js';
 
 const targets=[
@@ -19,14 +20,14 @@ const targets=[
 const grips=['tree','vine','wall','cliff','ladder','rope'];
 export function travelMenu(container,profile,terrain,move){
   const marine=isMarine(profile),pilot=isMechanical(profile),human=isBiped(profile);
-  const title=msg=>{const h=document.createElement('h3');h.textContent=msg;container.append(h)};
-  const text=msg=>{const p=document.createElement('p');p.textContent=msg;container.append(p)};
+  const title=msg=>{const h=document.createElement('h3');h.textContent=t(msg);container.append(h)};
+  const text=msg=>{const p=document.createElement('p');p.textContent=t(msg);container.append(p)};
   const group=(actions)=>{
     const grid=document.createElement('div');grid.className='vc-grid';
     for(const [key,label,help] of actions){
       if(!terrain.spawns[key])continue;
       const button=document.createElement('button');
-      button.dataset.spot=key;button.textContent=label;
+      button.dataset.spot=key;button.textContent=t(label);
       button.onclick=()=>move(key,help);
       grid.append(button)
     }
