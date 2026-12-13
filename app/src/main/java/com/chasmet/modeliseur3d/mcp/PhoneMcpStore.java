@@ -120,13 +120,10 @@ public final class PhoneMcpStore {
     }
     private static byte[] readSource(String source) throws Exception {
         if(source.length()>12*1024*1024)throw new IOException("Image supérieure à 8 Mo.");
-        if(source.startsWith("https://")) {
-            URI uri=new URI(source);if(uri.getHost()==null || uri.getUserInfo()!=null)throw new IOException("URL image HTTPS invalide.");
-            for(InetAddress ip:InetAddress.getAllByName(uri.getHost())) if(!PhoneNetworkDiagnostics.global(ip))throw new IOException("L’image HTTPS doit être publique.");
-            HttpURLConnection request=(HttpURLConnection)uri.toURL().openConnection();request.setInstanceFollowRedirects(false);request.setConnectTimeout(15000);request.setReadTimeout(30000);
-            try { if(request.getResponseCode()!=200)throw new IOException("Image HTTPS indisponible. Fournis un PNG en base64 ou une URL directe.");try(InputStream in=request.getInputStream()) { return bounded(in); } }
-            finally { request.disconnect(); }
-        }
+        // Public edition: accept image bytes only, not client-controlled network requests.
+        // This avoids DNS rebinding and requests to private network resources from the phone.
+        if (source.regionMatches(true,0,"https:",0,6) || source.regionMatches(true,0,"http:",0,5))
+            throw new IOException("Sync3D Google Play: send image bytes encoded in base64, not a remote URL.");
         if(source.startsWith("data:image/")) { int comma=source.indexOf(',');if(comma<0 || !source.substring(0,comma).endsWith(";base64"))throw new IOException("Image base64 invalide.");source=source.substring(comma+1); }
         else if(source.startsWith("base64:"))source=source.substring(7);
         byte[] raw;try { raw=Base64.decode(source,Base64.DEFAULT); } catch(IllegalArgumentException e) { throw new IOException("Image base64 invalide."); }
