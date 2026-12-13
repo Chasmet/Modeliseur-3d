@@ -26,6 +26,8 @@ public final class SettingsActivity extends AppCompatActivity {
         TextView version=new TextView(this);version.setText("Sync 3D · Version "+UpdateManager.currentVersion(this));layout.addView(version);
         Button mcp=new Button(this);mcp.setText("Sync Lien · Connexion et serveur MCP");mcp.setAllCaps(false);layout.addView(mcp);SyncUi.icon(mcp,R.drawable.sync_lien,false);
         mcp.setOnClickListener(v->startActivity(new Intent(this,com.chasmet.modeliseur3d.mcp.PhoneMcpSettingsActivity.class)));
+        Button license=new Button(this);license.setText("Sync Licence · Achat à vie et restauration");license.setAllCaps(false);layout.addView(license);
+        license.setOnClickListener(v->startActivity(new Intent(this,com.chasmet.modeliseur3d.billing.LicenseActivity.class)));
         Button credits=new Button(this);
         credits.setAllCaps(false);
         credits.setText("Sync Crédits · Technologies et licences");
