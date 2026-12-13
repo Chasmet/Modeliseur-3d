@@ -43,6 +43,7 @@ const PATHS={
   tail_sweep:'M4 16q17 7 16-6Q19 3 13 6q-5 4 0 6M4 16l2-4m-2 4 4 4',
   swing:'M2 4h20M6 4l-2 12h10l4-12M3 20q10 3 18-5',
   hang:'M3 4h18M6 4v7l6 3 6-3V4m-6 10v7m-3-1 3-3 3 3',
+  controls:'M3 5h18v14H3zM7 9h1m3 0h1m3 0h1M7 14h10',
   map:'M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zm6-3v17m8-14v17',
   leave:'M10 4H4v16h6m-2-8h13m-5-5 5 5-5 5',
   touch:'M4 13l4 4 9-10m1 6v7H4V4h9',
@@ -234,7 +235,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   host.innerHTML='<div class="vc-over"><div class="vc-top">'+
     '<button data-back aria-label="Retour au studio">'+icon('back')+'</button>'+
     '<div class="vc-status"><span data-state>Repos</span><span data-speed>0 km/h</span></div>'+
-    '<button data-map aria-label="Plan et accès rapide">'+icon('map')+'</button>'+
+    '<button data-map aria-label="Sync Plan · Accès rapide">'+icon('map')+'</button>'+
     '<button data-camera aria-label="Changer de vue">'+icon('orbit')+'</button>'+
     '<button data-gestures>'+icon('more')+'Gestes</button></div>'+
     '<div class="vc-nav" aria-label="Situation">'+modes.map(([id,text])=>'<button data-mode="'+id+'">'+icon(id)+text+'</button>').join('')+'</div>'+
@@ -244,7 +245,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     '<div class="vc-actions"></div></div></div>'+
     '<div hidden class="vc-sheet"><div class="vc-sheet-body" role="dialog" aria-modal="true" aria-label="Tester un geste">'+
     '<div class="vc-sheet-top"><strong>Tester un geste</strong><button data-close aria-label="Fermer">'+icon('close')+'</button></div>'+
-    '<div class="vc-tabs"><button data-moves>Gestes</button><button data-keys>Touches</button></div>'+
+    '<div class="vc-tabs"><button data-moves>'+icon('more')+'Gestes</button><button data-keys>'+icon('controls')+'Touches</button></div>'+
     '<div data-destinations hidden></div>'+
     '<div data-custom hidden></div><div data-list>'+
     '<p>Choisis un geste. Les commandes changent selon ton personnage.</p>'+
@@ -264,7 +265,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   const stateLabel=$('[data-state]'),statusLabel=$('[data-speed]');
   const riding=()=>mode.startsWith('r-');
   const map=$('[data-map]');
-  map.title='Plan et accès rapide';
+  map.title='Sync Plan · Accès rapide';
   const currentTitle=()=>riding()?profiles[mode.slice(2)].title:modes.find(([id])=>id===mode)?.[1]||'Manette';
   const {car,roll}=vehicle(),base=new T.Group(),pose=new T.Group(),anchor=new T.Group();
   scene.add(base);base.add(pose,car);pose.add(anchor);anchor.add(model);
@@ -570,7 +571,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   }
   function renderPad(){
     const footMode=mode==='foot',actions=$('.vc-actions');
-    $('.vc-sheet-top strong').textContent='Manette · '+currentTitle();
+    $('.vc-sheet-top strong').textContent='Sync Manette · '+currentTitle();
     actions.dataset.mode=mode;
     actions.innerHTML=controls.get(mode).map(([id,title])=>'<button data-op="'+id+'">'+
       (id==='stroke'?'':strikeClips[id]?'<span>'+icon(id)+title+'</span><small aria-hidden="true"></small>':icon(id)+title)+'</button>').join('')+
@@ -619,7 +620,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     if(open){
       destinations.hidden=!plan;
       $('.vc-tabs').hidden=plan;
-      $('.vc-sheet-top strong').textContent=plan?'Plan du terrain':'Manette · '+currentTitle();
+      $('.vc-sheet-top strong').textContent=plan?'Sync Plan · Terrain':'Sync Manette · '+currentTitle();
       tab(false);
       if(plan)$('[data-list]').hidden=true;
       else if(riding())tab(true);
@@ -664,7 +665,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     if(terrain.mounts[key])fleet?.park(key);
     switchMode(key==='water'?'swim':'foot',true);
     setSpawn(key);
-    if(!ready&&terrain.mounts[key])notify('Préparation des montures…');
+    if(!ready&&terrain.mounts[key])notify('Sync Terrain · Préparation des montures…');
     else notify(help)
   }
   travelMenu(destinations,profile,terrain,travel);

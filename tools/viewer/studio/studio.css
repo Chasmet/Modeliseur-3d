@@ -210,3 +210,31 @@ footer .soft{min-height:48px;padding:0 13px}
  #sources button{padding:3px 6px;gap:4px;font-size:12px}
  #sources svg{display:none}
 }
+
+/* Sync Motion — keep tool labels separate from the imported filename. */
+:root{--ink:#10283d;--green:#006c61;--mint:#bff5e6;--pale:#e4edf3;--accent:#414e9b}
+.syncIcon{width:19px;height:19px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+#work header #help{grid-column:4}
+#work header{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;flex-shrink:0;padding:8px 0}
+.syncBrand{grid-column:1/-1;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.syncBrand strong,#sheetTitle{display:flex;gap:7px;align-items:center}
+.syncBrand strong{color:var(--green);font-size:15px;letter-spacing:-.3px;white-space:nowrap}
+#combat,#consoleStart{background:#d8dfff;color:#233365}
+#consoleStart{box-shadow:0 3px 14px #06152144}
+#busyBrand{display:block;color:var(--green);margin-bottom:3px}
+#busy i{flex-shrink:0}
+#sources button{gap:5px}
+#sources button svg{display:block;width:17px;height:17px}
+#creations{flex:.84}
+#sheetTitle .syncIcon,#combatTitle .syncIcon{color:var(--green);width:23px;height:23px}
+#profile{margin:0}
+@media(max-width:365px),(orientation:landscape){
+ #sources button{padding:3px 4px;gap:3px}
+ #combat{padding:0 7px;font-size:12px;gap:4px}
+ #sources button svg,#combat svg{width:15px;height:15px}
+ #work header{gap:4px;padding:5px 0}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #work header{padding:2px 0 4px}
+ .syncBrand strong{font-size:13px}
+}

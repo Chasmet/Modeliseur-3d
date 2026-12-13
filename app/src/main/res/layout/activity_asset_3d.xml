@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Assets 3D disponibles"
+        android:drawableStart="@drawable/sync_collection" android:drawablePadding="9dp" android:text="Sync Collection"
         android:textColor="@color/text_primary"
         android:textSize="26sp"
         android:textStyle="bold" />
@@ -60,7 +60,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:text="Chargement du catalogue…"
+            android:text="Sync Collection · Ouverture du catalogue…"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>

@@ -1,0 +1,26 @@
+Crée un modèle 3D à partir de tes photos ou ouvre un fichier GLB. Choisis ses mouvements, teste-les sur un parcours interactif et enregistre une copie animée sur ton téléphone.
+
+De la photo au volume
+
+Avec Sync Photo, démarre avec une seule image. Pour montrer le dos et les côtés de ton sujet, prends quatre vues dans la même pose et réunis-les avec Sync Fusion. Sync Zoom permet de cadrer un détail. Avec Sync Retouche, tu peux corriger une copie d’un modèle compatible.
+
+Découvre tes modèles sous tous les angles
+
+Ouvre un GLB dans Sync Vue. Fais tourner le modèle et passe de la texture au maillage pour examiner sa forme. Retrouve tes projets dans Sync Galerie ou explore le catalogue de Sync Collection.
+
+Choisis les mouvements
+
+Sync Motion adapte les animations à la morphologie. Essaie un bipède, un animal à quatre pattes, un dragon, une créature marine ou un véhicule. Vérifie les articulations et règle la vitesse des mouvements avant l’export.
+
+Essaie ton modèle sur le terrain
+
+Avec Sync Terrain, teste un saut, une course, un vol ou une plongée. Sync Parc permet de réunir plusieurs modèles dans le décor pendant une séance. Ajuste les commandes tactiles selon tes préférences.
+
+Exporte ta sélection
+
+Le GLB conserve le modèle actif et les animations sélectionnées. Le parcours et les interactions entre modèles restent dans le simulateur. La qualité de la reconstruction dépend des photos et de la pose. Vérifie notamment les parties cachées, qui sont estimées.
+
+La création et l’animation locales fonctionnent hors connexion. Le téléchargement de certains modèles et les services connectés facultatifs nécessitent un accès réseau.
+
+Sync 30 Numérique
+Sync Photo, Sync Volume et Sync Fusion utilisent TripoSR de Tripo AI et Stability AI. Les attributions et licences sont accessibles dans Réglages, puis Sync Crédits.

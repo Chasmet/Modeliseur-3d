@@ -5,21 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#112b3b">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; connect-src 'self' blob: data:">
-<title>Animation GLB · Modéliseur 3D</title>
+<title>Sync Motion · Sync 3D</title>
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <main id="work">
   <header>
+    <div class="syncBrand"><strong><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l14 9-14 9V3ZM2 6h2M1 12h3M2 18h2"/></svg>Sync Motion</strong><p id="fileName">Studio local</p></div>
     <button id="back" class="soft" aria-label="Retour">←</button>
-    <div class="grow"><h1><button id="profile" aria-haspopup="dialog"><span id="profileName">Humain</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button></h1><p id="fileName">Studio local</p></div>
-    <button id="combat" disabled>Coups</button>
-    <button id="help" class="soft" aria-label="Aide et options d’import">?</button>
+    <div class="grow"><h1><button id="profile" aria-haspopup="dialog"><span id="profileName">Humain</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button></h1></div>
+    <button id="combat" aria-label="Sync Coups · Enchaînements" disabled><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l6-9 5 7 6-10M15 4h5v5M3 20h18"/></svg>Coups</button>
+    <button id="help" class="soft" aria-label="Sync Aide · Options d’import">?</button>
   </header>
   <div id="sources" class="row">
-    <button id="open" class="dark"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/></svg>Importer du téléphone</button>
-    <button id="creations" class="soft">Mes créations</button>
-    <button id="park" class="soft" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zm6-3v15m8-12v15"/></svg>Parc<b id="parkCount"></b></button>
+    <button id="open" aria-label="Sync Import · Importer un GLB" class="dark"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/></svg>Importer</button>
+    <button id="creations" class="soft" aria-label="Sync Galerie · Mes créations"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h7l3 3h10v11H2zM5 3h6l3 3h6"/></svg>Galerie</button>
+    <button id="park" aria-label="Sync Parc · Modèles sur le terrain" class="soft" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zm6-3v15m8-12v15"/></svg>Parc<b id="parkCount"></b></button>
     <input type="file" id="file" hidden>
   </div>
   <div id="notice" role="status" hidden></div>
@@ -31,13 +32,13 @@
     </div>
     <button id="consoleStart" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6h10q4 0 5 10c0 3-2 4-5 1l-2-2H9l-2 2c-3 3-5 2-5-1Q3 6 7 6Z"/><path d="M5.5 11h5M8 8.5v5M15 12h.2M18 10h.2"/></svg>
-      Tester à la manette
+      Sync Terrain · Tester
     </button>
   </section>
   <section id="panel">
     <nav id="switcher" aria-label="Mode d’animation">
-      <button id="auto" aria-pressed="true">Liste automatique</button>
-      <button id="manual" aria-pressed="false">Manuel</button>
+      <button id="auto" aria-pressed="true"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg>Sync Auto</button>
+      <button id="manual" aria-pressed="false"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Sync Manuel</button>
     </nav>
     <section id="tune" hidden>
       <div class="row scrub"><button id="play" class="dark">Pause</button>
@@ -45,7 +46,7 @@
         <span id="seconds">0,00 s</span><button id="loop" class="soft" aria-label="Lecture en boucle" aria-pressed="true">↻</button>
       </div>
       <div class="row tuning"><label for="speed">Vitesse</label><input id="speed" type="range" min="50" max="175" value="100" step="5"><output for="speed" id="rate">× 1</output>
-        <button id="adjust" class="soft">Ajuster</button>
+        <button id="adjust" aria-label="Sync Squelette · Ajuster" class="soft">Ajuster</button>
       </div>
       <button class="soft" id="current">Garder uniquement ce mouvement</button>
     </section>
@@ -53,7 +54,7 @@
       <div class="row" id="listTitle"><h2 class="grow" id="total">Animations</h2>
       <button id="searchButton" aria-label="Rechercher une animation" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button>
       <button id="all" class="soft">Tout</button><button id="none" class="soft">Aucun</button>
-      <button id="packs" class="soft">Packs</button></div>
+      <button id="packs" aria-label="Sync Packs · Sélections rapides" class="soft">Packs</button></div>
       <input id="search" type="search" placeholder="Chercher un mouvement…" aria-label="Chercher un mouvement" hidden>
     </div>
     <div id="scroll" tabindex="0" aria-label="Mouvements à cocher">
@@ -64,13 +65,13 @@
       <label id="keepRow" hidden><input type="checkbox" id="keep">Garder aussi les autres animations du fichier</label>
       <div class="row">
         <button id="sequence" class="soft" aria-pressed="false">Lire la liste</button>
-        <button class="primary" id="choose" disabled>Générer le GLB</button>
+        <button class="primary" id="choose" disabled>Exporter le GLB</button>
       </div>
       <a id="download" hidden>Récupérer la dernière copie</a>
     </footer>
   </section>
   <section id="recovery" hidden>
-    <div class="row heading"><h2 class="grow">Quel type de corps ?</h2><button id="cancelRig" class="soft">Annuler</button></div>
+    <div class="row heading"><h2 class="grow">Sync Orientation · Pose</h2><button id="cancelRig" class="soft">Annuler</button></div>
     <button id="fitProfile" aria-haspopup="dialog"></button><p id="why"></p>
     <div class="row"><button id="upright" class="soft">Redresser</button><button id="flip" class="soft">Pivoter</button><button id="face" class="soft">Tourner</button></div>
     <button id="assisted" class="primary">Essayer un squelette assisté</button>
@@ -92,19 +93,20 @@
       <div id="parkList"></div>
       <div class="row"><button id="parkDemo" class="soft">Modèles d’essai</button><button id="parkImport" class="dark">Importer un GLB</button></div>
       <p class="sub">Les copies restent dans le décor pendant cette session. Exporte tes animations avant de changer de modèle. Ouvrir reprend le squelette avec la liste du studio.</p>
-      <p class="sub">Pour essayer une monture, choisis un bipède puis <b>Tester à la manette</b>. Approche-toi ou touche la carte pour choisir un point de départ. Le décor reste indépendant du GLB exporté.</p>
+      <p class="sub">Pour essayer une monture, choisis un bipède puis <b>Sync Terrain · Tester</b>. Approche-toi ou touche la carte pour choisir un point de départ. Le décor reste indépendant du GLB exporté.</p>
     </div>
     <div id="helpPanel" hidden>
+      <p><b>Sync Motion</b> anime tes GLB. Avec Sync Auto, sélectionne les mouvements à exporter. Avec Sync Terrain, teste-les à la manette.</p>
       <p>Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.</p>
       <button id="browse" class="dark">Autre sélecteur de fichiers</button>
       <p>Tout est coché au départ. Touche <b>Aucun</b> pour repartir de zéro, puis coche tes mouvements. La flèche de lecture joue un aperçu sans changer la sélection.</p>
-      <p>Avec <b>Packs</b>, sélectionne plusieurs gestes en une seule fois. Avec <b>Manuel</b>, règle la vitesse de chaque animation et vérifie le squelette.</p>
+      <p>Avec <b>Sync Packs</b>, sélectionne plusieurs gestes en une seule fois. Avec <b>Sync Manuel</b>, règle la vitesse de chaque animation et vérifie le squelette.</p>
       <p>Choisis le type de corps en haut. Présente le modèle de face, debout, pattes séparées et ailes ouvertes. Utilise un seul maillage triangulé et indexé, avec textures intégrées. Taille maximale de 64 Mio. Les ailes repliées et les membres collés peuvent se déformer.</p>
-      <p>Avec Coups, règle les poings et les pieds séparément. Pour les exporter, coche Série poings ou Série pieds dans Action. Le pack Séries de coups sélectionne les deux.</p>
+      <p>Avec Sync Coups, règle les poings et les pieds séparément. Pour les exporter, coche Série poings ou Série pieds dans Action. Le pack Séries de coups sélectionne les deux.</p>
       <p>À la manette, dirige le joystick du pouce gauche et maintiens <b>Sprint</b> à droite. Dans <b>Gestes → Touches</b>, permute les boutons, change le joystick de côté ou active le sprint par appui.</p>
       <p>Avec le singe, ouvre <b>Arbres</b> pour t’accrocher. Avance le long des branches ou choisis <b>Grimper</b>. Pour les oiseaux et les dragons, <b>Vol</b> lance le décollage et <b>Atterrir</b> lance la descente.</p>
-      <p>Dans <b>Parc</b>, ajoute un cheval, un dragon, un véhicule ou un visiteur. Sur le terrain, la carte donne accès aux ateliers. Avance vers la barrière et le petit vide pour les franchir automatiquement. Près d’une prise ou d’un véhicule, touche le bouton qui apparaît.</p>
-      <p>Les profils marins démarrent dans le lac. En manette, utilise Plonger et Remonter. Les véhicules ont leurs propres commandes. Pour refaire un ancien squelette sur une copie, ouvre Manuel puis Ajuster.</p>
+      <p>Dans <b>Sync Parc</b>, ajoute un cheval, un dragon, un véhicule ou un visiteur. Sur le terrain, la carte donne accès aux ateliers. Avance vers la barrière et le petit vide pour les franchir automatiquement. Près d’une prise ou d’un véhicule, touche le bouton qui apparaît.</p>
+      <p>Les profils marins démarrent dans le lac. En manette, utilise Plonger et Remonter. Les véhicules ont leurs propres commandes. Pour refaire un ancien squelette sur une copie, ouvre Sync Manuel puis Ajuster.</p>
       <p>Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Le décor et les commandes restent dans la manette.</p>
       <p id="meta" class="sub"></p>
       <button id="demo" class="soft">Reprendre le robot d’essai</button>
@@ -125,7 +127,7 @@
 <div id="console" hidden></div>
 <div id="combatSheet" role="dialog" aria-modal="true" aria-labelledby="combatTitle" hidden>
   <section>
-    <div class="row"><h2 class="grow" id="combatTitle">Mes enchaînements</h2>
+    <div class="row"><h2 class="grow" id="combatTitle"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l6-9 5 7 6-10M15 4h5v5M3 20h18"/></svg> Sync Coups</h2>
       <button id="cancelCombat" aria-label="Fermer sans appliquer">✕</button></div>
     <p>Un appui pour un coup. Maintiens pour enchaîner.</p>
     <div class="sides">
@@ -153,7 +155,7 @@
     <button id="applyCombat" class="primary">Appliquer</button>
   </section>
 </div>
-<div id="busy" hidden role="status"><div><i></i><strong id="step">Préparation du studio…</strong></div></div>
+<div id="busy" hidden role="status"><div><i></i><div><b id="busyBrand">Sync Motion</b><strong id="step">Préparation du studio…</strong></div></div></div>
 <noscript>Active JavaScript pour ouvrir le studio local.</noscript>
 <script src="studio.js"></script>
 </body></html>

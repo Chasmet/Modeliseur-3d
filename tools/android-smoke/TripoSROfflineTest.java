@@ -98,7 +98,7 @@ public class TripoSROfflineTest {
         RuntimeEnvironment.getApplication().getSharedPreferences("offline_workshop",0).edit().clear().commit();
         try(NoNetwork forbidden=new NoNetwork();var controller=Robolectric.buildActivity(Offline3DActivity.class).setup()){
             Offline3DActivity activity=controller.get();Spinner engine=ReflectionHelpers.getField(activity,"engine");CheckBox four=ReflectionHelpers.getField(activity,"fourViews");
-            assertEquals(0,engine.getSelectedItemPosition());assertTrue(engine.getSelectedItem().toString().contains("TripoSR"));assertTrue(four.isChecked());assertFalse(four.isEnabled());
+            assertEquals(0,engine.getSelectedItemPosition());assertTrue(engine.getSelectedItem().toString().contains("Sync Volume"));assertTrue(four.isChecked());assertFalse(four.isEnabled());
             engine.setSelection(1);org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertTrue(four.isEnabled());
         }
     }
