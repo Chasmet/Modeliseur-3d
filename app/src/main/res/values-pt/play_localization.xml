@@ -46,4 +46,9 @@
     <string name="hub_recent">Animar minha última criação</string>
     <string name="hub_tip">Para começar sem arquivo, abra Sync Motion e toque no nome do personagem para escolher uma demonstração.</string>
     <string name="hub_version">Sync 30 Numérique · Versão %1$s</string>
+    <string name="review_access">Acesso de revisão · Google Play</string>
+    <string name="review_code">Código de acesso</string>
+    <string name="review_unlock">Desbloquear</string>
+    <string name="review_invalid">Código incorreto.</string>
+    <string name="review_active">Sessão de revisão ativa (sem compra).</string>
 </resources>
