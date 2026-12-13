@@ -67,8 +67,8 @@ public final class Asset3DAdapter extends ArrayAdapter<Asset3DItem> {
             holder.action.setText("Créer le GLB hors ligne");
             holder.export.setText("Créer puis exporter");
         } else {
-            holder.action.setText("Télécharger");
-            holder.export.setText("Télécharger puis exporter");
+            holder.action.setText("Ouvrir le GLB local");
+            holder.export.setText("Exporter le GLB local");
         }
         holder.source.setText(item.isGenerated() ? "Licence" : "Source");
         holder.action.setOnClickListener(view -> listener.onAssetAction(item));
