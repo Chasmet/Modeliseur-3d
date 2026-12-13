@@ -1,4 +1,5 @@
 import {profiles,families,isAnimal,hasWings,isMarine,isMechanical} from './profiles.js';
+import {t} from './i18n.js';
 const icons={
   horse:'M6 17 4 9l8 3 6-1 3-8 3 4 6 3-2 4-5-1-2 6v10h-2l-2-9h-5l-3 9H7l1-10-3-3-3 7',
   fish:'M3 9l7 4Q20 4 29 16 20 28 10 19l-7 4 2-7zm20 6h1m-6-4q-3 5 0 10',
@@ -19,11 +20,11 @@ const icons={
 };
 export function buildPicker(root,choose){
   for(const [name,keys] of families){
-    const h=document.createElement('h3');h.textContent=name;root.append(h);
+    const h=document.createElement('h3');h.textContent=t(name);root.append(h);
     for(const id of keys){
       const b=document.createElement('button'),v=profiles[id];
       b.dataset.profile=id;
-      b.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="'+(icons[id]||icons.fish)+'"/></svg><span>'+v.title+'<small>'+v.description+'</small></span>';
+      b.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="'+(icons[id]||icons.fish)+'"/></svg><span>'+t(v.title)+'<small>'+t(v.description)+'</small></span>';
       b.onclick=()=>choose(id);root.append(b)
     }
   }
