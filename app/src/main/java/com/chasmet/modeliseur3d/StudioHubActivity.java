@@ -13,7 +13,6 @@ public final class StudioHubActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.studio_hub);
-        UpdateManager.schedule(this);
         ((TextView) findViewById(R.id.hubVersion)).setText(getString(
                 R.string.hub_version, UpdateManager.currentVersion(this)));
         findViewById(R.id.hubCreate).setOnClickListener(v ->
@@ -26,9 +25,7 @@ public final class StudioHubActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        String pending = UpdateManager.pendingVersion(this);
-        ((TextView) findViewById(R.id.hubSettings)).setText(pending.isEmpty()
-                ? getString(R.string.hub_settings) : getString(R.string.hub_update, pending));
+        ((TextView) findViewById(R.id.hubSettings)).setText(R.string.hub_settings);
         String id = getSharedPreferences("offline_workshop", MODE_PRIVATE).getString("last", "");
         View resume = findViewById(R.id.hubRecent);
         boolean ok = id.matches("[a-f0-9]{32}") &&
