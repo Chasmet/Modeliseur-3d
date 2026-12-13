@@ -46,4 +46,9 @@
     <string name="hub_recent">تحريك آخر نموذج أنشأته</string>
     <string name="hub_tip">للبدء دون ملف، افتح Sync Motion واضغط على اسم الشخصية لاختيار نموذج تجريبي.</string>
     <string name="hub_version">Sync 30 Numérique · الإصدار %1$s</string>
+    <string name="review_access">وصول المراجعين · Google Play</string>
+    <string name="review_code">رمز الوصول</string>
+    <string name="review_unlock">فتح</string>
+    <string name="review_invalid">الرمز غير صحيح.</string>
+    <string name="review_active">جلسة المراجعة نشطة دون شراء.</string>
 </resources>
