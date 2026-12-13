@@ -11,7 +11,8 @@ public final class TripoDetailRefiner {
     private static long edge(int a,int b){return ((long)Math.min(a,b)<<32)|Math.max(a,b);}
     public static final class Result {
         public final MeshData mesh;public final int addedTriangles,movedVertices;public final float maximumMove;public final boolean faceApplied;
-        Result(MeshData mesh,int added,int moved,float maximum,boolean faceApplied){this.faceApplied=faceApplied;this.mesh=mesh;addedTriangles=added;movedVertices=moved;maximumMove=maximum;}
+        final TripoHeadFrame head;
+        Result(MeshData mesh,int added,int moved,float maximum,boolean faceApplied,TripoHeadFrame head){this.head=head;this.faceApplied=faceApplied;this.mesh=mesh;addedTriangles=added;movedVertices=moved;maximumMove=maximum;}
         public String summary(){return (faceApplied ? TripoFaceRelief.METHOD+" · " : "")+"Depth Anything V2 en gros plan · "+addedTriangles+" triangles locaux ajoutés · "+movedVertices+" sommets affinés · déplacement maximal "+String.format(Locale.FRANCE,"%.5f",maximumMove);}
     }
     public static Result refine(MeshData original,Bitmap photo,TripoDetailRegion region,OfflineDepthField depth,
@@ -21,8 +22,12 @@ public final class TripoDetailRefiner {
 
     public static Result refine(MeshData original, Bitmap photo, TripoDetailRegion region, OfflineDepthField depth,
             float strength, int triangleBudget, TripoFaceRelief face) {
+        return refine(original,photo,region,depth,strength,triangleBudget,face,false,true);
+    }
+    static Result refine(MeshData original, Bitmap photo, TripoDetailRegion region, OfflineDepthField depth,
+            float strength, int triangleBudget, TripoFaceRelief face, boolean fullHead, boolean smoothing) {
         if(region==null||depth==null||!Float.isFinite(strength)||strength<0||strength>1)throw new IllegalArgumentException("Assistant de détail invalide.");
-        if(strength==0)return new Result(original,0,0,0,false);
+        if(strength==0)return new Result(original,0,0,0,false,null);
         TripoSRPhotoTexture.FrontProjection projection=TripoSRPhotoTexture.frontProjection(original,photo,region);
         MeshData mesh=original;
         int spacing=triangleBudget>=384000?96:48;
@@ -64,10 +69,18 @@ public final class TripoDetailRefiner {
             }
             fitted=face.fit(positions,ids,localUV,projection.width(region),strength);
         }
+        TripoHeadFrame head=null;
+        if(fitted&&fullHead) {
+            head=TripoHeadFrame.measure(positions,face,region,projection);
+            if(!TripoHeadShape.apply(head,positions,ids,offsets,incident,strength,smoothing))head=null;
+        }
         int moved=0;float maximum=0;
-        for(int i=2;i<positions.length;i+=3){float move=Math.abs(positions[i]-before[i]);if(move>1e-7f)moved++;maximum=Math.max(maximum,move);}
+        for(int i=0;i<positions.length;i+=3){
+            float dx=positions[i]-before[i],dy=positions[i+1]-before[i+1],dz=positions[i+2]-before[i+2];
+            float move=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);if(move>1e-7f)moved++;maximum=Math.max(maximum,move);}
         MeshData finished=OfflineMeshFinisher.finish(new MeshData(positions,mesh.getNormals(),mesh.getTexCoords(),ids),false,0).mesh;
-        return new Result(finished,finished.getTriangleCount()-original.getTriangleCount(),moved,maximum,fitted);
+        if(head!=null&&smoothing)TripoHeadShape.shade(head,finished,offsets,incident,strength);
+        return new Result(finished,finished.getTriangleCount()-original.getTriangleCount(),moved,maximum,fitted,head);
     }
     private static boolean safeVertex(int vertex,int[] offsets,int[] incident,int[] ids,float[] before,float[] after){
         for(int at=offsets[vertex];at<offsets[vertex+1];at++){

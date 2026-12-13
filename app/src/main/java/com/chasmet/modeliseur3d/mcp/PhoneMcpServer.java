@@ -193,9 +193,14 @@ public final class PhoneMcpServer implements AutoCloseable {
         validateArguments(name,args);JSONObject result;
         try { switch(name) {
             case "application_status":result=status();break;
-            case "application_capabilities":result=new JSONObject().put("engines",new JSONArray().put("TripoSR local").put("Silhouettes local").put("IS-Net local").put("Depth Anything V2 local")).put("default_quality","precise").put("pipeline","manual-workshop-v1").put("detail_closeup",true).put("face_relief",true).put("detail_coordinates","normalized foreground cutout").put("animation",false).put("skinning",false);break;
+            case "application_capabilities":result=new JSONObject().put("engines",new JSONArray().put("TripoSR local").put("Silhouettes local").put("IS-Net local").put("Depth Anything V2 local")).put("default_quality","precise").put("pipeline","manual-workshop-v1").put("detail_closeup",true).put("face_relief",true).put("head_completion",true).put("detail_coordinates","normalized foreground cutout").put("animation",false).put("skinning",false);break;
             case "list_models_and_images":result=store.listing();break;
-            case "create_model_from_images":result=store.create(args.getJSONArray("images"),args.optString("engine","auto"),args.optString("quality","precise"),args.optBoolean("smoothing",true),args.optJSONArray("detail_region"),(float)args.optDouble("detail_strength",.7),args.optBoolean("face_relief",false));break;
+            case "create_model_from_images":
+                result=store.create(args.getJSONArray("images"),args.optString("engine","auto"),
+                        args.optString("quality","precise"),args.optBoolean("smoothing",true),
+                        args.optJSONArray("detail_region"),(float)args.optDouble("detail_strength",.7),
+                        args.optBoolean("face_relief",false),args.optBoolean("head_completion",false));
+                break;
             case "model_status":result=store.get(args.getString("model_id"));result.remove("download_token");break;
             case "model_download":
                 JSONObject job=store.get(args.getString("model_id"));result=new JSONObject().put("status",job.getString("status")).put("message",job.optString("message"));
@@ -241,7 +246,7 @@ public final class PhoneMcpServer implements AutoCloseable {
     }
     private static void validateArguments(String name,JSONObject args) throws Exception {
         Set<String> allowed;
-        if("create_model_from_images".equals(name)) allowed=new HashSet<>(Arrays.asList("images","engine","quality","smoothing","detail_region","detail_strength","face_relief"));
+        if("create_model_from_images".equals(name)) allowed=new HashSet<>(Arrays.asList("images","engine","quality","smoothing","detail_region","detail_strength","face_relief","head_completion"));
         else if("model_status".equals(name)||"model_download".equals(name)) allowed=Collections.singleton("model_id");
         else if(Arrays.asList("application_status","application_capabilities","list_models_and_images").contains(name)) allowed=Collections.emptySet();
         else throw new RpcError(-32602,"Outil MCP inconnu.");
@@ -257,6 +262,9 @@ public final class PhoneMcpServer implements AutoCloseable {
             if(args.has("face_relief")&&(!(args.opt("face_relief") instanceof Boolean)
                     ||(args.optBoolean("face_relief")&&!args.has("detail_region"))))
                 throw new RpcError(-32602,"Le relief du visage demande un booléen et une zone de détail.");
+            if(args.has("head_completion")&&(!(args.opt("head_completion") instanceof Boolean)
+                    ||(args.optBoolean("head_completion")&&!args.optBoolean("face_relief",false))))
+                throw new RpcError(-32602,"head_completion attend un booléen et nécessite face_relief activé pour estimer les profils.");
             if(args.has("detail_region")){
                 if(!(args.opt("detail_region") instanceof JSONArray)||images.length()!=1||"silhouettes".equals(args.optString("engine")))throw new RpcError(-32602,"Zone de détail : une image TripoSR requise.");
                 try{com.chasmet.modeliseur3d.model.TripoDetailRegion.fromJson(args.getJSONArray("detail_region"));}catch(Exception e){throw new RpcError(-32602,"Zone de détail invalide.");}
@@ -285,6 +293,8 @@ public final class PhoneMcpServer implements AutoCloseable {
                     properties.put("detail_region",new JSONObject().put("type","array").put("items",new JSONObject().put("type","number").put("minimum",0).put("maximum",1)).put("minItems",4).put("maxItems",4).put("description","Optional single-image close-up [left,top,right,bottom], normalized in the foreground cutout. Adds a dedicated photo texture and bounded Depth Anything relief."));
                     properties.put("face_relief",new JSONObject().put("type","boolean").put("default",false)
                             .put("description","Use local Face Mesh on one frontal face within detail_region."));
+                    properties.put("head_completion",new JSONObject().put("type","boolean").put("default",false)
+                            .put("description","Estimate hidden skull, profiles and ears from a single frontal photo. Requires face_relief and detail_region. Zero detail strength disables geometry changes."));
                     properties.put("detail_strength",new JSONObject().put("type","number").put("minimum",0).put("maximum",1).put("default",.7));
                     description="Create GLB locally using the manual workshop pipeline. Default: TripoSR precise + IS-Net cutout. One image: front. Four: front, back, right, left. Input: HTTPS direct image or base64 PNG. No animation or rigging.";break;
                 case "model_status":case "model_download":properties.put("model_id",new JSONObject().put("type","string"));schema.put("required",new JSONArray().put("model_id"));description="Read model status or retrieve the saved GLB from the phone.";break;

@@ -71,13 +71,20 @@ public final class PhoneMcpStore {
     }
     public JSONObject create(JSONArray sources,String engine,String quality,boolean smoothing,
             JSONArray detailRegion,float strength,boolean faceRelief)throws Exception{
+        return create(sources,engine,quality,smoothing,detailRegion,strength,faceRelief,false);
+    }
+    public JSONObject create(JSONArray sources,String engine,String quality,boolean smoothing,
+            JSONArray detailRegion,float strength,boolean faceRelief,boolean headCompletion)throws Exception{
+        if(headCompletion&&!faceRelief)throw new IOException("Active le relief du visage pour estimer le crâne et les profils.");
         if(faceRelief&&detailRegion==null)throw new IOException("Encadre un visage de face.");
         com.chasmet.modeliseur3d.model.TripoDetailRegion region=com.chasmet.modeliseur3d.model.TripoDetailRegion.fromJson(detailRegion);
         if(!Float.isFinite(strength)||strength<0||strength>1)throw new IOException("Force du détail invalide.");
         if(region!=null&&(sources==null||sources.length()!=1||"silhouettes".equals(engine)))throw new IOException("Le gros plan utilise une image TripoSR.");
-        synchronized(creation){return createSerial(sources,engine,quality,smoothing,region,strength,faceRelief);}
+        synchronized(creation){return createSerial(sources,engine,quality,smoothing,region,strength,faceRelief,headCompletion);}
     }
-    private JSONObject createSerial(JSONArray sources,String engine,String quality,boolean smoothing,com.chasmet.modeliseur3d.model.TripoDetailRegion detailRegion,float strength,boolean faceRelief) throws Exception {
+    private JSONObject createSerial(JSONArray sources,String engine,String quality,boolean smoothing,
+            com.chasmet.modeliseur3d.model.TripoDetailRegion detailRegion,float strength,
+            boolean faceRelief,boolean headCompletion) throws Exception {
         if(sources==null || sources.length()<1 || sources.length()>4)throw new IOException("Fournis entre 1 et 4 images.");
         if(!engine.matches("auto|triposr|silhouettes") || !quality.matches("fast|balanced|precise"))throw new IOException("Moteur ou qualité invalide.");
         int count=sources.length()==4?1:sources.length(),pending=0;
@@ -96,6 +103,7 @@ public final class PhoneMcpStore {
                         .put("references",references).put("options",new JSONObject().put("quality",quality).put("smoothing",smoothing).put("pipeline","manual-workshop-v1").put("segmentation","isnet"))
                         .put("status","pending").put("message","En attente du moteur local Android.").put("created",System.currentTimeMillis()).put("updated",System.currentTimeMillis()).put("download_token",id());
                 if(faceRelief)command.getJSONObject("options").put("face_relief",true);
+                if(headCompletion)command.getJSONObject("options").put("head_completion",true);
                 if(detailRegion!=null)command.getJSONObject("options").put("detail_region",detailRegion.json()).put("detail_strength",strength);
                 JSONObject safe=new JSONObject(command.toString());safe.remove("download_token");jobs.put(safe);
             }
