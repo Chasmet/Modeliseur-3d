@@ -29,7 +29,8 @@ public final class AnimeSegmentationEngine implements AutoCloseable {
     public static final String MODEL_NAME = "IS-Net Anime FP32 mobile";
 
     private static final String MODEL_ASSET = "models/isnet_anime_fp32.onnx";
-    private static final String MODEL_FILE = "isnet_anime_fp32_v47.onnx";
+    private static final String MODEL_FILE = "isnet_anime_fp32_sync3d_upstream_f15622d8.onnx";
+    private static final String OLD_CONVERSION_FILE = "isnet_anime_fp32_v47.onnx";
     private static final String LEGACY_FILE_V412 = "isnet_anime_fp32_v412.onnx";
     private static final String LEGACY_INT8_FILE = "isnet_anime_int8_v411.onnx";
     private static final int INPUT_SIZE = 1024;
@@ -285,6 +286,7 @@ public final class AnimeSegmentationEngine implements AutoCloseable {
     }
 
     private static void deleteLegacyModels(File directory) {
+        new File(directory, OLD_CONVERSION_FILE).delete();
         new File(directory, LEGACY_FILE_V412).delete();
         new File(directory, LEGACY_INT8_FILE).delete();
     }
