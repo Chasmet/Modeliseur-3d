@@ -27,7 +27,7 @@ public final class PlayApplication extends Application implements Application.Ac
         Activity a = foreground;
         if (a == null || a instanceof LicenseActivity || a.isFinishing() || a.isDestroyed() || opening) return;
         long remaining = TrialStore.remaining(this);
-        boolean owned = PlayLicense.get(this).owned();
+        boolean owned = PlayLicense.get(this).owned() || ReviewAccess.active();
         boolean intro = getSharedPreferences("sync3d_ui", MODE_PRIVATE).getBoolean("intro_seen", false);
         if (!intro || (!owned && remaining <= 0)) {
             opening = true;
