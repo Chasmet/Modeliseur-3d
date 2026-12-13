@@ -19,4 +19,5 @@
     <string name="settings_verifying">Verifying AI engine checksums…</string>
     <string name="settings_reading">Reading diagnostics…</string>
     <string name="settings_error">Diagnostics unavailable: %1$s</string>
+    <string name="settings_privacy">Privacy policy</string>
 </resources>
