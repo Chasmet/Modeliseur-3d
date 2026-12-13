@@ -2051,6 +2051,162 @@ const dictionary = {
     "Vuelo de crucero",
     "طيران تجوال",
     "Voo de cruzeiro"
+  ],
+  "Place le modèle de face, tête en haut.": [
+    "Place the model facing forward, head up.",
+    "Coloca el modelo de frente, cabeza arriba.",
+    "ضع النموذج مواجها للأمام والرأس للأعلى.",
+    "Posicione o modelo de frente, cabeça para cima."
+  ],
+  "Oriente le museau vers toi, le dos en haut et les nageoires écartées. Pour la pieuvre, étale les bras.": [
+    "Face the snout towards you, back up and fins extended. For octopuses, spread the arms.",
+    "Orienta el hocico hacia ti, lomo arriba y aletas extendidas. Para el pulpo, extiende los brazos.",
+    "وجّه الخطم نحوك والظهر للأعلى والزعانف ممدودة. للأخطبوط، افرد الأذرع.",
+    "Oriente o focinho para você, costas para cima e nadadeiras abertas. No polvo, estenda os braços."
+  ],
+  "Présente l’avant vers toi, roues ou coque en bas. Les pièces mobiles doivent être distinctes.": [
+    "Face the front towards you, wheels or hull down. Moving parts must be separate.",
+    "Orienta el frente hacia ti, ruedas o casco abajo. Las piezas móviles deben estar separadas.",
+    "وجّه المقدمة نحوك والعجلات أو البدن للأسفل. يجب فصل الأجزاء المتحركة.",
+    "Apresente a frente para você, rodas ou casco para baixo. As peças móveis devem estar separadas."
+  ],
+  "Les ailes doivent être déployées et les pattes visibles.": [
+    "Wings must be extended and legs visible.",
+    "Las alas deben estar extendidas y las patas visibles.",
+    "يجب فرد الأجنحة وإظهار الأرجل.",
+    "As asas devem estar abertas e as patas visíveis."
+  ],
+  "Les quatre pattes doivent être séparées, au sol.": [
+    "All four legs must be separate and on the ground.",
+    "Las cuatro patas deben estar separadas y apoyadas en el suelo.",
+    "يجب فصل الأرجل الأربع ووضعها على الأرض.",
+    "As quatro patas devem estar separadas e no chão."
+  ],
+  "Dégage les bras et les jambes.": [
+    "Keep the arms and legs apart.",
+    "Separa los brazos y las piernas.",
+    "أبعد الذراعين والساقين عن بعضهما.",
+    "Separe braços e pernas."
+  ],
+  "La copie aura un nouveau squelette, sans les anciennes animations. Ton original reste intact.": [
+    "The copy will have a new skeleton without the old animations. Your original stays intact.",
+    "La copia tendrá un esqueleto nuevo, sin las animaciones anteriores. El original permanece intacto.",
+    "ستحتوي النسخة على هيكل جديد دون الحركات القديمة. يبقى الأصل دون تغيير.",
+    "A cópia terá um novo esqueleto, sem as animações anteriores. O original permanece intacto."
+  ],
+  "Ajustement des articulations…": [
+    "Adjusting joints…",
+    "Ajustando articulaciones…",
+    "ضبط المفاصل…",
+    "Ajustando articulações…"
+  ],
+  "Lecture du modèle…": [
+    "Reading model…",
+    "Leyendo modelo…",
+    "قراءة النموذج…",
+    "Lendo modelo…"
+  ],
+  "Sync Import": [
+    "Sync Import",
+    "Sync Importar",
+    "Sync الاستيراد",
+    "Sync Importar"
+  ],
+  "Préparation des articulations…": [
+    "Preparing joints…",
+    "Preparando articulaciones…",
+    "إعداد المفاصل…",
+    "Preparando articulações…"
+  ],
+  "Préparation des mouvements": [
+    "Preparing motions",
+    "Preparando movimientos",
+    "إعداد الحركات",
+    "Preparando movimentos"
+  ],
+  "Mouvements": [
+    "Motions",
+    "Movimientos",
+    "الحركات",
+    "Movimentos"
+  ],
+  "Un aperçu est incomplet.": [
+    "A preview is incomplete.",
+    "Una vista previa está incompleta.",
+    "إحدى المعاينات غير مكتملة.",
+    "Uma prévia está incompleta."
+  ],
+  "Squelette assisté. Vérifie la pose dans Sync Manuel, puis Ajuster.": [
+    "Assisted skeleton. Check the pose in Sync Manual, then Adjust.",
+    "Esqueleto asistido. Revisa la pose en Sync Manual y Ajustar.",
+    "هيكل مساعد. تحقق من الوضعية في Sync اليدوي ثم ضبط.",
+    "Esqueleto assistido. Confira a pose em Sync Manual e Ajustar."
+  ],
+  "Articulation inconnue.": [
+    "Unknown joint.",
+    "Articulación desconocida.",
+    "مفصل غير معروف.",
+    "Articulação desconhecida."
+  ],
+  "Ouverture du terrain…": [
+    "Opening playground…",
+    "Abriendo terreno…",
+    "فتح ساحة الاختبار…",
+    "Abrindo terreno…"
+  ],
+  "Sync Terrain": [
+    "Sync Playground",
+    "Sync Terreno",
+    "Sync الساحة",
+    "Sync Terreno"
+  ],
+  "Les copies restent dans le décor pendant cette session. Exporte tes animations avant de changer de modèle. Ouvrir reprend le squelette avec la liste du studio.": [
+    "Copies remain in the scene during this session. Export your animations before changing models. Open restores the skeleton with the studio list.",
+    "Las copias permanecen en la escena durante la sesión. Exporta tus animaciones antes de cambiar de modelo. Abrir recupera el esqueleto con la lista del estudio.",
+    "تبقى النسخ في المشهد خلال هذه الجلسة. صدّر الحركات قبل تغيير النموذج. يعيد الفتح الهيكل مع قائمة الاستوديو.",
+    "As cópias permanecem no cenário durante a sessão. Exporte as animações antes de trocar o modelo. Abrir restaura o esqueleto com a lista do estúdio."
+  ],
+  "Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.": [
+    "Choose a GLB from your device files. If Android does not show it, try the alternative picker.",
+    "Elige un GLB de los archivos del dispositivo. Si Android no lo muestra, prueba el otro selector.",
+    "اختر ملف GLB من جهازك. إذا لم يعرضه Android، جرّب المنتقي الآخر.",
+    "Escolha um GLB dos arquivos do dispositivo. Se o Android não mostrar, tente o seletor alternativo."
+  ],
+  "Choisis le type de corps en haut. Présente le modèle de face, debout, pattes séparées et ailes ouvertes. Utilise un seul maillage triangulé et indexé, avec textures intégrées. Taille maximale de 64 Mio. Les ailes repliées et les membres collés peuvent se déformer.": [
+    "Choose the body type at the top. Face the model forward, standing, with legs apart and wings spread. Use one indexed triangular mesh with embedded textures. Maximum size: 64 MiB. Folded wings and touching limbs can deform.",
+    "Elige el tipo de cuerpo arriba. Presenta el modelo de frente, de pie, patas separadas y alas abiertas. Usa una sola malla triangular indexada con texturas integradas. Máximo 64 MiB. Alas plegadas y miembros juntos pueden deformarse.",
+    "اختر نوع الجسم في الأعلى. اعرض النموذج من الأمام واقفًا والأرجل متباعدة والأجنحة مفرودة. استخدم شبكة مثلثية مفهرسة واحدة بقوام مدمج. الحد الأقصى 64 ميبيبايت. قد تتشوه الأجنحة المطوية والأطراف المتلاصقة.",
+    "Escolha o tipo de corpo no topo. Apresente o modelo de frente, em pé, pernas separadas e asas abertas. Use uma malha triangular indexada com texturas incorporadas. Máximo de 64 MiB. Asas dobradas e membros unidos podem deformar."
+  ],
+  "Avec Sync Coups, règle les poings et les pieds séparément. Pour les exporter, coche Série poings ou Série pieds dans Action. Le pack Séries de coups sélectionne les deux.": [
+    "In Sync Combat, configure punches and kicks separately. To export them, select Punch combo or Kick combo in Action. The Combat combos pack selects both.",
+    "En Sync Combate, configura puños y patadas por separado. Para exportarlos, selecciona Combo de puños o Combo de patadas en Acción. El paquete Combos de golpes selecciona ambos.",
+    "في Sync القتال، اضبط اللكمات والركلات منفصلة. لتصديرها اختر سلسلة لكمات أو سلسلة ركلات ضمن الحركة القتالية. تختار حزمة سلاسل الضربات كليهما.",
+    "No Sync Combate, configure socos e chutes separadamente. Para exportar, selecione Combo de socos ou Combo de chutes em Ação. O pacote Combos de golpes seleciona ambos."
+  ],
+  "Les profils marins démarrent dans le lac. En manette, utilise Plonger et Remonter. Les véhicules ont leurs propres commandes. Pour refaire un ancien squelette sur une copie, ouvre Sync Manuel puis Ajuster.": [
+    "Marine profiles start in the lake. On the controller, use Dive and Surface. Vehicles have their own controls. To replace an old skeleton in a copy, open Sync Manual then Adjust.",
+    "Los perfiles marinos empiezan en el lago. Usa Sumergirse y Subir a superficie en el mando. Los vehículos tienen sus controles. Para rehacer un esqueleto en una copia, abre Sync Manual y Ajustar.",
+    "تبدأ النماذج البحرية في البحيرة. استخدم غوص وصعود للسطح في وحدة التحكم. للمركبات أدواتها الخاصة. لإعادة الهيكل في نسخة افتح Sync اليدوي ثم ضبط.",
+    "Os perfis marinhos começam no lago. Use Mergulhar e Subir à superfície no controle. Veículos têm comandos próprios. Para refazer um esqueleto numa cópia, abra Sync Manual e Ajustar."
+  ],
+  "Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Le décor et les commandes restent dans la manette.": [
+    "Save a copy before switching models. Selected actions replace those with the same name in the copy. Scenery and controls stay in the controller.",
+    "Guarda una copia antes de cambiar de modelo. Las acciones elegidas sustituyen a las del mismo nombre en la copia. El escenario y los mandos permanecen en el controlador.",
+    "احفظ نسخة قبل تغيير النموذج. تستبدل الحركات المختارة مثيلاتها بالاسم نفسه في النسخة. يبقى المشهد وأدوات التحكم في وحدة التحكم.",
+    "Salve uma cópia antes de trocar o modelo. Ações selecionadas substituem as de mesmo nome na cópia. Cenário e comandos permanecem no controle."
+  ],
+  "Choisis un pack pour remplacer la sélection. Tu peux ensuite ajouter ou enlever des gestes.": [
+    "Choose a pack to replace the selection. You can then add or remove motions.",
+    "Elige un paquete para reemplazar la selección. Luego puedes añadir o quitar movimientos.",
+    "اختر حزمة لاستبدال التحديد. يمكنك بعد ذلك إضافة الحركات أو إزالتها.",
+    "Escolha um pacote para substituir a seleção. Depois pode adicionar ou remover movimentos."
+  ],
+  "Désactive la hauteur si ton jeu gère déjà la trajectoire verticale. Le réglage agit sur la copie exportée et l’aperçu. La console conserve toujours un saut visible.": [
+    "Disable height if your game already handles vertical motion. This affects the exported copy and preview. The controller always retains a visible jump.",
+    "Desactiva la altura si tu juego ya gestiona la trayectoria vertical. Afecta la copia exportada y la vista previa. El mando siempre conserva un salto visible.",
+    "عطّل الارتفاع إذا كانت لعبتك تدير المسار العمودي. يؤثر الإعداد على النسخة المصدرة والمعاينة. تحتفظ وحدة التحكم بقفزة مرئية دائمًا.",
+    "Desative a altura se o jogo já controla a trajetória vertical. Afeta a cópia exportada e a prévia. O controle sempre mantém um salto visível."
   ]
 };
 const langs=['en','es','ar','pt'];
