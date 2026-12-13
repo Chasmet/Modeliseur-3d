@@ -13,7 +13,7 @@ import java.util.Locale;
 public final class AppDiagnostics {
     private AppDiagnostics(){}
     private static final String[] MODELS={"isnet_anime_fp32.onnx","depth_anything_v2_small_fp32.onnx","triposr_encoder_int4.onnx","triposr_encoder_int4.onnx.data","triposr_decoder.onnx","triposr_decoder.onnx.data"};
-    private static final String[] HASHES={"6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba","afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c","76dab077ff2768898ace523c72e0a017134bfd3628c4b15fd6f65cf304439089","fd5be249ab455b368812ba25095a2720e561ab0dcdeb42c81d922f7f67669a00","90b322cae570324f1d699f7307d4f056275b3bc8564db8568a5aebe403691424","9c3b1412ecbc803983003091939e449f9be3078c1c9a1880d5c5196a40a31d6c"};
+    private static final String[] HASHES={"f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99","afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c","76dab077ff2768898ace523c72e0a017134bfd3628c4b15fd6f65cf304439089","fd5be249ab455b368812ba25095a2720e561ab0dcdeb42c81d922f7f67669a00","90b322cae570324f1d699f7307d4f056275b3bc8564db8568a5aebe403691424","9c3b1412ecbc803983003091939e449f9be3078c1c9a1880d5c5196a40a31d6c"};
     public static String report(Context c,boolean verify)throws Exception{
         DiagnosticLog.initialize(c);StringBuilder out=new StringBuilder("DIAGNOSTIC MODÉLISEUR 3D\n");
         out.append("Version : ").append(UpdateManager.currentVersion(c)).append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
@@ -25,8 +25,7 @@ public final class AppDiagnostics {
         out.append("MCP : ").append(McpConnectionService.enabled(c)?"activé":"désactivé").append(" · transport ").append(PhoneMcpSettings.direct(c)?"direct téléphone":"relais").append("\n");
         out.append("État MCP : ").append(DiagnosticLog.sanitize(McpConnectionService.status(c))).append("\n");
         out.append("Accès ChatGPT : ").append(PhoneMcpSettings.prefs(c).getLong("external_client",0)>0?"accès authentifié observé":"non confirmé par ce diagnostic local").append("\n");
-        out.append("Mise à jour auto : ").append(UpdateManager.automatic(c)?"activée":"désactivée").append("\n");
-        out.append("Dernier contrôle GitHub : ").append(UpdateManager.prefs(c).getString("check_status","pas encore vérifié")).append("\n");
+        out.append("Mises à jour : Google Play uniquement\n");
         out.append("Moteurs embarqués — ").append(verify?"contrôle SHA-256":"présence seulement").append(" :\n");
         for(int i=0;i<MODELS.length;i++){
             if(Thread.currentThread().isInterrupted())throw new InterruptedException();
