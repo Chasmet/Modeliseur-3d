@@ -589,30 +589,33 @@ public final class Offline3DActivity extends AppCompatActivity {
             });
         });
     }
+    private android.app.Dialog detailDialog;
     private void selectDetail(){
         if(busy||!source().isFile())return;
         int t=tolerance.getProgress()+8;boolean useAi=ai.isChecked();
         work(()->{
             File ready=prepareCutout(t,useAi);checkpoint();Bitmap image=BitmapFactory.decodeFile(ready.getPath());if(image==null)throw new IOException("Détourage illisible.");
             String selectedKey=prefs().getString(key("cutoutKey",0),"");
-            ui(()->{
-                if(isFinishing()){image.recycle();return;}
-                LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);int pad=Math.round(16*getResources().getDisplayMetrics().density);content.setPadding(pad,0,pad,0);
-                text(content,"Encadre un seul visage de face, du front au menton, avec les deux joues. Pour un objet ou une main, choisis Autre détail.",15);
-                TripoDetailSelector selector=new TripoDetailSelector(this,image,selectedKey.equals(prefs().getString("detailCutoutKey",""))?detailRegion:null);
-                int height=Math.min(Math.round(getResources().getDisplayMetrics().heightPixels*.52f),pad*28);content.addView(selector,new LinearLayout.LayoutParams(-1,height));
-                var dialog=new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Gros plan à améliorer").setView(content).setPositiveButton("Visage",null).setNeutralButton("Autre détail",null).setNegativeButton("Annuler",null).create();dialog.setOnDismissListener(d->image.recycle());dialog.show();
-                View.OnClickListener applyCrop=v->{
-                    boolean isFace=v==dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
-                    try{detailRegion=selector.region();faceRelief.setChecked(isFace);prefs().edit().putString("detailRegion",detailRegion.json().toString()).putBoolean("faceRelief",isFace).putString("detailCutoutKey",selectedKey).putBoolean("assistDetail",true).apply();
-                        quality.setSelection(2);textureQuality.setSelection(2);fineDetail.setChecked(true);photoFidelity.setProgress(100);assistDetail.setChecked(true);buttons();
-                        status.setText(isFace&&headCompletion.isChecked()&&detailStrength.getProgress()>0
-                                ?"Visage prêt. Les profils et les oreilles cachées seront estimés. Appuie sur Générer sur ce téléphone."
-                                :"Gros plan prêt · qualité Précis · texture dédiée · "+TripoComputePolicy.summary(this)+". Appuie sur Générer sur ce téléphone.");dialog.dismiss();
-                    }catch(IllegalArgumentException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}
-                };
-                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(applyCrop);
-                dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener(applyCrop);
+            TripoDetailRegion saved=selectedKey.equals(prefs().getString("detailCutoutKey",""))?detailRegion:null;
+            TripoDetailRegion suggested;
+            try {
+                suggested=saved!=null?saved:TripoFaceLocator.locate(image);
+                checkpoint();
+            } catch(RuntimeException|Error e){image.recycle();throw e;}
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed()){image.recycle();return;}
+                detailDialog=TripoDetailEditor.show(this,image,suggested,worker,(region,isFace)->{
+                    detailRegion=region;
+                    faceRelief.setChecked(isFace);
+                    prefs().edit().putString("detailRegion",region.json().toString())
+                            .putBoolean("faceRelief",isFace).putString("detailCutoutKey",selectedKey)
+                            .putBoolean("assistDetail",true).apply();
+                    quality.setSelection(2);textureQuality.setSelection(2);fineDetail.setChecked(true);
+                    photoFidelity.setProgress(100);assistDetail.setChecked(true);buttons();
+                    status.setText(isFace
+                            ?"Visage cadré. Les repères seront vérifiés pendant la génération."
+                            :"Détail cadré. Appuie sur Générer sur ce téléphone.");
+                });
             });
         });
     }
@@ -1006,6 +1009,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     @Override protected void onDestroy(){
         cancelled=true;
         if(elapsed!=null)elapsed.removeCallbacks(clock);
+        if(detailDialog!=null&&detailDialog.isShowing())detailDialog.dismiss();
         worker.shutdownNow();
         super.onDestroy();
     }
