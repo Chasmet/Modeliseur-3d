@@ -1,0 +1,55 @@
+# Sync3D — Préremplissage des formulaires Google Play
+13 décembre 2026 — brouillon de travail, non soumis. Les questions exactes seront relues dans la Console après création de la fiche. Ne pas transformer une proposition en déclaration définitive sans contrôle.
+
+## 1. Identité et fiche
+Nom : Sync3D : Modélisation 3D
+Package : com.sync30.sync3d
+Éditeur : Sync 30 Numérique
+Catégorie proposée : Art et design
+Type : application (pas jeu, terrain de simulation accessoire).
+Langue principale : fr-FR. Localisations : en-US, es-ES, ar, pt-BR. Textes : PLAY_LISTINGS_5_LANGUAGES.json.
+Site : https://sync30.onrender.com/numerique/
+Assistance : skypieachannel@gmail.com
+Confidentialité : https://sync30.onrender.com/numerique/sync3d/confidentialite.html (HTTP 200 vérifié précédemment).
+Prix du téléchargement : gratuit. Achat unique à vie non consommable : sync3d_lifetime, option lifetime, prix France 15,99 EUR ; pas d'abonnement ; essai local 24 h sans reconduction automatique. Prix internationaux localisés par Google Play. Distribution : pays éligibles, filtrer restrictions légales avant sélection.
+
+## 2. Contenu de l'application
+- Publicité : Non, selon les dépendances auditées. Revalider sur AAB final.
+- Accès : fonctionnalités soumises à essai/achat. Déclarer accès restreint. Prévoir accès examinateur gratuit, réutilisable, sans compte Sync3D, sans paiement, avec code provisionné en privé. Ne jamais coller le hash ou le code fictif dans Console. Instructions provisoires en anglais : "Open Sync3D, open Settings and the license screen, choose Reviewer access, enter the provided access code, unlock, and enter the app. No purchase or network connection is required for review access. Re-enter the code after restarting." Relire libellés et vérifier parcours réel avant envoi.
+- Comptes : aucun compte Sync3D. Pas de connexion utilisateur au serveur de l'éditeur. Google Play utilise son propre compte pour acheter/restaurer. Pas de demande de suppression de compte Sync3D à prévoir ; suppression des fichiers locaux via paramètres Android, export avant effacement.
+- Audience cible proposée : 18 ans et plus au lancement, outil créatif avancé, sans ciblage enfants. C'est une proposition de ciblage, pas une classification IARC ; décision à valider selon public réellement visé. Ne pas déclarer conçu pour enfants par défaut.
+- IARC : questionnaire à compléter selon contenu réellement accessible. Déclarer achats intégrés ; catalogue de modèles d'armes et animations de combat dans environnement d'essai à signaler si les questions portent dessus ; pas de réseau social ou chat entre utilisateurs ; pas de loterie ou jeu d'argent identifié. Vérifier les représentations effectives de violence, sang, nudité et contenus générés. Ne pas garantir PEGI 3 ni un âge IARC avant résultat officiel.
+- Permissions : WAKE_LOCK pour calcul local, permission Billing éventuelle injectée par SDK ; pas d'Internet, MCP, accès réseau ou service spécial de connexion dans l'APK audité. Vérifier le manifeste fusionné final.
+- Santé, finance, actualités, gouvernement : hors objet fonctionnel ; vérifier les questions exactes et répondre non aux déclarations sectorielles si aucun changement de périmètre.
+
+## 3. Sécurité des données — grille préparatoire
+Google définit la collecte comme un transfert hors appareil, y compris via SDK. Le simple traitement sur appareil ne constitue pas une collecte à déclarer.
+| Type | Traitement observé | Réponse proposée |
+|---|---|---|
+| Photos et images importées | Sélecteur Android, traitement local, reconstruction visage/volume | Pas de collecte par l'atelier dans l'APK audité ; vérifier flux finaux |
+| Fichiers et documents GLB | Stockage local, export volontaire vers destination choisie | Pas de collecte par l'atelier ; examiner les exceptions de partage à l'initiative de l'utilisateur |
+| Historique des achats | Google Play Billing, reçu signé et cache local | Vérifier le traitement par Billing et Google Play, ne pas cocher aucune collecte globale sans justification |
+| Identifiants, diagnostics, usage | Journal local et dépendances ; pas de serveur éditeur ni télémétrie identifiée | Pas de collecte propre identifiée ; vérifier SDK final |
+| Coordonnées, localisation, contacts, messages | Aucune fonction nécessitant ces données identifiée | Non sous réserve d'audit final |
+| Signalement IA | Non implémenté à ce jour | Réviser déclaration et confidentialité si un flux de signalement est ajouté |
+
+Sécurité en transit : ne pas répondre "toutes données chiffrées" simplement parce que le logiciel est hors ligne ; déterminer si question applicable aux flux effectivement déclarés. La politique de confidentialité doit décrire les achats, les sauvegardes Android, les exports choisis et assistance.
+Pas de collecte ou partage déclaré définitivement avant analyse finale de chaque SDK et du fonctionnement de la version signée.
+
+## 4. Visuels et mise en production
+Icône 512 x 512 et bannière 1024 x 500 à vérifier ; captures d'écran réelles, idéalement accueil, import photo, GLB reconstruit, animation, catalogue, export. Ne pas inventer une capture de l'application ou des capacités non testées. La signature publique, le produit d'achat, les pays et les transactions internes restent non configurés. Ne pas lever le verrou release.
+
+## 5. État de la demande d'assistance
+Ticket Google Play policies envoyé, statut Pending confirmé dans Console. Réponse non reçue lors du contrôle Gmail. Ticket facultatif : pas une procédure obligatoire pour toutes les applications. Il clarifie le champ spécifique de la politique IA, sans attester l'export.
+Le formulaire de création exige les attestations avant l'accès aux rubriques de l'application. Aucun des formulaires ci-dessus n'est enregistré dans Play Console à ce stade ; cette grille permet de les saisir dès que la fiche est créée.
+Préflight sources 49159274316 réussi. Simulation Android 49159274383 en échec avant tests (résolution de kotlin-stdlib-jdk8:2.1.0 par Gradle) ; pas de test réel ni de validation de navigation revendiqués.
+
+## Sources Google officielles
+https://support.google.com/googleplay/android-developer/answer/9859152
+https://support.google.com/googleplay/android-developer/answer/9859455
+https://support.google.com/googleplay/android-developer/answer/10787469
+https://support.google.com/googleplay/android-developer/answer/9867159
+https://support.google.com/googleplay/android-developer/answer/9859655
+https://support.google.com/googleplay/android-developer/answer/14094294
+https://support.google.com/googleplay/android-developer/answer/13985936
+https://developer.android.com/google/play/billing/integrate
