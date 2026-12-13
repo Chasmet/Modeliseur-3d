@@ -1,5 +1,6 @@
 import * as T from 'three';
 
+import {beatWindow} from './motions.js';
 const TAU=Math.PI*2;
 const {clamp,damp}=T.MathUtils;
 const angled=(a,b,k,dt)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-k*dt));
@@ -13,7 +14,9 @@ const PATHS={
   fly:'M12 2l9 19-9-5-9 5zM12 16V9',
   swim:'M2 17q2 3 5 0t5 0 5 0 5 0M4 13l8-5-3-4H5m7 4 4 5m0-7a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
   jump:'M12 17V3m-6 6 6-6 6 6M4 21h16',
-  attack_melee:'M13 2 4 14h7l-1 8 10-13h-8z',
+  punch:'M5 17 3 12V8a2 2 0 0 1 4 0V6a2 2 0 0 1 4 0V5a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v4M7 8v3m4-5v4m4-4v4M5 17h12l4-6q0-2-2-1h-7q-2 2 1 3h2M6 17v4h11v-4',
+  kick:'M3 4h7v5l5 4 5 1q2 1 1 5H3zM3 16h18m-11-3 2-2m1 4 2-2',
+  combat:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m-6 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   crouch:'M12 3v12m-5-5 5 5 5-5M4 20h16',
   dodge:'M4 7h15m-4-4 4 4-4 4m5 6H5m4-4-4 4 4 4',
   gas:'M6 18l6-6 6 6M6 10l6-6 6 6',
@@ -24,13 +27,13 @@ const PATHS={
 };
 const icon=key=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+PATHS[key]+'"/></svg>';
 const modes=[
-  ['foot','À pied','Joystick à fond pour courir · Glisse pour tourner la vue'],
+  ['foot','À pied','Maintiens Poing ou Pied pour enchaîner. Règle la série dans Coups.'],
   ['car','Conduite','Dirige au joystick · Maintiens Accélérer pour avancer'],
   ['fly','Vol','Déplace-toi au joystick et ajuste la hauteur'],
   ['swim','Nage','Pousse le joystick pour nager · Maintiens Plonger']
 ];
 const pads={
-  foot:[['jump','Saut'],['attack_melee','Attaque'],['crouch','Accroupi'],['dodge','Esquive']],
+  foot:[['jump','Saut'],['combat','Coups'],['punch','Poing'],['kick','Pied'],['crouch','Accroupi'],['dodge','Esquive']],
   car:[['gas','Accélérer'],['brake','Frein'],['down','Reculer'],['speed','Turbo']],
   fly:[['up','Monter'],['down','Descendre'],['speed','Turbo'],['foot','Atterrir']],
   swim:[['speed','Sprint'],['down','Plonger'],['up','Remonter'],['foot','Au sol']]
@@ -187,8 +190,9 @@ function vehicle(){
   }};
 }
 
+const strikeClips={punch:{G:'punch_left',D:'punch_right'},kick:{G:'kick_left',D:'kick'}};
 /** A local playground. No scene object supplied by the editor is disposed here. */
-export function openConsole({host,model,clips,onExit}){
+export function openConsole({host,model,clips,onExit,combat={punch:'GDGD',kick:'GDGD'},onCombat}){
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   host.innerHTML='<div class="vc-over"><div class="vc-top">'+
     '<button data-back aria-label="Retour au studio">'+icon('back')+'</button>'+
@@ -204,7 +208,8 @@ export function openConsole({host,model,clips,onExit}){
     '<div class="vc-sheet-top"><strong>Tester un geste</strong><button data-close aria-label="Fermer">'+icon('close')+'</button></div>'+
     '<p>Choisis un mouvement à jouer à pied. Déplace-toi pour reprendre le contrôle.</p>'+
     '<div class="vc-grid"></div><button data-reset>Revenir au départ</button>'+
-    '<p>Clavier · flèches ou ZQSD pour bouger, Maj pour accélérer, espace pour sauter ou freiner, E et C pour la hauteur.</p></div></div>';
+    '<p>Une pression joue un coup. Maintiens pour enchaîner. La lettre surlignée indique le prochain côté (G gauche, D droit).</p>'+
+    '<p>Clavier · X poing, B pied, C accroupi, V esquive, flèches ou ZQSD pour bouger, Maj pour accélérer, espace pour sauter ou freiner, E et C pour la hauteur.</p></div></div>';
   host.prepend(renderer.domElement);
   const $=s=>host.querySelector(s),all=s=>[...host.querySelectorAll(s)];
   const pad=$('[data-pad]'),puck=$('[data-puck]'),sheet=$('.vc-sheet'),hint=$('.vc-hint');
@@ -221,7 +226,7 @@ export function openConsole({host,model,clips,onExit}){
   const mixer=new T.AnimationMixer(model),bank=new Map(clips.map(c=>[c.name,c]));
   const keys=new Set(),holds=new Map(),unlisten=[];
   const on=(obj,name,fn,opts)=>{obj.addEventListener(name,fn,opts);unlisten.push(()=>obj.removeEventListener(name,fn,opts))};
-  let raf=0,last=0,elapsed=0,disposed=false,suspended=false,manualPause=false;
+  let raf=0,last=0,elapsed=0,disposed=false,suspended=false,manualPause=false,configuring=false;
   let mode='foot',name='',action=null,special=null,crouching=false,landing=false;
   let heading=0,orbit=0,pitch=.185,speed=0,altitude=0,steer=0,cameraLock=0;
   let stickId=null,lookId=null,mx=0,my=0,px=0,py=0,hintEnd=0;
@@ -253,7 +258,63 @@ export function openConsole({host,model,clips,onExit}){
     special={id,left:hold?Infinity:bank.get(id).duration,rest:hold};
     use(id,!loop,true);
   }
+  const cursor={punch:0,kick:0},queue=[];
+  function sequence(kind){
+    return /^[GD]{2,8}$/.test(combat[kind])?combat[kind]:'GDGD';
+  }
+  function showNext(kind){
+    const b=$('[data-op="'+kind+'"]');
+    if(!b)return;
+    const series=sequence(kind),next=cursor[kind],line=b.querySelector('small');
+    b.disabled=[...series].some(side=>!bank.has(strikeClips[kind][side]));
+    b.setAttribute('aria-label',(kind==='punch'?'Poing':'Pied')+(series[next]==='G'?' gauche':' droit'));
+    line.toggleAttribute('data-long',series.length>6);
+    line.innerHTML=[...series].map((s,i)=>i===next?'<b>'+s+'</b>':s).join(' ');
+  }
+  function strike(kind){
+    const series=sequence(kind),side=series[cursor[kind]],id=strikeClips[kind][side];
+    if(!bank.has(id))return;
+    const seriesId=kind==='punch'?'combo':'kick_combo',clip=bank.get(seriesId);
+    if(clip){
+      const beat=beatWindow(seriesId,series,cursor[kind],clip.duration);
+      crouching=false;
+      use(seriesId,true,true);
+      action.time=beat.start;
+      special={id,kind,left:beat.end-beat.start,until:beat.end};
+      $('[data-state]').textContent=LABELS[id];
+    }else{
+      perform(id);special.kind=kind
+    }
+    cursor[kind]=(cursor[kind]+1)%series.length;
+    showNext(kind);
+  }
+  function nextStrike(previous){
+    if(queue.length)return queue.shift();
+    const punch=down('punch')||keys.has('KeyX'),kick=down('kick')||keys.has('KeyB');
+    if(punch&&kick)return previous==='punch'?'kick':'punch';
+    return punch?'punch':kick?'kick':null;
+  }
+  function settings(){
+    if(suspended||!onCombat)return;
+    configuring=true;hint.hidden=true;visibility();
+    const done=(changed=[])=>{
+      if(disposed||!configuring)return;
+      if(changed.length){
+        special=null;cursor.punch=cursor.kick=0;
+        name='';action=null;mixer.stopAllAction();
+        for(const clip of changed){
+          const old=bank.get(clip.name);
+          if(old&&old!==clip)mixer.uncacheClip(old);
+          bank.set(clip.name,clip);
+        }
+        showNext('punch');showNext('kick');
+      }
+      configuring=false;visibility();
+    };
+    try{onCombat(done)}catch(e){done();throw e}
+  }
   function resetInput(){
+    queue.length=0;
     keys.clear();holds.clear();mx=0;my=0;stickId=null;lookId=null;puck.style.transform='';
     all('.vc-pressed').forEach(el=>el.classList.remove('vc-pressed'));
   }
@@ -265,6 +326,13 @@ export function openConsole({host,model,clips,onExit}){
       switchMode('foot');return
     }
     if(mode!=='foot')return;
+    if(strikeClips[id]){
+      if(special?.kind||special?.id==='jump'){
+        if(queue.length<4)queue.push(id);
+      }else strike(id);
+      return;
+    }
+    queue.length=0;
     if(id==='crouch'){
       if(!bank.has('crouch'))return;
       special=null;crouching=!crouching;
@@ -281,12 +349,16 @@ export function openConsole({host,model,clips,onExit}){
     car.visible=mode==='car';pose.position.set(0,0,0);pose.rotation.set(0,0,0);
     pose.scale.setScalar(mode==='car'?.96:1);
     all('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
-    $('.vc-actions').innerHTML=pads[mode].map(([id,title])=>'<button data-op="'+id+'">'+icon(id)+title+'</button>').join('');
+    $('.vc-actions').innerHTML=pads[mode].map(([id,title])=>'<button data-op="'+id+'">'+
+      (strikeClips[id]?'<span>'+icon(id)+title+'</span><small aria-hidden="true"></small>':icon(id)+title)+'</button>').join('');
     for(const b of all('[data-op]')){
       const op=b.dataset.op;
-      if(mode==='foot'&&!bank.has(op))b.disabled=true;
+      if(op==='combat'){b.disabled=!onCombat;b.onclick=settings;continue}
+      if(strikeClips[op])showNext(op);
+      else if(mode==='foot'&&!bank.has(op))b.disabled=true;
+      b.oncontextmenu=e=>e.preventDefault();
       b.onpointerdown=e=>{
-        if(e.button!==0)return;
+        if(suspended||e.button!==0)return;
         e.preventDefault();b.setPointerCapture(e.pointerId);
         b.classList.add('vc-pressed');holds.set(e.pointerId,op);
         if(mode==='foot'||op==='foot')tap(op);
@@ -347,17 +419,17 @@ export function openConsole({host,model,clips,onExit}){
   };
   surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=e=>{if(e.pointerId===lookId)lookId=null};
   on(window,'keydown',e=>{
-    if(disposed||manualPause||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(disposed||suspended||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.code==='Escape'){
       e.preventDefault();if(!sheet.hidden)drawer(false);else onExit();return
     }
     if(!sheet.hidden)return;
     if(!e.repeat&&/^Digit[1-4]$/.test(e.code)){switchMode(modes[+e.code.slice(-1)-1][0]);return}
-    if(e.code==='Space'||KEYMAP[e.code]||['KeyX','KeyV'].includes(e.code)){
+    if(e.code==='Space'||KEYMAP[e.code]||['KeyX','KeyB','KeyV'].includes(e.code)){
       e.preventDefault();if(e.repeat)return;hint.hidden=true;
       keys.add(e.code);landing=false;
       if(mode==='foot'){
-        const id={Space:'jump',KeyC:'crouch',KeyX:'attack_melee',KeyV:'dodge'}[e.code];
+        const id={Space:'jump',KeyC:'crouch',KeyX:'punch',KeyB:'kick',KeyV:'dodge'}[e.code];
         if(id)tap(id)
       }
     }
@@ -389,7 +461,15 @@ export function openConsole({host,model,clips,onExit}){
       const moving=intensity>0;
       const run=moving&&(sprint||intensity>.72);
       if(mode==='foot'){
-        if(special){special.left-=dt;if(special.left<=0||special.rest&&moving)special=null}
+        if(special){
+          if(special.kind&&special.until)special.left=special.until-action.time;
+          else special.left-=dt;
+          if(special.left<=0||special.rest&&moving){
+            if(special.until){action.time=special.until;action.paused=true}
+            const kind=nextStrike(special.kind);special=null;
+            if(kind)strike(kind);
+          }
+        }
         if(!special){
           const id=crouching?(moving?'crouch_walk':'crouch'):moving?(run?'run':'walk'):'idle';
           use(id,crouching&&!moving);
@@ -440,6 +520,10 @@ export function openConsole({host,model,clips,onExit}){
     const velocity=mode==='fly'?Math.round(altitude)+' m · ':'';
     const stats=velocity+Math.round(Math.abs(speed)*3.6)+' km/h';
     if($('[data-speed]').textContent!==stats)$('[data-speed]').textContent=stats;
+    // Never let a slow frame start a second strike after the finger is lifted.
+    if(special?.until&&action.time+dt>=special.until){
+      action.time=special.until;action.paused=true
+    }
     mixer.update(dt);
     renderer.render(scene,camera)
   }
@@ -452,7 +536,7 @@ export function openConsole({host,model,clips,onExit}){
   }
   function schedule(){if(!disposed&&!suspended&&sheet.hidden&&!raf)raf=requestAnimationFrame(frame)}
   function visibility(){
-    suspended=manualPause||document.hidden;
+    suspended=manualPause||configuring||document.hidden;
     if(suspended){cancelAnimationFrame(raf);raf=0;resetInput()}
     else{last=0;resize();schedule()}
   }

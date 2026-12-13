@@ -13,6 +13,7 @@
   <header>
     <button id="back" class="soft" aria-label="Retour">←</button>
     <div class="grow"><h1>Animation GLB</h1><p id="fileName">Studio local</p></div>
+    <button id="combat" disabled>Coups</button>
     <button id="help" class="soft" aria-label="Aide et options d’import">?</button>
   </header>
   <div id="sources" class="row">
@@ -83,6 +84,7 @@
       <p>Tout est coché au départ. Touche <b>Aucun</b> pour repartir de zéro, puis coche tes mouvements. La flèche de lecture joue un aperçu sans changer la sélection.</p>
       <p>Avec <b>Packs</b>, sélectionne plusieurs gestes en une seule fois. Avec <b>Manuel</b>, règle la vitesse de chaque animation et vérifie le squelette.</p>
       <p>Utilise un bipède debout, bras et jambes dégagés. Un seul maillage triangulé, textures intégrées, GLB de 64 Mio maximum. Les vêtements peuvent se déformer.</p>
+      <p>Avec Coups, règle les poings et les pieds séparément. Pour les exporter, coche Série poings ou Série pieds dans Action. Le pack Séries de coups sélectionne les deux.</p>
       <p>Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Le décor et les commandes restent dans la manette.</p>
       <p id="meta" class="sub"></p>
       <button id="demo" class="soft">Reprendre le robot d’essai</button>
@@ -99,6 +101,36 @@
   </section>
 </div>
 <div id="console" hidden></div>
+<div id="combatSheet" role="dialog" aria-modal="true" aria-labelledby="combatTitle" hidden>
+  <section>
+    <div class="row"><h2 class="grow" id="combatTitle">Mes enchaînements</h2>
+      <button id="cancelCombat" aria-label="Fermer sans appliquer">✕</button></div>
+    <p>Un appui pour un coup. Maintiens pour enchaîner.</p>
+    <div class="sides">
+      <button data-limb="punch">Poings<small></small></button>
+      <button data-limb="kick">Pieds<small></small></button>
+    </div>
+    <div class="sides modes">
+      <button data-series="GGGG">Gauche seule</button>
+      <button data-series="DDDD">Droite seule</button>
+      <button data-series="GDGD">Alterné</button>
+      <button data-series="mix">Varié</button>
+    </div>
+    <div id="beats" aria-live="polite"></div>
+    <p>G et D indiquent la gauche et la droite du personnage.</p>
+    <button id="remix" class="soft">Autre variante</button>
+    <details id="manualSeries">
+      <summary>Composer ma série</summary>
+      <p>Choisis entre 2 et 8 coups, dans l’ordre voulu.</p>
+      <div class="sides">
+        <button data-add="G">+ Gauche</button><button data-add="D">+ Droite</button>
+        <button id="undoBeat">Effacer le dernier</button><button id="resetBeats">Vider</button>
+      </div>
+    </details>
+    <p id="combatError" role="alert"></p>
+    <button id="applyCombat" class="primary">Appliquer</button>
+  </section>
+</div>
 <div id="busy" hidden role="status"><div><i></i><strong id="step">Préparation du studio…</strong></div></div>
 <noscript>Active JavaScript pour ouvrir le studio local.</noscript>
 <script src="studio.js"></script>

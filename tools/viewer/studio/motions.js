@@ -11,13 +11,14 @@ const DURATION = Object.freeze({
   sprint: .57, walk_back: 1.23, strafe_left: 1.04, strafe_right: 1.04,
   turn_left: 3.28, turn_right: 3.28, jump_forward: 1.18, fall: 1.64,
   crawl: 1.42, sit: 1.42, stand_up: 1.24, kneel: 1.45, push: 1.36, pull: 1.52,
-  carry: 1.27, punch_left: .68, punch_right: .76, kick: 1.08, combo: 1.66,
+  carry: 1.27, punch_left: .68, punch_right: .76, kick: 1.08, kick_left: 1.08,
+  combo: .38, kick_combo: .79, // Nominal seconds per beat before accents.
   hurt_back: .83, cheer: 2.32, clap: 1.13, point: 1.94, look: 3.45,
   bow: 2.13, stretch: 3.84
 });
 const LOOP = new Set(['idle','walk','run','drive','fly','hover','swim','rap',
   'climb','crouch_walk','dance','defend','sprint','walk_back','strafe_left','strafe_right',
-  'turn_left','turn_right','fall','crawl','push','pull','carry','clap','look']);
+  'turn_left','turn_right','fall','crawl','push','pull','carry','clap','look','combo','kick_combo']);
 const SIDES = [['_R',-1],['_L',1]];
 const {PI,sin,cos,sqrt,abs,min,max} = Math;
 const TAU = 2*PI;
@@ -220,7 +221,36 @@ function keepAboveFloor(rig,delta,hip) {
   hip.y-=gap;
 }
 
-function sample(id,t,rig,lift) {
+// A single deterministic timeline for preview and export. Each beat includes
+// a distinct return, even when two consecutive beats use the same limb.
+function sequence(id,pattern) {
+  const sides=typeof pattern==='string' && /^[GD]{2,8}$/.test(pattern)?pattern:'GDGD';
+  const pad=id==='combo'?.158:.106;
+  let end=pad;
+  const beats=Array.from(sides,(side,i)=>{
+    const start=end;
+    const accent=i===sides.length-1?1.09:side===sides[i-1]?.94:i%2?.97:1.03;
+    const length=DURATION[id]*accent;
+    end+=length;
+    return {start,length,sign:side==='G'?1:-1};
+  });
+  const duration=end+pad;
+  return {pattern:sides,duration,beats,at(t) {
+    const time=t*duration;
+    const beat=beats.find(b=>time<b.start+b.length)||beats[beats.length-1];
+    return {sign:beat.sign,phase:clamp((time-beat.start)/beat.length,0,1),
+      ready:pulse(time,0,pad,duration-pad,duration)};
+  }};
+}
+
+// The controller can play a single beat of the actual exported series. The
+// loaded duration already reflects the speed chosen in the manual editor.
+export function beatWindow(id,pattern,index,duration){
+  const plan=sequence(id,pattern),beat=plan.beats[index],scale=duration/plan.duration;
+  return {start:beat.start*scale,end:(beat.start+beat.length)*scale}
+}
+
+function sample(id,t,rig,lift,beat) {
   const {names,hips,legs,arms,L,positions}=rig;
   const theta=TAU*t, s=sin(theta), c=cos(theta), b=sin(2*theta);
   const delta=new Map();
@@ -677,14 +707,14 @@ function sample(id,t,rig,lift) {
     case 'punch_left':
     case 'punch_right':
     case 'combo': {
-      const combo=id==='combo';
-      const cover=pulse(t,0,combo?.105:.242,combo?.837:.658,1);
-      const left=combo?pulse(t,.103,.222,.236,.361)+pulse(t,.548,.704,.728,.86)
+      const cover=beat?beat.ready:pulse(t,0,.242,.658,1);
+      const extension=beat?pulse(beat.phase,.028,.445,.501,.96):0;
+      const left=beat?(beat.sign>0?extension:0)
         :id==='punch_left'?pulse(t,.221,.437,.472,.701):0;
-      const right=combo?pulse(t,.302,.438,.455,.59)
+      const right=beat?(beat.sign<0?extension:0)
         :id==='punch_right'?pulse(t,.21,.484,.527,.727):0;
-      const load=combo?pulse(t,.013,.075,.075,.214):pulse(t,0,.205,.226,.389);
-      const twist=right-left+load*(id==='punch_right'?-.49:.49);
+      const load=beat?.24*pulse(beat.phase,0,.126,.136,.37):pulse(t,0,.205,.226,.389);
+      const twist=right-left+load*(beat?beat.sign*.49:id==='punch_right'?-.49:.49);
       shift(.059*twist,-.084*cover+.034*(left+right),-.067*load+.079*(left+right));
       both();turn('Spine',.098*cover,.195*twist,.038*twist);
       turn('Chest',.022*cover,.29*twist);
@@ -698,25 +728,53 @@ function sample(id,t,rig,lift) {
       scarf(.133*cover,.22*twist);
       break;
     }
+    case 'kick_combo': {
+      const {phase,sign,ready}=beat;
+      const balance=pulse(phase,0,.263,.734,1);
+      const raise=pulse(phase,.095,.368,.638,.903);
+      const extend=pulse(phase,.308,.484,.515,.699);
+      shift(-sign*.145*balance,-.048*ready-.022*balance,-.055*raise);
+      // Both soles are locked while changing sides. Interpolate the moving
+      // ankle in position space so it leaves and returns to the same point.
+      for (const [side,k] of SIDES) {
+        if(k!==sign||!raise) plant(side,k);
+        else {
+          const leg=legs[side];
+          const target=leg.rest.clone().sub(hip).lerp(
+            v(k*.059,-.57+.439*extend,.19+.778*extend).multiplyScalar(leg.reach),raise);
+          solve(leg,target,v(.16*k,.76*raise,1),quat(),rot(-.109*raise+.354*extend),set);
+        }
+        upper(side,-.359*ready+(sign===k?.518:-.186)*raise,0,
+          k*(.063*ready+(sign===k?.29:.095)*balance),-1.28*ready+.462*raise);
+      }
+      turn('Spine',-.214*raise,-sign*.184*raise,sign*.072*balance);
+      turn('Chest',-.085*extend,-sign*.19*extend);
+      turn('Neck',.211*raise,sign*.217*extend);
+      scarf(.172*extend,-sign*.165*raise);
+      break;
+    }
+    case 'kick_left':
     case 'kick': {
+      const mirror=id==='kick'?1:-1;
       const support=pulse(t,0,.211,.787,1);
       const chamber=pulse(t,.089,.362,.646,.912);
       const extend=pulse(t,.31,.478,.502,.654);
-      shift(.16*support,-.052*support,-.076*chamber);
+      shift(mirror*.16*support,-.052*support,-.076*chamber);
       plant('_L',1);
       plant('_R',-1);
-      const right=legs._R;
+      const moving=mirror>0?'_R':'_L',other=mirror>0?'_L':'_R';
+      const leg=legs[moving];
       const unweight=ease(chamber/.5);
       const swingKick=(joint,rotation)=>set(joint,delta.get(joint).slerp(rotation,unweight));
-      swingKick(right.first,rot(-1.297*chamber-.321*extend,.081*support,-.042*support));
-      swingKick(right.second,rot(1.73*chamber-1.56*extend));
-      swingKick(right.third,rot(-.117*chamber+.355*extend));
-      turn('Spine',-.214*chamber,.184*chamber,-.072*support);
-      turn('Chest',-.085*extend,.19*extend);
-      turn('Neck',.211*chamber,-.217*extend);
-      upper('_R',.255*chamber,0,-.43*support,-.65*support);
-      upper('_L',-.636*chamber,0,.156*support,-.847*support);
-      scarf(.172*extend,.165*chamber);break;
+      swingKick(leg.first,rot(-1.297*chamber-.321*extend,mirror*.081*support,-mirror*.042*support));
+      swingKick(leg.second,rot(1.73*chamber-1.56*extend));
+      swingKick(leg.third,rot(-.117*chamber+.355*extend));
+      turn('Spine',-.214*chamber,mirror*.184*chamber,-mirror*.072*support);
+      turn('Chest',-.085*extend,mirror*.19*extend);
+      turn('Neck',.211*chamber,-mirror*.217*extend);
+      upper(moving,.255*chamber,0,-mirror*.43*support,-.65*support);
+      upper(other,-.636*chamber,0,mirror*.156*support,-.847*support);
+      scarf(.172*extend,mirror*.165*chamber);break;
     }
     case 'hurt_back': {
       const lurch=pulse(t,0,.207,.252,.809);
@@ -820,19 +878,21 @@ function sample(id,t,rig,lift) {
 }
 
 /** Generate independent local translation / quaternion tracks for a glTF skin. */
-export function makeClip(id,bones,{speed=1,lift=true,support=null}={}) {
+export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD'}={}) {
   if (!Object.prototype.hasOwnProperty.call(DURATION,id)) throw new Error('Mouvement inconnu.');
   if (!Number.isFinite(speed)||speed<=0) throw new Error('Vitesse incorrecte.');
   const rig=measure(bones);
   rig.support=support;
-  const frames=Math.ceil(DURATION[id]*(id==='idle'?30:['jump','land','dodge','crouch','jump_forward','sprint','kick'].includes(id)?100:60));
-  const times=Float32Array.from({length:frames+1},(_,i)=>i*DURATION[id]/frames/speed);
+  const plan=id==='combo'||id==='kick_combo'?sequence(id,pattern):null;
+  const duration=plan?.duration??DURATION[id];
+  const frames=Math.ceil(duration*(id==='idle'?30:['jump','land','dodge','crouch','jump_forward','sprint','kick','kick_left','kick_combo'].includes(id)?100:60));
+  const times=Float32Array.from({length:frames+1},(_,i)=>i*duration/frames/speed);
   const tracks=[];
   const data=new Map();
   const position=new Float32Array(3*(frames+1));
   let travel=false,first;
   for(let f=0;f<=frames;f++) {
-    const pose=f===frames&&LOOP.has(id)?first:sample(id,f/frames,rig,lift);
+    const pose=f===frames&&LOOP.has(id)?first:sample(id,f/frames,rig,lift,plan?.at(f/frames));
     if (!f) first=pose;
     if (pose.hip.lengthSq()>0) travel=true;
     const h=rig.hips;
@@ -854,5 +914,5 @@ export function makeClip(id,bones,{speed=1,lift=true,support=null}={}) {
   }
   if(travel)tracks.push({bone:rig.hips,path:'translation',times,values:position});
   for (const [bone,values] of data) tracks.push({bone,path:'rotation',times,values});
-  return {name:id,tracks};
+  return plan?{name:id,tracks,pattern:plan.pattern}:{name:id,tracks};
 }
