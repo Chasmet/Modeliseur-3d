@@ -170,23 +170,32 @@ final class TripoHeadTexture {
         // neural shading and gradually favour the neural estimate at the nape.
         float l=light(neural),reference=light(target);
         float affinity=smooth(.17f,.44f,(l+4)/(reference+4));
-        // The neural colours can contain isolated black pits below an ear.
-        // Confine the fill to the upper nape; dark hair above and the collar
-        // below it keep the original illumination.
-        if(y<-.28f&&y> -1.05f&&z<.22f){
-            float neck=smooth(-1.05f,-.76f,y)*(1-smooth(-.51f,-.28f,y))
-                    *smooth(-.95f,-.52f,z)*(1-smooth(-.12f,.22f,z))*smooth(.47f,.75f,lateral);
-            float uncovered=smooth(.52f,.84f,(light(mix(crown[0],crown[1],right))+5)/(reference+5));
-            affinity=Math.max(affinity,.83f*neck*uncovered);
-        }
-        float tint=weight*mask*profile*(.91f-.09f*back)*affinity;
+        // A red garment can bleed into a bare scalp. Pick the skin tone from
+        // the adjacent temples, not the garment. Gate the upper-neck correction
+        // on the colour observed above the forehead so dark hair stays dark.
+        float scalp=light(mix(crown[0],crown[1],right));
+        float uncovered=smooth(.56f,.90f,(scalp+5)/(reference+5));
+        float neck=smooth(-1.22f,-.79f,y)*(1-smooth(-.52f,-.24f,y))
+                *(1-smooth(-.04f,.32f,z))*uncovered;
+        mask=Math.max(mask,neck*(1-smooth(1.81f,2.4f,radius)));
+        affinity=Math.max(affinity,.99f*neck);
+        float side=smooth(.68f,.94f,lateral)*(1-smooth(.34f,.74f,z));
+        profile=Math.max(profile,side);
+        // Suppress a second ear stretched out of the front photograph.
+        // Never sample the opposite ear or paint over the central features.
+        float rim=smooth(.68f,.86f,lateral)*(1-smooth(.40f,.69f,z))
+                *smooth(-.94f,-.54f,y)*(1-smooth(.30f,.64f,y));
+        mask=Math.max(mask,rim);
+        profile=Math.max(profile,rim);
+        float fill=weight+weight*(1-weight)*Math.max(rim,neck);
+        float tint=fill*mask*profile*(.985f+.015f*back)*affinity;
         float detail=grain(x,y,z,23)*1.12f+grain(x,y,z,9)*.58f;
         float nape=(1-smooth(-1.22f,-.36f,y))*(1-smooth(.06f,.62f,z));
-        float exposure=Math.max(-28,Math.min(18,(l-reference)*.23f));
+        float exposure=Math.max(-28,Math.min(18,(l-reference)*(.21f-.18f*Math.max(neck,rim))));
         target=shift(target,exposure+detail-reference*(nape*.28f+back*.05f));
         int estimated=mix(neural,target,tint);
         if(coverage==0)return estimated;
-        float photo=coverage*(1-mask*profile*Math.max(edge,smooth(.70f,.97f,lateral)));
+        float photo=coverage*(1-mask*profile*Math.max(rim,Math.max(edge,smooth(.70f,.97f,lateral))));
         return mix(estimated,observed,photo);
     }
 }

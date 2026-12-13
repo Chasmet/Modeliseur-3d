@@ -2,8 +2,8 @@ package com.chasmet.modeliseur3d.model;
 
 import java.util.concurrent.CancellationException;
 
-/** Bounded, local surface relaxation after the front has been fitted.
- * Uses the existing incident triangle index. No welding or change of topology. */
+/** Continuous, bounded head warp after fitting the visible face.
+ * No welding or topology change. Incident triangles are used for shading. */
 final class TripoHeadShape {
     private TripoHeadShape() {}
     private static void check(){
@@ -18,11 +18,15 @@ final class TripoHeadShape {
         float side=smooth((.72f-z)/.35f);
         float crown=smooth((y-.34f)/.46f)*smooth((.76f-z)/.33f);
         float radius=x*x+y*y+z*z;
-        return smooth((Math.max(Math.abs(x),Math.abs(y))-.57f)*4+smooth((.55f-z)*5))*Math.max(side,crown)*smooth((y+.86f)/.38f)*smooth((1.0f-y)/.10f)
+        // The back of the skull lies on the centre line as well. Limit the
+        // projected eye/nose exclusion to the front half of the head.
+        float face=smooth((Math.max(Math.abs(x),Math.abs(y))-.57f)*4+smooth((.55f-z)*5));
+        float rear=smooth((.16f-z)/.51f);
+        return Math.max(rear,face)*Math.max(side,crown)*smooth((y+.86f)/.38f)*smooth((1.10f-y)/.22f)
                 *smooth((1.36f+z)/.20f)*smooth((radius-.19f)/.34f)*smooth((2.02f-radius)/.51f);
     }
 
-    static boolean apply(TripoHeadFrame h,float[] p,int[] ids,int[] offsets,int[] incident,
+    static boolean apply(TripoHeadFrame h,float[] p,int[] ids,
                          float strength,boolean smoothSurface) {
         if(h==null||!(strength>0&&strength<=1))return false;
         int n=p.length/3,active=0;
@@ -52,137 +56,78 @@ final class TripoHeadShape {
             int j=list[k],i=j*3;
             float x=(p[i]-h.cx)/h.rx,y=(p[i+1]-h.cy)/h.ry,z=(p[i+2]-h.cz)/h.rz;
             float hTop=Math.max(0,y);
-            float fwd=.10f*hTop;
-            float radius=(float)Math.sqrt(x*x+(z-fwd)*(z-fwd)+hTop*hTop);
-            if(radius<.45f)continue;
+            // A lightly receding crown and a rounded occipital contour
+            // blend into the stationary lower neck and the frontal silhouette.
+            float fwd=-.065f*hTop*hTop;
+            float lower=.78f*Math.max(0,-y-.06f);
+            float radius=(float)Math.sqrt(x*x+(z-fwd)*(z-fwd)+hTop*hTop+lower*lower);
+            if(radius<.45f){weights[j]=0;continue;}
             float w=weights[j];
             if(smoothSurface){
                 float error=(float)(.185*Math.tanh((1-radius)/.185));
-                float a=w*.34f*error/radius;
+                float a=w*(.36f+.25f*smooth((.45f-z)/.65f))*error/radius;
                 goal[i]+=a*x*h.rx;
                 goal[i+1]+=a*hTop*h.ry*smooth((1-y)/.15f);
                 goal[i+2]+=a*(z-fwd)*h.rz;
             }
-            goal[i]+=Math.copySign(1f,x)*h.ear(x,y,z)*h.rx*w;
+            // The incident triangles have been collected. Reuse weights
+            // for the signed ear displacement, which can dip inside the bowl.
+            weights[j]=Math.copySign(1f,x)*h.ear(x,y,z)*h.rx*w;
         }
-        if(smoothSurface){
-            float[] tmp=goal.clone();
-            for(int pass=0;pass<8;pass++){
-                check();
-                for(int k=0;k<active;k++){
-                    int v=list[k],i=v*3;
-                    double sx=0,sy=0,sz=0,sw=0;
-                    for(int it=offsets[v];it<offsets[v+1];it++){
-                        int t=incident[it];
-                        int u=3*(ids[t]==v?ids[t+1]:ids[t+1]==v?ids[t+2]:ids[t]);
-                        double dx=goal[u]-goal[i],dy=goal[u+1]-goal[i+1],dz=goal[u+2]-goal[i+2];
-                        double w=1.0/Math.sqrt(dx*dx+dy*dy+dz*dz+1e-20);
-                        sx+=w*dx;sy+=w*dy;sz+=w*dz;sw+=w;
-                    }
-                    if(sw==0)continue;
-                    float x=(p[i]-h.cx)/h.rx,y=(p[i+1]-h.cy)/h.ry,z=(p[i+2]-h.cz)/h.rz;
-                    float a=weights[v]*.55f*(1-.65f*h.earWeight(x,y,z));
-                    tmp[i]=goal[i]+a*(float)(sx/sw);
-                    tmp[i+1]=goal[i+1]+a*(float)(sy/sw);
-                    tmp[i+2]=goal[i+2]+a*(float)(sz/sw);
-                }
-                float[] swap=tmp;tmp=goal;goal=swap;
-            }
-        }
-        // A damped least-squares projection keeps adjacent points moving
-        // together even on skinny triangles at the face subdivision boundary.
-        for(int pass=0;pass<20;pass++){
+        // Find a safe gain per anatomical region. Resetting individual
+        // vertices causes spikes where finely subdivided faces meet coarser
+        // ones. An unsafe ear can now fade without rejecting the whole skull.
+        float[] candidate=p.clone();
+        float left=1,right=1,skull=1;
+        for(int pass=0;pass<28;pass++){
             check();
-            int failures=0;
-            for(int k=0;k<nt;k++){
-                int t=activeTriangles[(pass&1)==0?k:nt-k-1];
-                int a=3*ids[t],b=3*ids[t+1],c=3*ids[t+2];
-                if(safe(p,goal,a,b,c))continue;
-                failures++;
-                relax(goal,p,weights,a,b,c,.50f);
+            for(int k=0;k<active;k++){
+                int i=3*list[k];
+                candidate[i]=p[i]+skull*(goal[i]-p[i])+(p[i]<h.cx?left:right)*weights[list[k]];
+                candidate[i+1]=p[i+1]+skull*(goal[i+1]-p[i+1]);
+                candidate[i+2]=p[i+2]+skull*(goal[i+2]-p[i+2]);
             }
-            if(failures==0)break;
-        }
-        // Final deterministic local rollback. Every changing triangle is
-        // checked again after neighbouring corrections, before publishing.
-        for(int pass=0;pass<24;pass++){
-            check();
-            int bad=0;
+            boolean l=false,r=false,base=false;
             for(int k=0;k<nt;k++){
+                if((k&8191)==0)check();
                 int t=activeTriangles[k],a=3*ids[t],b=3*ids[t+1],c=3*ids[t+2];
-                if(safe(p,goal,a,b,c))continue;
-                bad++;
-                for(int l=0;l<3;l++) {
-                    int i=3*ids[t+l];
-                    for(int d=i;d<i+3;d++)goal[d]=pass<12?.78f*goal[d]+.22f*p[d]:p[d];
+                if(safe(p,candidate,a,b,c))continue;
+                boolean ear=false;
+                for(int u=t;u<t+3;u++){
+                    int v=ids[u];
+                    if(weights[v]==0)continue;
+                    if(p[3*v]<h.cx) {
+                        if(left>0){l=true;ear=true;}
+                    }else if(right>0){r=true;ear=true;}
                 }
+                if(!ear)base=true;
             }
-            if(bad==0){
-                if(smoothSurface)polish(h,goal,p,weights,list,active,offsets,incident,ids);
+            if(!l&&!r&&!base){
                 boolean moved=false;
                 for(int k=0;k<active;k++){
                     int i=3*list[k];
-                    for(int j=i;j<i+3;j++){moved|=goal[j]!=p[j];p[j]=goal[j];}
+                    for(int j=i;j<i+3;j++){moved|=candidate[j]!=p[j];p[j]=candidate[j];}
                 }
                 return moved;
             }
+            if(l)left=reduce(left);
+            if(r)right=reduce(right);
+            if(base)skull=reduce(skull);
         }
         return false;
     }
 
-    // Reduce residual folds after the constrained warp. Each pass projects
-    // the local centroid onto the area normal to avoid tangential shrinkage.
-    private static void polish(TripoHeadFrame h,float[] q,float[] base,float[] weights,
-            int[] list,int active,int[] offsets,int[] incident,int[] ids){
-        for(int pass=0;pass<7;pass++){
-            check();
-            for(int j=0;j<active;j++){
-                int v=list[(pass&1)==0?j:active-1-j],i=v*3;
-                float px=q[i],py=q[i+1],pz=q[i+2];
-                float x=(px-h.cx)/h.rx,y=(py-h.cy)/h.ry,z=(pz-h.cz)/h.rz;
-                float gain=weights[v]*(1-.95f*h.earWeight(x,y,z));
-                if(gain<.03f)continue;
-                double sx=0,sy=0,sz=0,sw=0,nx=0,ny=0,nz=0;
-                for(int k=offsets[v];k<offsets[v+1];k++){
-                    int t=incident[k],c=ids[t]==v?0:ids[t+1]==v?1:2;
-                    int a=3*ids[t+(c+1)%3],b=3*ids[t+(c+2)%3];
-                    double u=q[a]-px,r=q[a+1]-py,w=q[a+2]-pz;
-                    double f=q[b]-px,g=q[b+1]-py,l=q[b+2]-pz;
-                    nx+=r*l-w*g;ny+=w*f-u*l;nz+=u*g-r*f;
-                    double wt=1.0/Math.sqrt(u*u+r*r+w*w+1e-20);
-                    sx+=wt*u;sy+=wt*r;sz+=wt*w;sw+=wt;
-                }
-                double d=sw*(nx*nx+ny*ny+nz*nz);
-                if(d<1e-28)continue;
-                double scale=.89*gain*(nx*sx+ny*sy+nz*sz)/d;
-                for(int trial=0;trial<5;trial++){
-                    q[i]=(float)(px+nx*scale);q[i+1]=(float)(py+ny*scale);q[i+2]=(float)(pz+nz*scale);
-                    boolean ok=true;
-                    for(int k=offsets[v];k<offsets[v+1];k++){
-                        int t=incident[k];
-                        if(!safe(base,q,3*ids[t],3*ids[t+1],3*ids[t+2])){ok=false;break;}
-                    }
-                    if(ok)break;
-                    q[i]=px;q[i+1]=py;q[i+2]=pz;scale*=.5;
-                }
-            }
-        }
-    }
-
-    private static void relax(float[] q,float[] p,float[] weights,int a,int b,int c,float step){
-        for(int k=0;k<3;k++){
-            float mean=((q[a+k]-p[a+k])+(q[b+k]-p[b+k])+(q[c+k]-p[c+k]))/3;
-            if(weights[a/3]>.0001f)q[a+k]+=step*(mean-(q[a+k]-p[a+k]));
-            if(weights[b/3]>.0001f)q[b+k]+=step*(mean-(q[b+k]-p[b+k]));
-            if(weights[c/3]>.0001f)q[c+k]+=step*(mean-(q[c+k]-p[c+k]));
-        }
+    private static float reduce(float gain) {
+        return gain<.04f?0:gain*.65f;
     }
 
     /** Angle-weighted normals from marching tetrahedra can retain isolated
      * quantisation bands. Average only on connected neighbours of the shell. */
     static void shade(TripoHeadFrame h,MeshData mesh,int[] offsets,int[] incident,float strength) {
-        float[] p=mesh.getPositions(),normals=mesh.getNormals();
-        int[] ids=mesh.getIndices();
+        shade(h,mesh.getPositions(),mesh.getNormals(),mesh.getIndices(),offsets,incident,strength);
+    }
+    static void shade(TripoHeadFrame h,float[] p,float[] destination,int[] ids,int[] offsets,int[] incident,float strength) {
+        float[] normals=destination;
         int n=p.length/3,active=0;
         int[] vertices=new int[n];
         float[] amount=new float[n];
@@ -191,7 +136,7 @@ final class TripoHeadShape {
             float x=(p[at]-h.cx)/h.rx,y=(p[at+1]-h.cy)/h.ry,z=(p[at+2]-h.cz)/h.rz;
             float w=mask(x,y,z);
             if(w<=0)continue;
-            amount[i]=smooth(w*2.7f)*.84f*smooth(strength*1.25f)*(1-.95f*h.earWeight(x,y,z));
+            amount[i]=smooth(w*2.7f)*.84f*smooth(strength*1.25f)*(1-.56f*h.earWeight(x,y,z));
             vertices[active++]=i;
         }
         float[] scratch=normals.clone();
@@ -227,7 +172,7 @@ final class TripoHeadShape {
             float mag=(float)Math.sqrt(a*a+b*b+c*c);
             if(mag>0){normals[i]=a/mag;normals[i+1]=b/mag;normals[i+2]=c/mag;}
         }
-        if(normals!=mesh.getNormals())System.arraycopy(normals,0,mesh.getNormals(),0,normals.length);
+        if(normals!=destination)System.arraycopy(normals,0,destination,0,normals.length);
     }
 
     static boolean safe(float[] src,float[] dst,int a,int b,int c){

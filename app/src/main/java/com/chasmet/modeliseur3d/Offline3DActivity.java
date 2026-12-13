@@ -281,10 +281,10 @@ public final class Offline3DActivity extends AppCompatActivity {
         faceRelief.setChecked(prefs().getBoolean("faceRelief",true));
         options.addView(faceRelief);
         headCompletion=new CheckBox(this);
-        headCompletion.setText("Crâne et profils · oreilles estimées");
+        headCompletion.setText("Côtés et dos · crâne, nuque et textures");
         headCompletion.setChecked(prefs().getBoolean("headCompletion",true));
         options.addView(headCompletion);
-        headHelp=text(options,"Les parties cachées sont estimées à partir de la vue de face. Décoche cette option pour garder uniquement le relief du visage.",14);
+        headHelp=text(options,"Ajuste les profils et les matières visibles de côté ou de dos. Les oreilles et la nuque sont estimées. Avec des photos des deux profils et du dos, utilise la fusion 360°.",14);
         headCompletion.setOnCheckedChangeListener((box,checked)->{
             if(!isMcp())prefs().edit().putBoolean("headCompletion",checked).apply();
         });
@@ -796,7 +796,10 @@ public final class Offline3DActivity extends AppCompatActivity {
                 provenance.put("faceReliefRequested",fitFace)
                         .put("faceReliefUsed",result.method.contains(TripoFaceRelief.METHOD))
                         .put("headCompletionRequested",completeHead)
-                        .put("headCompletionUsed",result.method.contains(TripoSRSingleViewVolume.HEAD_METHOD));
+                        .put("headCompletionUsed",result.method.contains(TripoSRSingleViewVolume.HEAD_METHOD))
+                        .put("headColorUsed",result.method.contains(TripoSRSingleViewVolume.COLOR_METHOD))
+                        .put("hiddenMaterialUsed",result.method.contains(TripoSRSingleViewVolume.MATERIAL_METHOD))
+                        .put("seamsAdjusted",result.method.contains(TripoSRSingleViewVolume.SEAM_METHOD));
                 provenance.put("requestedQuality",requested).put("effectiveQuality",selected)
                         .put("preExportMs",android.os.SystemClock.elapsedRealtime()-started);
                 ExternalViewerGlbExporter.write(part,result.mesh,result.texture,provenance);
@@ -811,7 +814,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 if(fitFace&&!result.method.contains(TripoFaceRelief.METHOD))
                     notice="Relief du visage non appliqué. Vérifie le cadrage et la force du détail.\n";
                 else if(completeHead&&!result.method.contains(TripoSRSingleViewVolume.HEAD_METHOD))
-                    notice="Relief du visage conservé. La correction du crâne et des profils n’a pas été appliquée.\n";
+                    notice="Relief du visage conservé. La forme du crâne est restée inchangée.\n";
                 String method=notice+result.method;
                 long seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000;
                 if(isMcp()){
@@ -865,6 +868,11 @@ public final class Offline3DActivity extends AppCompatActivity {
         CheckBox face=new CheckBox(this);
         face.setText("Affiner le visage du gros plan intégré");panel.addView(face);
         text(panel,"Uniquement si le GLB contient un gros plan et si les repères du visage sont confirmés. Le casque et les cheveux sont conservés.",14);
+        CheckBox profiles=new CheckBox(this);
+        profiles.setText("Côtés et dos");
+        profiles.setChecked(true);
+        panel.addView(profiles);
+        text(panel,"Harmonise les textures latérales et arrière. Si le GLB contient déjà un visage confirmé, ajuste aussi le crâne et la nuque. Décoche pour garder les textures des côtés.",14);
         CheckBox photo=new CheckBox(this);
         photo.setText("Recaler la photo de face de l’atelier");panel.addView(photo);
         boolean available=source().isFile();photo.setEnabled(available);
@@ -879,11 +887,11 @@ public final class Offline3DActivity extends AppCompatActivity {
         }
         new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Améliorer une copie").setView(scroll)
                 .setPositiveButton("Créer la copie",(dialog,which)->retouch(saved,selected,
-                        (strength.getProgress()+1)/100f,face.isChecked(),photo.isChecked()))
+                        (strength.getProgress()+1)/100f,face.isChecked(),photo.isChecked(),profiles.isChecked()))
                 .setNegativeButton("Annuler",null).show();
     }
 
-    private void retouch(File saved,Uri selected,float strength,boolean face,boolean usePhoto){
+    private void retouch(File saved,Uri selected,float strength,boolean face,boolean usePhoto,boolean profiles){
         if(busy||isMcp())return;
         final boolean useAi=ai.isChecked();
         final int threshold=tolerance.getProgress()+8;
@@ -912,7 +920,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                     bitmap=BitmapFactory.decodeFile(cut.getPath());
                     if(bitmap==null)throw new IOException("Photo de l’atelier illisible.");
                 }
-                org.json.JSONObject info=TripoGlbRetouch.write(this,imported==null?saved:imported,part,bitmap,face,strength,
+                org.json.JSONObject info=TripoGlbRetouch.write(this,imported==null?saved:imported,part,bitmap,face,profiles,strength,
                         new TripoSREngine.Progress(){
                             public void update(String value){message(value);}
                             public void check(){checkpoint();}

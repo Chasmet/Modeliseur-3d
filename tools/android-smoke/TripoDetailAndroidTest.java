@@ -159,7 +159,7 @@ public final class TripoDetailAndroidTest {
             CheckBox face=ReflectionHelpers.getField(activity,"faceRelief");
             assertTrue(face.isChecked());assertTrue(face.isEnabled());
             CheckBox head=ReflectionHelpers.getField(activity,"headCompletion");
-            assertEquals("Crâne et profils · oreilles estimées",head.getText().toString());
+            assertEquals("Côtés et dos · crâne, nuque et textures",head.getText().toString());
             assertEquals(View.VISIBLE,head.getVisibility());
             assertTrue(head.isChecked());assertTrue(head.isEnabled());
             head.performClick();
