@@ -1,0 +1,22 @@
+name: Sync3D - Verify upstream IS-Net candidate
+on:
+  push:
+    branches: [work/sync3d-play]
+    paths:
+      - 'tools/offline-models/compare_isnet_upstream.py'
+      - '.github/workflows/sync3d-isnet-license-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/work/sync3d-play'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.3.5 onnxruntime==1.20.0
+      - run: python tools/offline-models/compare_isnet_upstream.py
