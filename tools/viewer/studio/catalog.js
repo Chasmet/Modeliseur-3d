@@ -1,0 +1,20 @@
+export const groups={
+  'Déplacements':{idle:'Repos',walk:'Marche',run:'Course',sprint:'Sprint',walk_back:'Reculer',strafe_left:'Pas à gauche',strafe_right:'Pas à droite',turn_left:'Tour à gauche',turn_right:'Tour à droite'},
+  'Sauts et postures':{jump:'Saut',jump_forward:'Saut en avant',land:'Réception',fall:'Chute',crouch:'Accroupi',crouch_walk:'Pas accroupis',crawl:'Ramper',kneel:'À genoux',sit:'S’asseoir',stand_up:'Se lever'},
+  'Action':{attack_melee:'Attaque',attack_energy:'Énergie',punch_left:'Poing gauche',punch_right:'Poing droit',kick:'Coup de pied',combo:'Enchaînement',defend:'Parade',dodge:'Esquive',roll:'Roulade',hit:'Impact',hurt_back:'Recul au choc',defeat:'Défaite'},
+  'Exploration':{drive:'Conduite',fly:'Vol',hover:'Vol stationnaire',swim:'Nage',climb:'Escalade',push:'Pousser',pull:'Tirer',carry:'Porter'},
+  'Gestes':{wave:'Salut',dance:'Danse',rap:'Rap',cheer:'Victoire',clap:'Applaudir',point:'Montrer',look:'Observer',bow:'S’incliner',stretch:'S’étirer'}
+};
+export const titles=Object.assign({},...Object.values(groups));
+export const ids=Object.keys(titles);
+export const cyclic=new Set('idle walk run drive fly hover swim rap climb crouch_walk dance defend sprint walk_back strafe_left strafe_right turn_left turn_right fall crawl push pull carry clap look'.split(' '));
+export const packs={
+  'Essentiels':'idle walk run jump land crouch attack_melee dodge',
+  'Aventure':'idle walk run sprint jump jump_forward fall land crouch crouch_walk climb swim drive fly hover roll',
+  'Combat':'idle walk run crouch attack_melee attack_energy punch_left punch_right kick combo defend dodge roll hit hurt_back defeat',
+  'Vol et conduite':'idle walk run jump drive fly hover land',
+  'Danse et scène':'idle walk wave dance rap clap cheer point bow'
+};
+const aliases={idle:'immobile attendre',walk:'marcher',run:'courir',jump:'sauter',jump_forward:'sauter bondir',crouch:'accroupir baisser',fly:'voler decoller',hover:'leviter voler',drive:'conduire voiture kart piloter',land:'atterrir',swim:'nager eau',attack_melee:'attaquer combat',fall:'tomber',defend:'bloquer garde defense',dodge:'esquiver',climb:'grimper escalader',wave:'saluer bonjour',dance:'danser',defeat:'mort mourir',cheer:'gagner',look:'regarder',kick:'frapper',clap:'bravo',sit:'assis asseoir',turn_left:'tourner',turn_right:'tourner'};
+export const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+export const matches=(id,group,q)=>plain([group,titles[id],aliases[id]||'',id.replaceAll('_',' ')].join(' ')).includes(plain(q));
