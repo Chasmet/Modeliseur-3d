@@ -23,6 +23,8 @@ public final class SettingsActivity extends AppCompatActivity {
         super.onCreate(state);DiagnosticLog.initialize(this);ScrollView scroll=new ScrollView(this);LinearLayout layout=new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);layout.setPadding(p,p,p,p);scroll.addView(layout);setContentView(scroll);
         TextView heading=new TextView(this);heading.setText("Sync Réglages");heading.setTextSize(25);SyncUi.icon(heading,R.drawable.sync_reglages,false);layout.addView(heading);
+        Button language=new Button(this);language.setText(R.string.language_title);language.setAllCaps(false);layout.addView(language);
+        language.setOnClickListener(v->SyncLanguage.choose(this));
         TextView version=new TextView(this);version.setText("Sync 3D · Version "+UpdateManager.currentVersion(this));layout.addView(version);
         Button mcp=new Button(this);mcp.setText("Sync Lien · Connexion et serveur MCP");mcp.setAllCaps(false);layout.addView(mcp);SyncUi.icon(mcp,R.drawable.sync_lien,false);
         mcp.setOnClickListener(v->startActivity(new Intent(this,com.chasmet.modeliseur3d.mcp.PhoneMcpSettingsActivity.class)));
