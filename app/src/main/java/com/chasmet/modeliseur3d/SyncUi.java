@@ -39,7 +39,7 @@ public final class SyncUi {
                 {"models/TripoSR-NOTICE.txt", "models/TripoSR-LICENSE.txt"},
                 {"models/FaceMesh-NOTICE.txt", "models/FaceMesh-LICENSE.txt"},
                 {"licenses/depth-anything-v2-small-NOTICE.txt","licenses/depth-anything-v2-small-Apache-2.0.txt"},
-                {"THIRD_PARTY_NOTICES.txt","licenses/androidx-exifinterface-Apache-2.0.txt","licenses/onnx-runtime-MIT.txt"},
+                {"THIRD_PARTY_NOTICES.txt","licenses/isnet-anime-Apache-2.0.txt","licenses/androidx-exifinterface-Apache-2.0.txt","licenses/onnx-runtime-MIT.txt"},
                 {"licenses/three-MIT.txt"}
         };
         new AlertDialog.Builder(context).setTitle("Sync Crédits").setIcon(R.drawable.sync_credits)
