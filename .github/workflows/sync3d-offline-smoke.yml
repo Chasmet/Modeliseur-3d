@@ -1,0 +1,35 @@
+name: Sync3D - Offline Android simulation
+on:
+  push:
+    branches: [work/sync3d-play]
+    paths:
+      - 'tools/sync3d-offline-smoke/**'
+      - '.github/workflows/sync3d-offline-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulation:
+    if: github.ref == 'refs/heads/work/sync3d-play'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - run: |
+          chmod +x gradlew
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Fetch pinned catalogue and build local WebView assets
+        run: ./gradlew --no-daemon -PtripoSourceCheckOnly :app:prepareOfflineCatalogue :app:buildMobileViewer :app:buildMobileStudio
+      - name: Android simulation with real catalogue files (not physical device)
+        run: ./gradlew --no-daemon -PtripoSourceCheckOnly -Psync3dOfflineSmoke :app:testDebugUnitTest --tests '*PublicOfflineSmokeTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sync3d-offline-simulation-results
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
