@@ -1,0 +1,15 @@
+<resources>
+    <string name="hub_title">Modéliseur 3D</string>
+    <string name="hub_settings">Réglages</string>
+    <string name="hub_update">Mise à jour %1$s</string>
+    <string name="hub_intro">STUDIO LOCAL</string>
+    <string name="hub_choice">Que veux-tu faire ?</string>
+    <string name="hub_summary">Crée un modèle ou donne vie à un personnage, sans connexion.</string>
+    <string name="hub_creator">Création GLB</string>
+    <string name="hub_creator_desc">TripoSR, Fusion 360°, visage et créations enregistrées</string>
+    <string name="hub_animator">Animation GLB</string>
+    <string name="hub_animator_desc">Génère les mouvements, joue avec la manette et exporte ton GLB</string>
+    <string name="hub_recent">Animer ma dernière création  →</string>
+    <string name="hub_tip">Dans Animation GLB, essaie la manette avec le robot ou importe ton personnage.</string>
+    <string name="hub_version">Sync 30 Numérique · Version %1$s</string>
+</resources>

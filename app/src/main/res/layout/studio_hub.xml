@@ -1,0 +1,58 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#F5F7FB" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="16dp" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:textSize="21sp" android:textStyle="bold" android:textColor="#132937" android:text="@string/hub_title" />
+            <Button android:id="@+id/hubSettings" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textAllCaps="false" android:text="@string/hub_settings" android:minHeight="48dp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:background="@drawable/bg_studio" android:padding="17dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/hub_intro"
+                android:textColor="#A6EED8" android:textSize="12sp" android:letterSpacing=".14" android:textStyle="bold"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/hub_choice"
+                android:textColor="#FFFFFF" android:textSize="27sp" android:layout_marginTop="6dp" android:textStyle="bold"/>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/hub_summary"
+                android:textColor="#D0DBE6" android:textSize="16sp" android:layout_marginTop="9dp" android:layout_marginBottom="8dp"/>
+            <LinearLayout android:id="@+id/hubCreate" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp" android:minHeight="132dp"
+                android:background="@drawable/bg_local_action" android:orientation="horizontal" android:gravity="center_vertical"
+                android:focusable="true" android:clickable="true" android:padding="14dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/hub_creator" android:textSize="21sp" android:textStyle="bold" android:textColor="#102737" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/hub_creator_desc" android:textSize="14sp" android:textColor="#1B3945" android:layout_marginTop="7dp" />
+                </LinearLayout>
+                <ImageView android:layout_width="64dp" android:layout_height="74dp" android:layout_marginStart="7dp"
+                    android:src="@drawable/hub_cube" android:importantForAccessibility="no"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/hubAnimate" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp" android:minHeight="132dp"
+                android:background="@drawable/bg_local_fusion" android:orientation="horizontal" android:gravity="center_vertical"
+                android:focusable="true" android:clickable="true" android:padding="14dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/hub_animator" android:textSize="21sp" android:textStyle="bold" android:textColor="#102737" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/hub_animator_desc" android:textSize="14sp" android:textColor="#1B3945" android:layout_marginTop="7dp" />
+                </LinearLayout>
+                <ImageView android:layout_width="64dp" android:layout_height="74dp" android:layout_marginStart="7dp"
+                    android:src="@drawable/hub_runner" android:importantForAccessibility="no"/>
+            </LinearLayout>
+        </LinearLayout>
+        <Button android:id="@+id/hubRecent" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="15dp" android:textAllCaps="false" android:text="@string/hub_recent"
+            android:textSize="16sp" android:minHeight="55dp" android:visibility="gone" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/hub_tip"
+            android:textColor="#425A69" android:textSize="15sp" android:layout_margin="16dp" android:lineSpacingExtra="3dp" />
+        <TextView android:id="@+id/hubVersion" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#526570" android:textSize="12sp" android:gravity="center" android:paddingBottom="10dp"/>
+    </LinearLayout>
+</ScrollView>
