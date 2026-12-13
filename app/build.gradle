@@ -109,6 +109,14 @@ tasks.register('verifySync3DUploadCertificate') {
 
 android {
     buildFeatures { buildConfig true }
+    sourceSets {
+        main {
+            java.exclude 'com/chasmet/modeliseur3d/mcp/**'
+            java.exclude 'com/chasmet/modeliseur3d/cloud/**'
+            java.exclude 'com/chasmet/modeliseur3d/Cloud3DActivity.java'
+            java.exclude 'com/chasmet/modeliseur3d/update/UpdateWorker.java'
+        }
+    }
     namespace 'com.chasmet.modeliseur3d'
     compileSdk 36
 
@@ -206,6 +214,12 @@ tasks.register('buildMobileStudio', Exec) {
     outputs.files(file('src/main/assets/studio/studio.js'),
         file('src/main/assets/studio/studio.css'), file('src/main/assets/studio/index.html'))
 }
+tasks.register('prepareOfflineCatalogue', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'python3', 'tools/offline-models/fetch_catalogue.py'
+    inputs.file(rootProject.file('tools/offline-models/fetch_catalogue.py'))
+    outputs.dir(file('src/main/assets/catalogue'))
+}
 tasks.register('prepareOfflineFaceModel', Exec) {
     workingDir rootProject.projectDir
     commandLine 'python3', 'tools/offline-models/fetch_face.py'
@@ -244,6 +258,7 @@ tasks.named('preBuild').configure {
         dependsOn tasks.named('downloadAnimeSegmentationModel')
         dependsOn tasks.named('downloadOfflineDepthModel')
         dependsOn tasks.named('prepareOfflineFaceModel')
+        dependsOn tasks.named('prepareOfflineCatalogue')
     }
 }
 
