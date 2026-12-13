@@ -179,3 +179,42 @@
   #console .vc-nav svg{display:none}
   #console .vc-hint{left:50%;right:auto;transform:translateX(-50%);top:87px;max-width:35%;font-size:11px}
 }
+/* Location prompts and map. Keep both thumb zones free. */
+#console [data-interact]{
+  position:absolute;left:50%;top:111px;transform:translateX(-50%);
+  color:#342206;background:#ffca76;border:2px solid #fff4d9;
+  box-shadow:0 3px 12px #0e222e47;padding:8px 17px;border-radius:32px;
+  min-height:46px;font-weight:750
+}
+#console .vc-sheet-body h3{margin:18px 0 8px;color:var(--active);font-size:14px}
+#console [data-destinations] .vc-grid button{background:#1b3d50;text-wrap:balance;min-height:48px}
+#console [data-destinations] .vc-grid button:active{background:#aff1df;color:#16363d}
+#console .vc-actions[data-mode^="r-"] [data-op=leave],
+#console .vc-actions[data-mode=swim]>button:nth-child(7){
+  grid-column:1/-1;flex-direction:row;min-height:40px;height:42px;border-color:#ffc787
+}
+#console [data-op=takeoff]{color:var(--ink);background:var(--peach)}
+#console .vc-actions[data-mode^="r-"] [data-op=speed]:not(.vc-pressed):not([aria-pressed=true]){
+  color:#112b3b;background:#ffca76
+}
+#console .vc-tabs button[disabled]{display:none}
+#console .vc-tabs:has([disabled]){grid-template-columns:1fr}
+#console [data-map]{min-width:42px}
+@media (orientation:landscape) {
+ #console [data-map]{margin-left:auto}
+ #console [data-camera]{margin-left:0}
+ #console [data-interact]{top:49px;left:auto;right:0;transform:none;min-height:41px;padding:5px 11px}
+ #console .vc-hint{max-width:38%}
+}
+@media (orientation:landscape) and (min-width:730px) {
+ #console .vc-nav{left:49%;width:41%}
+}
+@media (orientation:landscape) and (max-width:729px) {
+ #console [data-interact]{font-size:12px}
+ #console .vc-hint{max-width:34%}
+}
+@media(max-width:345px){
+ #console .vc-top{gap:4px}
+ #console [data-gestures] svg{display:none}
+ #console .vc-status{padding:4px;font-size:11px}
+}

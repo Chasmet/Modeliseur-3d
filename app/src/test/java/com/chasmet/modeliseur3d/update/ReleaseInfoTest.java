@@ -15,6 +15,8 @@ public class ReleaseInfoTest {
         assertTrue(ReleaseInfo.newer("6.14.0","6.13.0"));
         assertTrue(ReleaseInfo.newer("6.15.0","6.14.0"));
         assertTrue(ReleaseInfo.newer("6.16.0","6.15.0"));
+        assertTrue(ReleaseInfo.newer("6.18.0","6.17.0"));
+        assertFalse(ReleaseInfo.newer("6.17.0","6.18.0"));
         assertTrue(ReleaseInfo.newer("6.17.0","6.16.0"));
         assertFalse(ReleaseInfo.newer("6.16.0","6.17.0"));
         assertFalse(ReleaseInfo.newer("6.15.0","6.16.0"));

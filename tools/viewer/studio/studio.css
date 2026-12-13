@@ -191,3 +191,22 @@ footer .soft{min-height:48px;padding:0 13px}
   #sheet .sheetTop{padding:9px 15px}
   #profilePanel>p{font-size:12px}
 }
+#parkPanel{padding:0 16px 16px}
+#parkPanel p{margin:8px 0}
+#parkPanel .row button{flex:1}
+#parkList .row{padding:9px 0;border-top:1px solid #d3e2e8}
+#parkList .row button{flex:none}
+#parkList small{display:block;color:var(--muted)}
+#parkList .grow{overflow-wrap:anywhere;font-weight:650}
+#parkStatus{font-size:13px;font-weight:650;color:var(--green)}
+#parkCount:empty{display:none}
+#parkCount{font-size:11px;color:white;background:#096557;padding:3px 6px;border-radius:20px}
+#park{color:var(--green);background:#dcece9}
+#rerig{width:100%;margin-bottom:8px;color:#0b6559}
+#families [data-profile=horse] svg{background:#ffebd4}
+#families button:nth-last-child(-n+13) svg{background:#deefff;color:#12477a}
+#families button:nth-last-child(-n+5) svg{background:#fbeac6}
+@media(max-width:440px),(orientation:landscape) {
+ #sources button{padding:3px 6px;gap:4px;font-size:12px}
+ #sources svg{display:none}
+}

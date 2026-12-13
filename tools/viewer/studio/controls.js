@@ -8,7 +8,7 @@ export function restoreControls(raw){
   const order=Object.create(null);
   if(obj?.order&&typeof obj.order==='object'){
     for(const [k,a] of Object.entries(obj.order)){
-      if(/^[a-z]{3,8}\.(foot|tree|swim|car|fly)$/.test(k)&&Array.isArray(a)&&a.length<=10&&
+      if(/^[a-z]{3,8}\.(foot|tree|swim|car|fly|r-(?:horse|dragon|car|bike|boat|plane|heli))$/.test(k)&&Array.isArray(a)&&a.length<=10&&
         a.every(n=>Number.isInteger(n)&&n>=0&&n<a.length)&&new Set(a).size===a.length)order[k]=a;
     }
   }

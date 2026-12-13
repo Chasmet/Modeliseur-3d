@@ -1,5 +1,14 @@
-import {profiles,families,isAnimal,hasWings} from './profiles.js';
+import {profiles,families,isAnimal,hasWings,isMarine,isMechanical} from './profiles.js';
 const icons={
+  horse:'M6 17 4 9l8 3 6-1 3-8 3 4 6 3-2 4-5-1-2 6v10h-2l-2-9h-5l-3 9H7l1-10-3-3-3 7',
+  fish:'M3 9l7 4Q20 4 29 16 20 28 10 19l-7 4 2-7zm20 6h1m-6-4q-3 5 0 10',
+  octopus:'M11 18a8 8 0 1 1 10 0M3 27q2-9 10-10L10 28m19-1q-2-9-10-10l3 11m-6-10v11m-3-17h1m4 0h1',
+  turtle:'M6 17q10-14 20 0L6 19zm19-3q4-6 5-1l-4 5m-14-1-6 7m13-7 6 7M7 16 2 14',
+  car:'M3 23V13l4-7h18l4 7v10H3zm0-9h26M8 18h3m10 0h3M7 23v4m18-4v4',
+  bike:'M2 21a5 5 0 1 0 10 0 5 5 0 1 0-10 0m18 0a5 5 0 1 0 10 0 5 5 0 1 0-10 0M7 21l5-9 5 9H7l14-10-3-5h-3m6 5 4 10',
+  boat:'M3 16 16 11l13 5-6 10H9zm6-2V7h14v7M16 3v4m0 4v11M3 29h26',
+  plane:'M16 2q2 0 2 9l12 7-1 2-11-3-1 8 4 3v1H11v-1l4-3-1-8-11 3-1-2 12-7q0-9 2-9',
+  heli:'M4 5h19M13 5v6M2 20q0-10 10-9t7 10H3m16-6 10-5m0-4v9M4 26h16m-12-5v5m7-5v5',
   human:'M13 5a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM6 10l10 2 10-2M16 12v7m-6 10 6-10 6 10',
   ape:'M12 9a5 5 0 1 1 10 0 5 5 0 0 1-10 0ZM10 11C4 12 6 21 3 27h5m14-16c6 2 4 11 7 16h-5m-12-9 1 5-2 5m10-10-2 5 2 5M14 10h6',
   humanoid:'M11 5l5 2 5-2-1 6-4 3-4-3-1-6ZM10 13l-6 3-1 10h3l3-7 3 4-2 6m12-16 6 3 1 10h-3l-3-7-3 4 2 6M16 16v5',
@@ -14,14 +23,15 @@ export function buildPicker(root,choose){
     for(const id of keys){
       const b=document.createElement('button'),v=profiles[id];
       b.dataset.profile=id;
-      b.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="'+icons[id]+'"/></svg><span>'+v.title+'<small>'+v.description+'</small></span>';
+      b.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="'+(icons[id]||icons.fish)+'"/></svg><span>'+v.title+'<small>'+v.description+'</small></span>';
       b.onclick=()=>choose(id);root.append(b)
     }
   }
 }
 export function orientationHint(profile,replace){
   const front='Place le modèle de face, tête en haut. ';
-  const body=hasWings(profile)?'Les ailes doivent être déployées et les pattes visibles.':isAnimal(profile)?
+  const body=isMarine(profile)?'Oriente le museau vers toi, le dos en haut et les nageoires écartées. Pour la pieuvre, étale les bras.':
+    isMechanical(profile)?'Présente l’avant vers toi, roues ou coque en bas. Les pièces mobiles doivent être distinctes.':hasWings(profile)?'Les ailes doivent être déployées et les pattes visibles.':isAnimal(profile)?
     'Les quatre pattes doivent être séparées, au sol.':'Dégage les bras et les jambes.';
-  return front+body+(replace?' La copie aura un nouveau squelette, sans les anciennes animations. Ton original reste intact.':'')
+  return (isMarine(profile)||isMechanical(profile)?'':front)+body+(replace?' La copie aura un nouveau squelette, sans les anciennes animations. Ton original reste intact.':'')
 }

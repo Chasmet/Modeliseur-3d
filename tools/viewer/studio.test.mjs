@@ -115,8 +115,8 @@ function loopTrack(track){
   const sign=n===4&&v[3]*v.at(-1)<0?-1:1;
   for(let i=0;i<n;i++)assert.ok(Math.abs(v[i]-sign*v[v.length-n+i])<.0001)
 }
-test('Sept profils, choix explicite et détection du nom si possible',()=>{
-  assert.equal(Object.keys(profiles).length,7);
+test('Vingt profils, choix explicite et détection du nom si possible',()=>{
+  assert.equal(Object.keys(profiles).length,20);
   assert.equal(suggestProfile('Mon_Renard-03'),'quad');
   assert.equal(suggestProfile('modèle 001','humanoid'),'humanoid');
   assert.equal(suggestProfile('AIGLE bleu'),'bird');
@@ -179,6 +179,7 @@ test('Nages distinctes et cycliques, démarches du primate et du bipède massif'
     }
   }
 });
+import {adventureClip} from './studio/adventure.js';
 import {bipedDemo} from './studio/biped-demo.js';
 for(const profile of ['ape','humanoid']){
   test('Démonstration bipède et conservation du profil · '+profile,async()=>{
@@ -186,10 +187,10 @@ for(const profile of ['ape','humanoid']){
     const {bones,joints,weights}=source.rig;
     const support=floorSamples(raw.pos,joints,weights,bones);
     const {ids,cyclic,packs}=catalogue(profile);
-    assert.equal(new Set(ids).size,profile==='ape'?62:55);
+    assert.equal(new Set(ids).size,profile==='ape'?81:74);
     assert.equal(ids.length,new Set(ids).size);
     for(const pack of Object.values(packs))assert.ok(pack.split(' ').every(k=>ids.includes(k)));
-    const clips=ids.map(id=>makeClip(id,bones,{profile,support}));
+    const clips=ids.map(id=>adventureClip(id,bones,profile,{support})??makeClip(id,bones,{profile,support}));
     for(const c of clips)if(cyclic.has(c.name))c.tracks.forEach(loopTrack);
     const bytes=writeGLB(raw,source.rig,clips,false,profile);
     const baked=inspect(bytes);

@@ -293,3 +293,4 @@ export function animalClip(id,bones,profile,{speed=1,lift=true}={}){
   });
   return {name:id,tracks}
 }
+export {measure as measureAnimal, solve as placePaw, pose as basePose};
