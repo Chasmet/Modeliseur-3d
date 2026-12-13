@@ -72,6 +72,10 @@ public final class OfflineMeshFinisher {
                 preserveFaces(original,p,next,ids,offsets,incident);
             }
         }
+        float[] n=normals(p,ids);
+        return new Result(new MeshData(p,n,source.getTexCoords().clone(),ids),components,boundaries,repaired);
+    }
+    static float[] normals(float[] p,int[] ids){
         float[] n=new float[p.length];
         for(int t=0;t<ids.length;t+=3){
             if((t&8191)==0)check();int a=ids[t]*3,b=ids[t+1]*3,c=ids[t+2]*3;
@@ -87,7 +91,7 @@ public final class OfflineMeshFinisher {
             n[c]+=nx*wc;n[c+1]+=ny*wc;n[c+2]+=nz*wc;
         }
         for(int i=0;i<n.length;i+=3){float length=(float)Math.sqrt(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2]);if(length>1e-12f){n[i]/=length;n[i+1]/=length;n[i+2]/=length;}else{n[i]=0;n[i+1]=0;n[i+2]=1;}}
-        return new Result(new MeshData(p,n,source.getTexCoords().clone(),ids),components,boundaries,repaired);
+        return n;
     }
     /** Validate each proposed vertex against all its faces. Tiny or difficult faces
      * constrain their own neighbourhood without cancelling smoothing elsewhere. */
