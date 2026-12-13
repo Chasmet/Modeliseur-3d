@@ -1,0 +1,44 @@
+{
+  "status": "draft-not-entered-in-console",
+  "packageName": "com.sync30.sync3d",
+  "defaultLanguage": "fr-FR",
+  "publisher": "Sync 30 Numérique",
+  "category": "ART_AND_DESIGN",
+  "appType": "APP",
+  "download": "FREE",
+  "purchase": {
+    "id": "sync3d_lifetime",
+    "option": "lifetime",
+    "franceEUR": "15.99",
+    "trialHours": 24,
+    "subscription": false,
+    "eligibleRegions": "all eligible; console activation pending"
+  },
+  "listings": {
+    "fr-FR": {
+      "title": "Sync3D : Modélisation 3D",
+      "short": "Créez, animez et exportez des modèles 3D GLB à partir de vos photos.",
+      "full": "Transformez vos photos en modèles 3D avec Sync3D, un atelier mobile de création et d’animation.\n\nSYNC ATELIER\nCréez des modèles à partir d’une image ou de plusieurs vues. Utilisez les outils de détourage, de reconstruction et de retouche pour préparer vos créations. Les moteurs de reconstruction fonctionnent sur votre appareil.\n\nSYNC MOTION\nImportez un GLB, choisissez sa morphologie, préparez un squelette et sélectionnez des animations adaptées. Explorez les mouvements de personnages, d’animaux et de véhicules. Réglez la vitesse et vérifiez les mouvements dans un terrain interactif avant d’exporter.\n\nSYNC COLLECTION ET SYNC VUE\nDécouvrez un catalogue de 259 modèles, dont 247 générés localement. Visualisez les textures, les animations et les différentes orientations de vos GLB. Importez et exportez vos fichiers pour les utiliser dans vos projets compatibles.\n\nACCÈS\nDécouvrez l’application pendant 24 heures à partir du premier lancement. L’accès complet nécessite ensuite un achat unique à vie via Google Play, mises à jour comprises, sans abonnement ni paiement automatique. Le prix applicable est affiché avant l’achat. Vous pouvez restaurer votre achat avec le compte Google Play concerné et récupérer les GLB existants après expiration de la découverte.\n\nLes résultats dépendent des images et de la puissance de votre appareil. La reconstruction estime les surfaces invisibles ; elle ne garantit pas une reproduction exacte. Utilisez des images dont vous avez les droits. Les modèles du catalogue conservent leurs licences respectives.\n\nSync3D est édité par Sync 30 Numérique."
+    },
+    "en-US": {
+      "title": "Sync3D: 3D Modeling",
+      "short": "Create, animate and export 3D GLB models from your photos.",
+      "full": "Turn your photos into 3D models with Sync3D, a mobile creation and animation studio.\n\nSYNC ATELIER\nCreate models from one image or multiple views. Use background removal, reconstruction and editing tools to prepare your creations. Reconstruction engines run on your device.\n\nSYNC MOTION\nImport a GLB, choose its body type, prepare a skeleton and select suitable animations. Explore character, animal and vehicle movements. Adjust animation speed and test motions in an interactive playground before exporting.\n\nSYNC COLLECTION AND SYNC VIEW\nExplore a catalogue of 259 models, including 247 generated locally. View textures, animations and model orientations. Import and export GLB files for use in compatible projects.\n\nACCESS\nExplore the app for 24 hours from first launch. Full access then requires a one-time lifetime purchase through Google Play, including updates, with no subscription or automatic charge. Your applicable price is displayed before purchase. Restore your purchase using the relevant Google Play account and recover existing GLB files after the discovery period ends.\n\nResults depend on your images and device performance. Reconstruction estimates unseen surfaces and cannot guarantee an exact replica. Use images you have permission to process. Catalogue models retain their respective licenses.\n\nPublished by Sync 30 Numérique."
+    },
+    "es-ES": {
+      "title": "Sync3D: Modelado 3D",
+      "short": "Crea, anima y exporta modelos 3D GLB a partir de tus fotos.",
+      "full": "Convierte tus fotos en modelos 3D con Sync3D, un estudio móvil de creación y animación.\n\nSYNC ATELIER\nCrea modelos a partir de una imagen o varias vistas. Utiliza las herramientas de recorte de fondo, reconstrucción y edición para preparar tus creaciones. Los motores de reconstrucción funcionan en tu dispositivo.\n\nSYNC MOTION\nImporta un GLB, elige su morfología, prepara un esqueleto y selecciona animaciones adecuadas. Explora movimientos de personajes, animales y vehículos. Ajusta la velocidad y prueba los movimientos en un entorno interactivo antes de exportarlos.\n\nSYNC COLLECTION Y SYNC VIEW\nExplora un catálogo de 259 modelos, incluidos 247 generados localmente. Visualiza texturas, animaciones y orientaciones. Importa y exporta archivos GLB para utilizarlos en proyectos compatibles.\n\nACCESO\nExplora la aplicación durante 24 horas desde el primer inicio. Después, el acceso completo requiere una compra única de por vida mediante Google Play, con actualizaciones incluidas, sin suscripción ni cobro automático. El precio aplicable se muestra antes de comprar. Restaura la compra con la cuenta de Google Play correspondiente y recupera tus GLB existentes al finalizar el periodo de prueba.\n\nLos resultados dependen de las imágenes y del rendimiento de tu dispositivo. La reconstrucción estima las superficies no visibles y no garantiza una réplica exacta. Utiliza imágenes que tengas permiso para tratar. Los modelos del catálogo conservan sus licencias correspondientes.\n\nPublicada por Sync 30 Numérique."
+    },
+    "ar": {
+      "title": "Sync3D: نمذجة ثلاثية الأبعاد",
+      "short": "أنشئ نماذج GLB ثلاثية الأبعاد من صورك وحرّكها وصدّرها.",
+      "full": "حوّل صورك إلى نماذج ثلاثية الأبعاد باستخدام Sync3D، استوديو متنقل للإنشاء والتحريك.\n\nSYNC ATELIER\nأنشئ نماذج من صورة واحدة أو عدة مشاهد. استخدم أدوات إزالة الخلفية وإعادة البناء والتعديل لإعداد إبداعاتك. تعمل محركات إعادة البناء على جهازك.\n\nSYNC MOTION\nاستورد ملف GLB واختر نوع الجسم وأعد الهيكل العظمي وحدد الحركات المناسبة. استكشف حركات الشخصيات والحيوانات والمركبات. اضبط السرعة واختبر الحركات في بيئة تفاعلية قبل التصدير.\n\nSYNC COLLECTION وSYNC VIEW\nاستكشف كتالوجًا يضم 259 نموذجًا، منها 247 نموذجًا يتم إنشاؤها محليًا. اعرض الخامات والحركات وزوايا النموذج المختلفة. استورد ملفات GLB وصدّرها لاستخدامها في مشاريع متوافقة.\n\nالوصول\nاستكشف التطبيق لمدة 24 ساعة من أول تشغيل. يتطلب الوصول الكامل بعد ذلك عملية شراء واحدة مدى الحياة عبر Google Play تشمل التحديثات، دون اشتراك أو دفع تلقائي. يظهر السعر المطبق قبل الشراء. يمكنك استعادة الشراء باستخدام حساب Google Play المعني واستعادة ملفات GLB الموجودة بعد انتهاء فترة التجربة.\n\nتعتمد النتائج على الصور وأداء جهازك. تقدّر إعادة البناء الأسطح غير المرئية ولا تضمن نسخة مطابقة. استخدم الصور التي لديك إذن بمعالجتها. تحتفظ نماذج الكتالوج بتراخيصها الخاصة.\n\nالناشر: Sync 30 Numérique."
+    },
+    "pt-BR": {
+      "title": "Sync3D: Modelagem 3D",
+      "short": "Crie, anime e exporte modelos 3D GLB a partir de suas fotos.",
+      "full": "Transforme suas fotos em modelos 3D com o Sync3D, um estúdio móvel de criação e animação.\n\nSYNC ATELIER\nCrie modelos a partir de uma imagem ou de várias vistas. Use ferramentas de remoção de fundo, reconstrução e edição para preparar suas criações. Os motores de reconstrução funcionam no seu dispositivo.\n\nSYNC MOTION\nImporte um GLB, escolha o tipo de corpo, prepare um esqueleto e selecione animações adequadas. Explore movimentos de personagens, animais e veículos. Ajuste a velocidade e teste os movimentos em um cenário interativo antes de exportar.\n\nSYNC COLLECTION E SYNC VIEW\nExplore um catálogo de 259 modelos, incluindo 247 gerados localmente. Visualize texturas, animações e orientações dos modelos. Importe e exporte arquivos GLB para usar em projetos compatíveis.\n\nACESSO\nExplore o aplicativo durante 24 horas a partir da primeira abertura. Depois, o acesso completo exige uma compra única vitalícia pelo Google Play, com atualizações incluídas, sem assinatura nem cobrança automática. O preço aplicável é exibido antes da compra. Restaure sua compra com a conta Google Play correspondente e recupere os GLBs existentes após o fim do período de teste.\n\nOs resultados dependem das imagens e do desempenho do dispositivo. A reconstrução estima superfícies invisíveis e não garante uma cópia exata. Use imagens que você tem autorização para processar. Os modelos do catálogo mantêm suas respectivas licenças.\n\nPublicado por Sync 30 Numérique."
+    }
+  }
+}
