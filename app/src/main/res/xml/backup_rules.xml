@@ -3,4 +3,5 @@
     <exclude domain="file" path="phone_mcp/" />
     <exclude domain="sharedpref" path="phone_mcp.xml" />
     <exclude domain="sharedpref" path="mcp_local_bridge.xml" />
+    <exclude domain="sharedpref" path="sync3d_purchase_v1.xml" />
 </full-backup-content>
