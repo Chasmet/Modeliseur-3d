@@ -7,7 +7,12 @@ import android.webkit.WebView;
 import android.webkit.WebSettings;
 import java.io.File;
 import java.io.FileOutputStream;
+import androidx.work.Configuration;
+import androidx.work.WorkManager;
+import com.chasmet.modeliseur3d.update.UpdateManager;
+import org.junit.Before;
 import org.junit.Test;
+import org.robolectric.RuntimeEnvironment;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
@@ -22,6 +27,16 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(sdk=28)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class StudioNavigationTest {
+    @Before public void setupScheduler() {
+        // Robolectric does not run AndroidX Startup for this test configuration.
+        var app = RuntimeEnvironment.getApplication();
+        UpdateManager.prefs(app).edit().putBoolean("automatic",false).commit();
+        try { WorkManager.getInstance(app); }
+        catch (IllegalStateException unavailable) {
+            WorkManager.initialize(app,new Configuration.Builder().build());
+        }
+    }
+
     @Test public void twoSeparateWorkshopsKeepOriginalHomeAndSettings(){
         try(var controller=Robolectric.buildActivity(StudioHubActivity.class).setup()){
             var hub=controller.get();
