@@ -78,8 +78,6 @@ public final class HomeActivity extends AppCompatActivity {
             if (notificationPermissionNeeded) {
                 androidx.core.app.ActivityCompat.requestPermissions(this,
                         new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 803);
-            } else if (connect) {
-                requestBackgroundExemption();
             }
             connectionUi.removeCallbacks(refreshConnection);
             refreshConnection.run();
@@ -146,24 +144,6 @@ public final class HomeActivity extends AppCompatActivity {
         findViewById(R.id.tabOpenAssetsButton).setOnClickListener(view ->
                 startActivity(new Intent(this, Asset3DActivity.class)));
     }
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode==803 && McpConnectionService.enabled(this)) requestBackgroundExemption();
-    }
-
-    private void requestBackgroundExemption() {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return;
-        android.os.PowerManager power=(android.os.PowerManager)getSystemService(POWER_SERVICE);
-        if (power==null || power.isIgnoringBatteryOptimizations(getPackageName())) return;
-        try {
-            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:"+getPackageName())));
-        } catch (RuntimeException unavailable) {
-            try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
-            catch (RuntimeException ignored) { }
-        }
-    }
-
     private TextView tabTitle(String text, int icon) {
         TextView title = new TextView(this);
         title.setText(text); title.setTextSize(12); title.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -207,21 +187,6 @@ public final class HomeActivity extends AppCompatActivity {
         boolean available=last.matches("[a-f0-9]{32}")&&new java.io.File(getFilesDir(),"cloud_models/"+last+".glb").isFile();
         recent.setVisibility(available?android.view.View.VISIBLE:android.view.View.GONE);
         recent.setOnClickListener(v->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));
-        UpdateManager.schedule(this);
-        android.content.SharedPreferences checks=UpdateManager.prefs(this);
-        long now=System.currentTimeMillis(), lastCheck=checks.getLong("homeCheckMs",0);
-        String pending=UpdateManager.pendingVersion(this);
-        ((TextView)findViewById(R.id.updateHomeStatus)).setText(pending.isEmpty()?"":"Mise à jour "+pending+" disponible dans Réglages.");
-        if (UpdateManager.automatic(this) && (now<lastCheck || now-lastCheck>=15*60_000L)) {
-            checks.edit().putLong("homeCheckMs",now).apply();
-            UpdateManager.executor.execute(() -> {
-                try { UpdateManager.check(getApplicationContext()); } catch (Exception ignored) { }
-                runOnUiThread(() -> {
-                    if(isFinishing()||isDestroyed())return;
-                    String version = UpdateManager.pendingVersion(this);
-                    ((TextView) findViewById(R.id.updateHomeStatus)).setText(version.isEmpty() ? "" : "Mise à jour " + version + " disponible dans Réglages.");
-                });
-            });
-        }
+        findViewById(R.id.updateHomeStatus).setVisibility(android.view.View.GONE);
     }
 }
