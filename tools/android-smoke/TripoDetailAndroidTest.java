@@ -13,7 +13,6 @@ import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.annotation.*;
-import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -52,6 +51,8 @@ public final class TripoDetailAndroidTest {
         try{
             TripoDetailRefiner.Result detail=TripoDetailRefiner.refine(original,image,region,new OfflineDepthField(samples,64,64),.7f,60000);
             assertTrue(detail.addedTriangles>0);assertTrue(detail.movedVertices>0);assertTrue(detail.maximumMove>0);assertTrue(detail.maximumMove<=1.5f*.4f*.04f*.7f+.001f);
+            assertTrue(detail.check.verified);assertEquals(0,detail.check.remaining);
+            assertTrue(detail.summary().contains("après gros plan"));
             assertEquals(0,OfflineMeshFinisher.finish(detail.mesh,false,0).boundaryEdges);assertEquals(0,MeshQualityReport.inspect(detail.mesh).degenerateTriangles);
             float[] before=original.getPositions(),after=detail.mesh.getPositions();int back=0;
             for(int i=0;i<before.length;i+=3){assertEquals(before[i],after[i],0);assertEquals(before[i+1],after[i+1],0);if(before[i+2]<0){assertEquals(before[i+2],after[i+2],0);back++;}}
@@ -146,13 +147,14 @@ public final class TripoDetailAndroidTest {
         try(var controller=Robolectric.buildActivity(Offline3DActivity.class,new Intent(app,Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_SINGLE_IMAGE,true)).setup()){
             Offline3DActivity activity=controller.get();shadowOf(Looper.getMainLooper()).idle();Button preset=(Button)text(activity.getWindow().getDecorView(),"Améliorer un visage / détail");assertNotNull(preset);assertTrue(preset.isEnabled());preset.performClick();
             ExecutorService worker=ReflectionHelpers.getField(activity,"worker");worker.submit(()->{}).get(60,TimeUnit.SECONDS);shadowOf(Looper.getMainLooper()).idle();
-            android.app.AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
-            // AppCompat dialogs are tracked by the same Android shadow when supported.
-            if(dialog!=null){dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();}
-            else {
-                var dialogs=org.robolectric.shadows.ShadowDialog.getShownDialogs();assertFalse(dialogs.isEmpty());
-                ((androidx.appcompat.app.AlertDialog)dialogs.get(dialogs.size()-1)).getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
-            }
+            android.app.Dialog dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue(dialog.isShowing());
+            View panel=dialog.getWindow().getDecorView();
+            assertNotNull(text(panel,"Cadrage précis"));
+            assertNotNull(text(panel,"Repères"));
+            assertNotNull(text(panel,"Autre détail"));
+            text(panel,"Valider le visage").performClick();
+            assertFalse(dialog.isShowing());
             assertEquals(2,((Spinner)ReflectionHelpers.getField(activity,"quality")).getSelectedItemPosition());assertTrue(((CheckBox)ReflectionHelpers.getField(activity,"assistDetail")).isChecked());assertNotNull(ReflectionHelpers.getField(activity,"detailRegion"));assertTrue(app.getSharedPreferences("offline_workshop",0).getBoolean("assistDetail",false));
             CheckBox face=ReflectionHelpers.getField(activity,"faceRelief");
             assertTrue(face.isChecked());assertTrue(face.isEnabled());

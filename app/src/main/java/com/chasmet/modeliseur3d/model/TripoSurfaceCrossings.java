@@ -13,6 +13,7 @@ public final class TripoSurfaceCrossings {
     private static final int LEAF = 8, MAX_CONTACTS = 192;
     private static final double EPS = 1e-7;
     private final float[] src, p, boxes;
+    private final float[] fittedFace;
     private final int[] tri;
     private final long[] keys;
     private final int leaves;
@@ -54,7 +55,14 @@ public final class TripoSurfaceCrossings {
         return run(original,candidate,triangles,true);
     }
 
+    static Report repairShell(float[] fitted,float[] candidate,int[] triangles){
+        if(fitted.length!=candidate.length||fitted==candidate)throw new IllegalArgumentException("Profils invalides.");
+        return run(candidate.clone(),candidate,triangles,true,fitted);
+    }
     private static Report run(float[] src,float[] p,int[] tri,boolean repair) {
+        return run(src,p,tri,repair,null);
+    }
+    private static Report run(float[] src,float[] p,int[] tri,boolean repair,float[] fitted) {
         cancel();
         if (src==p || src.length!=p.length || p.length%3!=0 || tri.length%3!=0)
             throw new IllegalArgumentException("Deux géométries distinctes de même taille sont requises.");
@@ -64,7 +72,7 @@ public final class TripoSurfaceCrossings {
             long available=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
             if(available<24L*tri.length+8L*p.length+4L*1024*1024)throw new Limit();
             validate(src,p,tri);
-            return new TripoSurfaceCrossings(src,p,tri).process(repair);
+            return new TripoSurfaceCrossings(src,p,tri,fitted).process(repair);
         } catch(Limit | OutOfMemoryError ex) {
             System.arraycopy(src,0,p,0,p.length);
             return SKIPPED;
@@ -95,7 +103,8 @@ public final class TripoSurfaceCrossings {
         if (Thread.currentThread().isInterrupted()) throw new CancellationException();
     }
 
-    private TripoSurfaceCrossings(float[] src,float[] p,int[] tri) {
+    private TripoSurfaceCrossings(float[] src,float[] p,int[] tri,float[] fitted) {
+        this.fittedFace=fitted;
         cancel();
         work=3_000_000L+500L*tri.length;
         this.src=src; this.p=p; this.tri=tri;
@@ -249,7 +258,8 @@ public final class TripoSurfaceCrossings {
             double d0=distance(src,s,e),d1=distance(p,s,e);
             if(!(d1>.16*d0&&d1<4*d0))return false;
         }
-        return true;
+        // A correction must also respect the shape before the optional skull warp.
+        return fittedFace==null||TripoHeadShape.safe(fittedFace,p,a,b,c);
     }
 
     private void rollback() {
@@ -377,6 +387,64 @@ public final class TripoSurfaceCrossings {
         return true;
     }
 
+    // A very thin fold can cross a row of adjacent triangles at once.
+    // Moving a single vertex simply transfers the contact to its neighbour.
+    // Separate the two sides along their oriented normals in tiny increments.
+    // All changes are provisional until a full scan and local conflict checks.
+    private void liftFold() {
+        int n=0;
+        int[] vertices=new int[5*stored];
+        for(int i=0;i<stored;i++) {
+            int k=3*i,a=contacts[k],b=contacts[k+1],t=contacts[k+2];
+            if(!hit(p,a,b,t))continue;
+            vertices[n++]=a;vertices[n++]=b;vertices[n++]=tri[t];
+            vertices[n++]=tri[t+1];vertices[n++]=tri[t+2];
+        }
+        Arrays.sort(vertices,0,n);
+        for(int l=0;l<n;l++) {
+            if(l>0&&vertices[l]==vertices[l-1])continue;
+            budget();
+            int id=vertices[l],v=3*id;
+            double x=0,y=0,z=0;
+            for(int j=offsets[id];j<offsets[id+1];j++) {
+                int t=adj[j],a=3*tri[t],b=3*tri[t+1],c=3*tri[t+2];
+                double u=p[b]-p[a],w=p[b+1]-p[a+1],r=p[b+2]-p[a+2];
+                double m=p[c]-p[a],o=p[c+1]-p[a+1],s=p[c+2]-p[a+2];
+                x+=w*s-r*o;y+=r*m-u*s;z+=u*o-w*m;
+            }
+            double len=Math.sqrt(x*x+y*y+z*z);
+            if(!(len>0))continue;
+            float xx=p[v],yy=p[v+1],zz=p[v+2];
+            double d=scale*5e-6/len;
+            for(int j=0;j<6;j++,d*=.5) {
+                p[v]=(float)(xx+x*d);p[v+1]=(float)(yy+y*d);p[v+2]=(float)(zz+z*d);
+                boolean good=true;
+                for(int k=offsets[id];good&&k<offsets[id+1];k++)good=safe(adj[k]);
+                if(good)break;
+                p[v]=xx;p[v+1]=yy;p[v+2]=zz;
+            }
+            for(int e=offsets[id];e<offsets[id+1];e++)
+                for(int leaf=owners[adj[e]/3];leaf>0;leaf>>=1)include(leaf,id);
+        }
+    }
+
+    private boolean fixContacts() {
+        boolean moved=false;
+        for(int i=0;i<stored;i++) {
+            cancel();
+            int k=3*i,a=contacts[k],b=contacts[k+1],t=contacts[k+2];
+            if(hit(p,a,b,t)&&fix(a,b,t))moved=true;
+        }
+        return moved;
+    }
+
+    private int unresolved() {
+        int n=0;
+        for(int i=0;i<stored;i++)
+            if(hit(p,contacts[3*i],contacts[3*i+1],contacts[3*i+2]))n++;
+        return n;
+    }
+
     private Report process(boolean repair) {
         scan(repair);
         int fresh=added;
@@ -390,17 +458,8 @@ public final class TripoSurfaceCrossings {
         }
         if(repair&&stored>0&&stored==count) {
             prepare();
-            for(int pass=0;pass<4;pass++) {
-                boolean moved=false;
-                for(int i=0;i<stored;i++) {
-                    cancel();
-                    int k=3*i,a=contacts[k],b=contacts[k+1],t=contacts[k+2];
-                    if(hit(p,a,b,t)&&fix(a,b,t))moved=true;
-                }
-                if(!moved)break;
-            }
-            count=0;
-            for(int i=0;i<stored;i++)if(hit(p,contacts[3*i],contacts[3*i+1],contacts[3*i+2]))count++;
+            for(int pass=0;pass<4;pass++)if(!fixContacts())break;
+            count=unresolved();
         }
         budget();
         // One repair can push a crossing onto an adjacent edge. Keep these
@@ -408,17 +467,27 @@ public final class TripoSurfaceCrossings {
         // has disappeared in a full rescan. Reuse the time and work limits.
         if (repair && count>0 && count<=60 && adj!=null && System.nanoTime()-start<10_000_000_000L) {
             float[] backup=p.clone();
+            // In a dense cluster, a normal step is cheaper than tracing
+            // each crossing around the same fold. Reserve the more costly
+            // local searches for isolated or residual contacts.
             int base=count;batch=true;
+            boolean fold=base>=12;
             try {
                 for(int iteration=0;iteration<3;iteration++) {
-                    boolean moved=false;
-                    for(int i=0;i<stored;i++) {
-                        int k=3*i,a=contacts[k],b=contacts[k+1],t=contacts[k+2];
-                        if(hit(p,a,b,t)&&fix(a,b,t))moved=true;
-                    }
-                    if(!moved)break;
+                    if(fold) {
+                        for(int step=0;step<3;step++)liftFold();
+                    } else if(!fixContacts())break;
                     scan(false);
                     if(count==0 || count>stored)break;
+                    if(fold && count<=20) {
+                        // Only accept single vertex adjustments that introduce
+                        // no new intersections in either direction.
+                        batch=false;
+                        fixContacts();
+                        batch=true;
+                        count=unresolved();
+                        if(count==0)break;
+                    }
                 }
             } catch(Limit ex) {
                 count=base;
