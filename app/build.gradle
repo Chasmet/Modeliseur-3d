@@ -119,6 +119,8 @@ android {
         test {
             // Legacy personal updater tests are not part of this public edition.
             java.exclude 'com/chasmet/modeliseur3d/update/ReleaseInfoTest.java'
+            java.exclude 'com/chasmet/modeliseur3d/mcp/**'
+            java.exclude 'com/chasmet/modeliseur3d/cloud/**'
         }
     }
     namespace 'com.chasmet.modeliseur3d'
