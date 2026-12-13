@@ -100,7 +100,10 @@ public final class TripoDetailRefiner {
                 head.textureOnly=true;
                 float[] shell=positions.clone();
                 if(TripoHeadShape.apply(frame,shell,ids,strength,smoothing)){
-                    TripoSurfaceCrossings.Report skull=verifyShell(positions,shell,ids);
+                    // On a new reconstruction the reference is the depth surface,
+                    // before face fitting. The undetailed subdivision is not a
+                    // previous model and has no facial relief to preserve.
+                    TripoSurfaceCrossings.Report skull=TripoProfileRepair.verifyCombined(depthOnly,positions,shell,ids);
                     if(skull!=null){
                         head.textureOnly=false;
                         positions=shell;
