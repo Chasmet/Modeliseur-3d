@@ -32,7 +32,7 @@ public final class Asset3DDownloader {
         }
         File directory = new File(
                 documents,
-                "Modeliseur3D/Assets3D/" + safeName(item.getCategory())
+                "Modeliseur3D/Assets3D/" + (item.isGenerated() ? "" : "Khronos-e124e8d/") + safeName(item.getCategory())
         );
         if (!directory.mkdirs() && !directory.isDirectory()) {
             throw new IOException("Impossible de créer le dossier des assets 3D");
@@ -131,6 +131,8 @@ public final class Asset3DDownloader {
             if (!isValidGlb(temporary)) {
                 throw new IOException("Le fichier téléchargé n'est pas un GLB 2.0 valide");
             }
+            GlbAttribution.attach(temporary, item);
+            if (!isValidGlb(temporary)) throw new IOException("GLB avec attribution invalide");
             if (!temporary.renameTo(output)) {
                 throw new IOException("Impossible de finaliser l'asset téléchargé");
             }
@@ -163,6 +165,9 @@ public final class Asset3DDownloader {
     private static HttpURLConnection open(String source) throws IOException {
         URL current = new URL(source);
         for (int redirect = 0; redirect <= MAXIMUM_REDIRECTS; redirect++) {
+            if (!"https".equals(current.getProtocol()) || current.getUserInfo() != null
+                    || !"raw.githubusercontent.com".equalsIgnoreCase(current.getHost()))
+                throw new IOException("Source officielle HTTPS requise");
             HttpURLConnection connection = (HttpURLConnection) current.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(20_000);
@@ -237,8 +242,11 @@ public final class Asset3DDownloader {
                 + "Animation : " + (item.isAnimated() ? "oui" : "non") + "\n"
                 + "Licence : " + item.getLicense() + "\n"
                 + "Crédit : " + item.getCredit() + "\n"
+                + "Licence (URL) : " + GlbAttribution.licenseUrl(item.getLicense()) + "\n"
+                + (item.getLicense().contains("CC0") && item.getLicense().contains("CC BY") ? "CC0 : https://creativecommons.org/publicdomain/zero/1.0/\n" : "")
+                + (item.isGenerated() ? "" : "Modification : ajout des mentions de provenance aux métadonnées GLB, contenu géométrique et binaire préservé.\n")
                 + "Source : " + source + "\n"
-                + action + " avec Modéliseur 3D V5.9.9.\n";
+                + action + " avec Sync3D.\n";
         try (OutputStream output = new FileOutputStream(license)) {
             output.write(text.getBytes(StandardCharsets.UTF_8));
         }
