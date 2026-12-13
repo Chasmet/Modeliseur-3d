@@ -24,6 +24,7 @@ final class TripoHeadFrame {
 
     static TripoHeadFrame measure(float[] p, TripoFaceRelief face, TripoDetailRegion region,
             TripoSRPhotoTexture.FrontProjection projection) {
+        if(face==null || !face.allowsHeadCompletion()) return null;
         float[] left=new float[2],right=new float[2],a=new float[2],b=new float[2];
         if (!locate(face,234,region,projection,left)||!locate(face,454,region,projection,right)
                 ||!locate(face,33,region,projection,a)||!locate(face,263,region,projection,b))return null;

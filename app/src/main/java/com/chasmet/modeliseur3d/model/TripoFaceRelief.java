@@ -16,8 +16,16 @@ public final class TripoFaceRelief {
     private final float[] support = new float[GRID*GRID];
     private final float span;
     private final float[] landmarks;
+    private final boolean allowHead;
 
-    private TripoFaceRelief(float span,float[] xyz) { this.span=span; landmarks=xyz.clone(); }
+    private TripoFaceRelief(float span,float[] xyz,boolean allowHead) {
+        this.span=span;
+        landmarks=xyz.clone();
+        this.allowHead=allowHead;
+    }
+
+    /** A face recovered from a tighter crop is not evidence about the skull. */
+    public boolean allowsHeadCompletion() { return allowHead; }
 
     float u(int landmark) { return landmarks[landmark*3]; }
     float v(int landmark) { return landmarks[landmark*3+1]; }
@@ -27,6 +35,10 @@ public final class TripoFaceRelief {
     }
 
     static TripoFaceRelief create(float[] xyz, byte[] triangles) {
+        return create(xyz,triangles,true);
+    }
+
+    static TripoFaceRelief create(float[] xyz, byte[] triangles,boolean allowHead) {
         check();
         if (xyz.length!=468*3 || triangles.length!=898*6) return null;
         for (float v : xyz) if (!Float.isFinite(v) || Math.abs(v)>2) return null;
@@ -38,7 +50,7 @@ public final class TripoFaceRelief {
                 nose<.20f || nose>.80f || xyz[4]<.16f || xyz[4]>.77f ||
                 xyz[152*3+1]-xyz[10*3+1]<.31f ||
                 xyz[5] <= (xyz[33*3+2]+xyz[263*3+2])*.5f) return null;
-        TripoFaceRelief face=new TripoFaceRelief(span,xyz);
+        TripoFaceRelief face=new TripoFaceRelief(span,xyz,allowHead);
         Arrays.fill(face.depth,Float.NEGATIVE_INFINITY);
         ByteBuffer indices=ByteBuffer.wrap(triangles);
         while (indices.hasRemaining()) {
@@ -122,6 +134,15 @@ public final class TripoFaceRelief {
         check();
         if (!Float.isFinite(width) || width<=0 || !Float.isFinite(strength) ||
                 strength<=0 || strength>1 || uv.length!=p.length/3*2) return false;
+        // A tight crop on coarse geometry can be valid at a smaller displacement.
+        // Each attempt starts from the original mesh and keeps every safety check.
+        if (fitOnce(p,ids,uv,width,strength)) return true;
+        if (allowHead || strength<.1f) return false;
+        return fitOnce(p,ids,uv,width,.5f*strength) || fitOnce(p,ids,uv,width,.25f*strength);
+    }
+
+    private boolean fitOnce(float[] p,int[] ids,float[] uv,float width,float strength) {
+        check();
         int n=p.length/3, hits=0;
         float[] dz=new float[n], weights=new float[n], offsets=new float[n];
         float scale=.87f*width;

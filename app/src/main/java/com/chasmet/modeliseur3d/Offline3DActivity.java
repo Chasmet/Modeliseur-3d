@@ -30,7 +30,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     public static final String EXTRA_MCP_QUALITY="mcp_quality";
     public static final String EXTRA_MCP_SMOOTHING="mcp_smoothing";
     private LinearLayout advanced;
-    private Button batch, showAdvanced;
+    private Button batch, showAdvanced,retouchGlb;
     private TextView elapsed, powerHint, finishTitle;
     private long startedAt;
     private int inputLimit;
@@ -306,6 +306,8 @@ public final class Offline3DActivity extends AppCompatActivity {
         text(p,"Mes créations",19).setTypeface(Typeface.DEFAULT_BOLD);
         open=button(p,"Ouvrir mon modèle",()->openModel(lastId));
         export=button(p,"Exporter mon GLB",()->exporter.launch("volume-local-"+lastId.substring(0,8)+".glb"));
+        retouchGlb=button(p,"Retoucher un GLB TripoSR",this::chooseRetouch);
+        retouchGlb.setVisibility(isMcp()?View.GONE:View.VISIBLE);
         gallery=button(p,"Mes modèles conservés hors connexion",this::gallery);
         button(advanced,"Libérer les calculs en cache",this::clearDerivedCaches);
         button(advanced,"Réglages · diagnostic et logs copiables",()->startActivity(new Intent(this,SettingsActivity.class)));
@@ -404,7 +406,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         updatePowerHint();
         generate.setEnabled(!busy&&(multiple?count==4:source().isFile()));inspect.setEnabled(!busy&&(multiple?count>0:source().isFile()));
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(busy&&!cancelled);
-        open.setEnabled(!busy&&saved);export.setEnabled(!busy&&saved);gallery.setEnabled(!busy);
+        open.setEnabled(!busy&&saved);export.setEnabled(!busy&&saved);gallery.setEnabled(!busy);retouchGlb.setEnabled(!busy&&!managed);
         depth.setVisibility(single?View.GONE:View.VISIBLE);depthLabel.setVisibility(single?View.GONE:View.VISIBLE);
         depth.setEnabled(!busy&&!single&&(multiple||shape.getSelectedItemPosition()!=2));depthAi.setEnabled(!busy&&!learned&&(multiple||shape.getSelectedItemPosition()!=2));depthAi.setVisibility(learned?View.GONE:View.VISIBLE);fusionDepth.setVisibility(fusion360?View.VISIBLE:View.GONE);fusionDepth.setEnabled(fusion360&&!busy&&!managed);
         selectDetail.setVisibility(single?View.VISIBLE:View.GONE);detectFaceDetail.setVisibility(single?View.VISIBLE:View.GONE);assistDetail.setVisibility(single?View.VISIBLE:View.GONE);detailLabel.setVisibility(single?View.VISIBLE:View.GONE);detailStrength.setVisibility(single?View.VISIBLE:View.GONE);
@@ -829,7 +831,113 @@ public final class Offline3DActivity extends AppCompatActivity {
         });
     }
     private void openModel(String id){if(id.matches("[a-f0-9]{32}")&&model(id).isFile())startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",id));}
-    private void gallery(){
+    private final ActivityResultLauncher<String[]> retouchPicker=registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),uri->{
+                if(uri!=null&&!busy&&!isMcp())retouchOptions(null,uri);
+            });
+
+    private void chooseRetouch(){
+        if(busy||isMcp())return;
+        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Retoucher un GLB TripoSR")
+                .setItems(new String[]{"Mes modèles sur ce téléphone","Choisir un fichier GLB"},(dialog,which)->{
+                    if(which==0)gallery(true);
+                    else retouchPicker.launch(new String[]{"*/*"});
+                }).setNegativeButton("Annuler",null).show();
+    }
+
+    private void retouchOptions(File saved,Uri selected){
+        if(busy||isFinishing()||isDestroyed()||isMcp())return;
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(4),dp(20),dp(8));
+        scroll.addView(panel);
+        text(panel,"Pour les GLB créés avec 1 photo · TripoSR. Une nouvelle copie est enregistrée. L’original reste intact.",15);
+        TextView amount=text(panel,"Lissage du relief · 90 %",16);
+        SeekBar strength=new SeekBar(this);strength.setMax(99);strength.setProgress(89);panel.addView(strength);
+        strength.setContentDescription("Force du lissage de 1 à 100 %");
+        strength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int value,boolean user){amount.setText("Lissage du relief · "+(value+1)+" %");}
+            public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
+        });
+        CheckBox face=new CheckBox(this);
+        face.setText("Affiner le visage du gros plan intégré");panel.addView(face);
+        text(panel,"Uniquement si le GLB contient un gros plan et si les repères du visage sont confirmés. Le casque et les cheveux sont conservés.",14);
+        CheckBox photo=new CheckBox(this);
+        photo.setText("Recaler la photo de face de l’atelier");panel.addView(photo);
+        boolean available=source().isFile();photo.setEnabled(available);
+        text(panel,available?"À activer seulement si la photo ci-dessous est bien celle du modèle. La texture des zones visibles sera recalculée."
+                :"Pour corriger un motif déformé, importe d’abord la photo d’origine dans l’atelier puis reviens ici.",14);
+        if(available){
+            BitmapFactory.Options options=new BitmapFactory.Options(); options.inSampleSize=8;
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setImageBitmap(BitmapFactory.decodeFile(source().getPath(),options));
+            image.setContentDescription("Photo actuellement sélectionnée dans l’atelier");
+            panel.addView(image,new LinearLayout.LayoutParams(-1,dp(100)));
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Améliorer une copie").setView(scroll)
+                .setPositiveButton("Créer la copie",(dialog,which)->retouch(saved,selected,
+                        (strength.getProgress()+1)/100f,face.isChecked(),photo.isChecked()))
+                .setNegativeButton("Annuler",null).show();
+    }
+
+    private void retouch(File saved,Uri selected,float strength,boolean face,boolean usePhoto){
+        if(busy||isMcp())return;
+        final boolean useAi=ai.isChecked();
+        final int threshold=tolerance.getProgress()+8;
+        work(()->{
+            String id=UUID.randomUUID().toString().replace("-","");
+            File output=model(id),part=new File(output.getPath()+".part");
+            File imported=null;Bitmap bitmap=null;
+            try{
+                if(!output.getParentFile().isDirectory()&&!output.getParentFile().mkdirs())
+                    throw new IOException("Dossier des modèles indisponible.");
+                if(selected!=null){
+                    message("Copie temporaire du GLB…");
+                    imported=File.createTempFile("retouche-",".glb",getCacheDir());
+                    try(InputStream in=getContentResolver().openInputStream(selected);OutputStream out=new FileOutputStream(imported)){
+                        if(in==null)throw new IOException("Impossible de lire ce GLB.");
+                        byte[] buffer=new byte[65536];int total=0;
+                        for(int n;(n=in.read(buffer))!=-1;){
+                            checkpoint();total+=n;
+                            if(total>TripoLocalGlb.MAX_BYTES)throw new IOException("Choisis un GLB de 64 Mio maximum.");
+                            out.write(buffer,0,n);
+                        }
+                    }
+                }
+                if(usePhoto){
+                    File cut=prepareCutout(threshold,useAi);
+                    bitmap=BitmapFactory.decodeFile(cut.getPath());
+                    if(bitmap==null)throw new IOException("Photo de l’atelier illisible.");
+                }
+                org.json.JSONObject info=TripoGlbRetouch.write(this,imported==null?saved:imported,part,bitmap,face,strength,
+                        new TripoSREngine.Progress(){
+                            public void update(String value){message(value);}
+                            public void check(){checkpoint();}
+                        });
+                checkpoint();
+                if(output.exists()||!part.renameTo(output))throw new IOException("La copie n’a pas pu être enregistrée.");
+                try(Writer meta=new OutputStreamWriter(new FileOutputStream(output.getPath()+".json"),java.nio.charset.StandardCharsets.UTF_8)){
+                    meta.write(info.toString());
+                }catch(IOException ignored){}
+                String summary=info.getString("method")+"\n"+info.getString("qualityReport");
+                prefs().edit().putString("lastQualityReport",summary).putString("last",id).apply();
+                ui(()->{
+                    lastId=id;status.setText("Copie enregistrée · "+summary);
+                    if(!isFinishing())new androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Copie enregistrée").setMessage(summary)
+                            .setPositiveButton("Ouvrir en 3D",(dialog,which)->openModel(id))
+                            .setNegativeButton("Fermer",null).show();
+                });
+            }finally{
+                if(imported!=null)imported.delete();
+                if(bitmap!=null)bitmap.recycle();
+                part.delete();
+            }
+        });
+    }
+
+    private void gallery(){gallery(false);}
+    private void gallery(boolean editing){
         if(busy)return;
         gallery.setEnabled(false);
         worker.execute(()->{
@@ -855,8 +963,9 @@ public final class Offline3DActivity extends AppCompatActivity {
             ui(()->{
                 gallery.setEnabled(!busy);
                 if(isFinishing()||busy)return;
-                new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Modèles disponibles hors connexion")
+                new androidx.appcompat.app.AlertDialog.Builder(this).setTitle(editing?"Quel GLB veux-tu retoucher ?":"Modèles disponibles hors connexion")
                     .setItems(labels,(dialog,index)->{
+                        if(editing){retouchOptions(files[index],null);return;}
                         lastId=files[index].getName().substring(0,32);
                         prefs().edit().putString("last",lastId).apply();
                         buttons();openModel(lastId);

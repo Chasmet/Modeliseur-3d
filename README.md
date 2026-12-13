@@ -1,6 +1,10 @@
-# Modéliseur 3D 6.9.0 · Crâne et profils hors ligne
+# Modéliseur 3D 6.10.0 · Retouche des modèles TripoSR
 
-**TripoSR avec une photo** — Touche **Améliorer un visage / détail**, cadre un visage de face et choisis **Visage**. La nouvelle option avancée **Crâne et profils · oreilles estimées** complète le relief du visage à partir du volume 3D existant. Les parties cachées restent approximatives. Le traitement peut être désactivé séparément. [Réglage, limites et tests](docs/TRIPO_PROFILS_690.md).
+Dans **Mes créations**, ouvre **Retoucher un GLB TripoSR** pour lisser une copie du modèle, affiner un visage ou recaler la photo de face. [Utilisation et limites](docs/TRIPO_RETOUCHE_6100.md).
+
+## Crâne et profils de la 6.9.0
+
+**TripoSR avec une photo** — Touche **Améliorer un visage / détail**, cadre un visage de face et choisis **Visage**. L’option avancée **Crâne et profils · oreilles estimées** complète le relief du visage à partir du volume 3D existant. Les parties cachées restent approximatives. Le traitement peut être désactivé séparément. [Réglage, limites et tests](docs/TRIPO_PROFILS_690.md).
 
 ## Relief du visage de la 6.8.0
 
