@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sync 3D</string>
+    <string name="app_name">Sync3D</string>
 
     <string name="home_title">Sync Atelier</string>
     <string name="home_subtitle">Choisis uniquement le type de reconstruction à utiliser.</string>
