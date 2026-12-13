@@ -96,11 +96,13 @@ public final class TripoDetailRefiner {
         if(fitted&&fullHead&&scan.remaining==0) {
             TripoHeadFrame frame=TripoHeadFrame.measure(positions,face,region,projection);
             if(frame!=null){
+                head=frame;
+                head.textureOnly=true;
                 float[] shell=positions.clone();
-                if(TripoHeadShape.apply(frame,shell,ids,offsets,incident,strength,smoothing)){
+                if(TripoHeadShape.apply(frame,shell,ids,strength,smoothing)){
                     TripoSurfaceCrossings.Report skull=verifyShell(positions,shell,ids);
                     if(skull!=null){
-                        head=frame;
+                        head.textureOnly=false;
                         positions=shell;
                         scan=new TripoSurfaceCrossings.Report(scan.original,
                                 scan.detected+skull.original+skull.detected,skull.remaining);
@@ -113,7 +115,7 @@ public final class TripoDetailRefiner {
             float dx=positions[i]-before[i],dy=positions[i+1]-before[i+1],dz=positions[i+2]-before[i+2];
             float move=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);if(move>1e-7f)moved++;maximum=Math.max(maximum,move);}
         MeshData finished=OfflineMeshFinisher.finish(new MeshData(positions,mesh.getNormals(),mesh.getTexCoords(),ids),false,0).mesh;
-        if(head!=null&&smoothing)TripoHeadShape.shade(head,finished,offsets,incident,strength);
+        if(head!=null&&!head.textureOnly&&smoothing)TripoHeadShape.shade(head,finished,offsets,incident,strength);
         return new Result(finished,finished.getTriangleCount()-original.getTriangleCount(),moved,maximum,fitted,head,scan);
     }
     static TripoSurfaceCrossings.Report verifyShell(float[] face,float[] shell,int[] ids){

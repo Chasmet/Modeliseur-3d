@@ -6,6 +6,9 @@ import java.util.concurrent.CancellationException;
 /** Native one-image learned shape and RGB. No invented input views or silhouette extrusion. */
 public final class TripoSRSingleViewVolume {
     public static final String HEAD_METHOD="Crâne et profils · oreilles estimées";
+    public static final String SEAM_METHOD="raccords des textures harmonisés";
+    public static final String COLOR_METHOD="raccord chromatique des tempes et du crâne";
+    public static final String MATERIAL_METHOD="matières des côtés et du dos affinées";
     private static final int TILE=6;
     private TripoSRSingleViewVolume(){}
     private static void check(){if(Thread.currentThread().isInterrupted())throw new CancellationException();}
@@ -53,11 +56,11 @@ public final class TripoSRSingleViewVolume {
         if(region!=null&&detailDepth!=null){TripoDetailRefiner.Result refinement=TripoDetailRefiner.refine(detailed,photo,region,detailDepth,detailStrength,options.triangleBudget(),face,headCompletion,smoothing);
             detailed=refinement.mesh;
             head=refinement.head;
-            detailMethod+=" · "+refinement.summary()+(head!=null?" · "+HEAD_METHOD:"");
+            detailMethod+=" · "+refinement.summary()+(head!=null&&!head.textureOnly?" · "+HEAD_METHOD:"");
         }
         if(smoothing&&options.adaptiveMeshing)
             TripoSurfacePolish.shade(detailed.getPositions(),detailed.getIndices(),detailed.getNormals(),.82f);
-        return TripoSRPhotoTexture.bake(detailed,field,photo,"TripoSR IA 3D · 1 image · grille centrée "+field.nx+" × "+field.ny+" × "+field.nz+" · maillage "+w+" × "+h+" × "+d+" · budget "+options.triangleBudget()+" triangles"+(closeup?" · réserve gros plan "+(options.triangleBudget()-baseBudget):"")+((w<field.ny||h<field.nz||d<field.nx)?" · grille optimisée selon le budget de triangles":" · détail intégral")+(options.adaptiveMeshing?" · précision adaptative "+selected.attempts+" essais":"")+(options.maximumPower?" · puissance maximale":"")+" · CPU local"+(smoothing?(options.adaptiveMeshing?" · contours sous-voxel et lissage borné":" · lissage léger borné"):" · sans lissage")+" · "+finished.components+" partie(s) séparée(s) · "+finished.boundaryEdges+" bord(s) ouverts"+detailMethod,options,region,head);
+        return TripoSRPhotoTexture.bake(detailed,field,photo,"TripoSR IA 3D · 1 image · grille centrée "+field.nx+" × "+field.ny+" × "+field.nz+" · maillage "+w+" × "+h+" × "+d+" · budget "+options.triangleBudget()+" triangles"+(closeup?" · réserve gros plan "+(options.triangleBudget()-baseBudget):"")+((w<field.ny||h<field.nz||d<field.nx)?" · grille optimisée selon le budget de triangles":" · détail intégral")+(options.adaptiveMeshing?" · précision adaptative "+selected.attempts+" essais":"")+(options.maximumPower?" · puissance maximale":"")+" · CPU local"+(smoothing?(options.adaptiveMeshing?" · contours sous-voxel et lissage borné":" · lissage léger borné"):" · sans lissage")+" · "+finished.components+" partie(s) séparée(s) · "+finished.boundaryEdges+" bord(s) ouverts"+detailMethod,options,region,head,headCompletion);
     }
 
     public static OfflineImageVolume.Result build(TripoSRField field,boolean smoothing){

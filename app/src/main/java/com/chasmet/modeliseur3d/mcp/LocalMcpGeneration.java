@@ -129,7 +129,10 @@ public final class LocalMcpGeneration {
                 metadata.put("faceReliefRequested",fitFace)
                         .put("faceReliefUsed",result.method.contains(TripoFaceRelief.METHOD))
                         .put("headCompletionRequested",completeHead)
-                        .put("headCompletionUsed",result.method.contains(TripoSRSingleViewVolume.HEAD_METHOD));
+                        .put("headCompletionUsed",result.method.contains(TripoSRSingleViewVolume.HEAD_METHOD))
+                        .put("headColorUsed",result.method.contains(TripoSRSingleViewVolume.COLOR_METHOD))
+                        .put("hiddenMaterialUsed",result.method.contains(TripoSRSingleViewVolume.MATERIAL_METHOD))
+                        .put("seamsAdjusted",result.method.contains(TripoSRSingleViewVolume.SEAM_METHOD));
                 metadata.put("detailRegion",region==null?JSONObject.NULL:region.json()).put("detailStrength",strength).put("computeThreads",TripoComputePolicy.threads(context)).put("qualityReport",measurement.summary()).put("textureWidth",result.texture.getWidth()).put("textureHeight",result.texture.getHeight()).put("maximumPower",finishOptions.maximumPower).put("triangleBudget",finishOptions.triangleBudget());
                 context.getSharedPreferences("offline_workshop",Context.MODE_PRIVATE).edit().putString("lastQualityReport",measured).apply();
                 com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("OK",measured);

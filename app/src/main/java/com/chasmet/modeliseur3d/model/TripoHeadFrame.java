@@ -9,6 +9,8 @@ import java.util.concurrent.CancellationException;
 final class TripoHeadFrame {
     final float cx,cy,cz,rx,ry,rz;
     private final float leftEar,rightEar;
+    // A verified face can guide colour independently of an unsafe shell warp.
+    boolean textureOnly;
     TripoSRPhotoTexture.FrontProjection projection;
     TripoHeadFrame(float cx,float cy,float cz,float rx,float ry,float rz,float leftEar,float rightEar) {
         this.cx=cx; this.cy=cy; this.cz=cz;
