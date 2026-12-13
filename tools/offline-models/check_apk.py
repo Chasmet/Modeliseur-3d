@@ -10,7 +10,9 @@ with zipfile.ZipFile(apk) as archive:
         raise SystemExit('Topologie du visage incorrecte.')
     runtime=archive.read('lib/arm64-v8a/libonnxruntime.so')
     if b'MatMulNBits' not in runtime:raise SystemExit('Opérateur TripoSR 4 bits absent du runtime Android ARM64.')
-    for name,(sha,size) in {**FINAL, **FACE}.items():
+    extra = {"isnet_anime_fp32.onnx": ("f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99", 176069933),
+             "depth_anything_v2_small_fp32.onnx": ("afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c", 99060839)}
+    for name,(sha,size) in {**FINAL, **FACE, **extra}.items():
         info=archive.getinfo('assets/models/'+name)
         if info.file_size!=size:raise SystemExit('Poids absents ou tronqués : '+name)
         digest=hashlib.sha256()
