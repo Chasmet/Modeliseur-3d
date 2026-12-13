@@ -50,7 +50,7 @@
 #console [data-puck] {width:45%;height:45%;border-radius:50%;border:2px solid #defdf7;background:radial-gradient(circle at 30% 25%,#cefff5,#83dfca 78%);box-shadow:0 4px 9px #0f243d6b,inset 0 0 0 4px #599b9f4d;pointer-events:none}
 #console .vc-actions {display:grid;grid-template-columns:repeat(2,1fr);gap:7px;width:clamp(153px,48vw,216px)}
 #console .vc-actions button {height:calc(var(--pad)*.46);min-height:45px;padding:2px;border-radius:19px;font-size:12px;flex-direction:column;gap:3px;box-shadow:0 3px 7px #12203122;touch-action:none}
-#console .vc-actions button:first-child {color:var(--ink);background:var(--peach)}
+#console .vc-actions>button:first-child {color:var(--ink);background:var(--peach)}
 #console .vc-actions button[data-op=combat]{color:var(--active);border-color:#a9efdcaa}
 #console .vc-actions button[data-op=punch],#console .vc-actions button[data-op=kick]{
   background:#244c5d;border-color:#defdf79c;gap:4px;
@@ -110,4 +110,43 @@
     height:44px;min-height:44px;flex-direction:row;gap:3px;font-size:11px;
   }
   #console .vc-actions button svg{width:15px;height:15px}
+}
+/* Each side can be triggered directly. The middle key follows the stick. */
+#console .vc-nav{grid-template-columns:repeat(var(--modes,4),minmax(0,1fr))}
+#console .vc-dodge{
+  display:grid;grid-template-columns:minmax(43px,1fr) 1.42fr minmax(43px,1fr);
+  grid-column:1/-1;gap:3px
+}
+#console .vc-dodge button{
+  min-width:0;height:clamp(44px,calc(var(--pad)*.36),55px);
+  min-height:44px;background:var(--hud);border-color:#ffffff6b;color:white;
+  font-size:clamp(10.5px,3vw,12px);padding:0;border-radius:8px;
+}
+#console .vc-dodge button:first-child{border-radius:16px 8px 8px 16px}
+#console .vc-dodge button:last-child{border-radius:8px 16px 16px 8px}
+#console .vc-dodge button svg{width:21px;height:21px}
+#console .vc-actions .vc-dodge button.vc-dir{
+  background:var(--active);color:var(--ink);box-shadow:inset 0 0 0 2px #e0fff8
+}
+#console .vc-foot .vc-lower{
+  position:absolute;bottom:calc(50% + var(--pad)*.5 + 9px);
+  left:calc(var(--pad)*.5);transform:translateX(-50%);touch-action:none;
+  min-height:42px;width:calc(var(--pad)*.9);font-size:12px;padding:0 6px
+}
+#console .vc-actions button[data-op=stroke]{
+  grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;height:46px;
+  min-height:46px;gap:3px;padding:4px;border-radius:15px;touch-action:manipulation
+}
+#console .vc-actions button[data-op=stroke] span{
+  width:100%;height:100%;justify-content:center;border-radius:11px;
+}
+#console .vc-actions button[data-op=stroke] .vc-active{
+  background:var(--active);color:var(--ink)
+}
+@media (max-height:605px) {
+  #console .vc-actions button:not([data-op=punch]):not([data-op=kick]):not([data-op=stroke]){
+    height:44px;min-height:44px;font-size:11px;gap:4px;flex-direction:row
+  }
+  #console .vc-dodge button[data-op=dodge]{font-size:10.5px}
+  #console .vc-over .vc-lower{font-size:11px;gap:3px}
 }
