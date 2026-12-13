@@ -1,6 +1,5 @@
 package com.chasmet.modeliseur3d.billing;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,7 +10,17 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
-import com.chasmet.modeliseur3d.StudioHubActivity;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.OutputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import java.util.Locale;
 
 public final class LicenseActivity extends AppCompatActivity {
@@ -19,6 +28,62 @@ public final class LicenseActivity extends AppCompatActivity {
     private TextView remaining, status;
     private Button buy, enter;
     private boolean automaticGate;
+    private String pendingExport;
+    private final ExecutorService exportWorker = Executors.newSingleThreadExecutor();
+    private final ActivityResultLauncher<String> exportDocument = registerForActivityResult(
+        new ActivityResultContracts.CreateDocument("model/gltf-binary"), uri -> {
+            String name = pendingExport;
+            pendingExport = null;
+            if (uri == null || name == null) return;
+            exportWorker.execute(() -> {
+                boolean ok = false;
+                try {
+                    File folder = new File(getFilesDir(), "cloud_models").getCanonicalFile();
+                    File source = new File(folder, name).getCanonicalFile();
+                    if (!name.matches("[a-f0-9]{32}\\.glb") ||
+                        !folder.equals(source.getParentFile()) || !source.isFile() ||
+                        source.length() < 12) throw new IOException("GLB indisponible");
+                    try (FileInputStream in = new FileInputStream(source);
+                         OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                        if (out == null) throw new IOException("Destination indisponible");
+                        byte[] bytes = new byte[65536];
+                        int n;
+                        while ((n = in.read(bytes)) != -1) out.write(bytes, 0, n);
+                    }
+                    ok = true;
+                } catch (IOException | RuntimeException ignored) {}
+                final boolean success = ok;
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) Toast.makeText(this, success ?
+                        "GLB exporté. Original conservé." :
+                        "Export incomplet ou impossible. Original conservé.",
+                        Toast.LENGTH_LONG).show();
+                });
+            });
+        });
+    private void exportSavedModels() {
+        File folder = new File(getFilesDir(), "cloud_models");
+        File[] files = folder.listFiles((dir, name) ->
+            name.matches("[a-f0-9]{32}\\.glb") && new File(dir, name).isFile());
+        if (files == null || files.length == 0) {
+            Toast.makeText(this, "Aucun GLB local enregistré.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        String[] labels = new String[files.length];
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE);
+        for (int i = 0; i < files.length; i++) {
+            labels[i] = files[i].getName().substring(0, 8) + " · " +
+                format.format(new java.util.Date(files[i].lastModified())) + " · " +
+                String.format(Locale.FRANCE, "%.1f Mo", files[i].length() / 1048576.0);
+        }
+        new AlertDialog.Builder(this).setTitle("Exporter un modèle déjà créé")
+            .setItems(labels, (dialog, index) -> {
+                pendingExport = files[index].getName();
+                exportDocument.launch("Sync3D-" + pendingExport.substring(0, 8) + ".glb");
+            }).setNegativeButton("Annuler", null).show();
+    }
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (isFinishing() || isDestroyed()) return;
@@ -29,6 +94,7 @@ public final class LicenseActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         automaticGate = getIntent().getBooleanExtra("gate", false);
+        if (b != null) pendingExport = b.getString("pendingExport");
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -55,6 +121,9 @@ public final class LicenseActivity extends AppCompatActivity {
                 finish();
             }
         });
+        Button export = new Button(this);
+        export.setAllCaps(false); export.setText("Exporter mes GLB existants");
+        export.setOnClickListener(v -> exportSavedModels()); content.addView(export);
         TextView note = new TextView(this);
         note.setText("Tes modèles ne sont pas supprimés à l'expiration. Les achats sont gérés par Google Play.");
         note.setPadding(0,p,0,0); content.addView(note);
@@ -77,6 +146,14 @@ public final class LicenseActivity extends AppCompatActivity {
         super.onResume(); PlayLicense.get(this).connect(); ui.removeCallbacks(tick); tick.run();
     }
     @Override protected void onPause() { ui.removeCallbacks(tick); super.onPause(); }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("pendingExport", pendingExport);
+    }
+    @Override protected void onDestroy() {
+        exportWorker.shutdown();
+        super.onDestroy();
+    }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
         if (PlayLicense.get(this).owned() || TrialStore.remaining(this) > 0) super.onBackPressed();
         else moveTaskToBack(true);
