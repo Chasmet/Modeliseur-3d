@@ -1,0 +1,35 @@
+# Sync3D — Registre de signature et de reprise
+Date : 13 décembre 2026
+Éditeur : Sync 30 Numérique
+Dépôt : https://github.com/Chasmet/Modeliseur-3d
+Branche publique de préparation : work/sync3d-play
+Package public candidat : com.sync30.sync3d (non confirmé dans Play Console)
+Package personnel à préserver : com.chasmet.modeliseur3d
+Base 6.19.0 / versionCode 83 ; compileSdk/targetSdk 36 ; minSdk 24.
+Offre : 24 heures de découverte gratuite, puis achat unique à vie 15,99 EUR en France, mises à jour comprises, sans abonnement.
+Produit proposé : sync3d_lifetime ; option d'achat : lifetime.
+Dossier CHK demandé : Documents/application/modeliseur 3d/signature application et autre/
+
+## Etat des signatures
+- Aucune nouvelle clé d'importation ou clé de distribution Sync3D créée ni confirmée.
+- Alias proposé : sync3d-upload (à confirmer lors de la création sécurisée).
+- Certificat upload SHA-256/SHA-1 : à renseigner après export réel.
+- Certificat Play App Signing SHA-256/SHA-1 : à renseigner après inscription et lecture de la Console.
+- Le certificat historique de la version personnelle n'est pas le certificat public à utiliser par défaut.
+- Le rapport APK personnel 6.18.1 donne SHA-256 certificat 29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335 ; ce repère n'est pas une nouvelle vérification de signature.
+- Aucun mot de passe, JKS privé, jeton ou code d'accès dans ce registre ou dans le dépôt public.
+
+## Procédure de signature publique
+1. Vérifier la disponibilité du package et l'absence de fiche ou d'une clé préexistante dans le compte Play organisation. Ne pas régénérer une clé déjà utilisée.
+2. Choisir Play App Signing, isoler la clé d'importation de Sync3D, générer et sauvegarder le JKS uniquement dans un coffre sécurisé. Exporter le certificat public.
+3. Configurer les secrets de compilation dans un environnement release protégé (noms proposés : SYNC3D_KEYSTORE_BASE64, SYNC3D_KEYSTORE_PASSWORD, SYNC3D_KEY_ALIAS, SYNC3D_KEY_PASSWORD, SYNC3D_BILLING_PUBLIC_KEY). La clé Billing publique n'est pas un certificat d'importation.
+4. Signer le bundle release ; contrôler jarsigner -verify, keytool -printcert -jarfile, sha256sum et bundletool dump manifest. Vérifier alignement natif 16 Ko, taille, package, version, non-debuggable et absence d'installateur externe.
+5. Sauvegarder dans le dossier CHK les certificats publics, leurs empreintes, le registre à jour et les preuves de test. Conserver les clés privées chiffrées et séparées des documents publics.
+6. Importer l'AAB en test interne, configurer et activer le produit non consommable, prix France 15,99 EUR et disponibilité réelle ; tester transactions de licence, restauration, révocation, expiration et mises à jour sans repayer.
+
+## Avancement vérifié
+- Code PlayLicense, LicenseActivity, PlayApplication, TrialClock et TrialStore présents dans la branche publique. Manifeste relié au contrôle de licence, bouton restauration dans réglages. Cache de reçu exclu des sauvegardes. Contrôle d'accès ajouté au service MCP arrière-plan.
+- La vérification locale de la logique TrialClock, sur une copie de la classe Java, a réussi 9 assertions. Aucun test Android ni achat réel revendiqué.
+- GitHub Actions : premiers runs 49144936326 et 49144989216 en échec avant compilation (sdkmanager absent). Workflow corrigé, Ubuntu 24.04 et chemin SDK explicite ; runs 49145059192 et 49145097151 en cours lors du contrôle.
+- Verrou de release maintenu. AAB signé non généré, Play Console inaccessible (CHK navigateur hors ligne, Local 3 erreur interne), produit non créé ni activé. Aucun transfert dans le dossier CHK confirmé.
+- Limites : essai local réinitialisable après effacement des données ; vérification serveur des achats/révocations et test complet à finaliser ; accès aux créations après expiration non finalisé ; audit licences de modèles et sécurité MCP, confidentialité, taille et tests Android 16/16 Ko restant.
