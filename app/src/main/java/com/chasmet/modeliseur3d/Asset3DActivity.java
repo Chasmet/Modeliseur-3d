@@ -167,7 +167,7 @@ public final class Asset3DActivity extends AppCompatActivity
     private void prepare(Asset3DItem item, NextAction nextAction) {
         String start = item.isGenerated()
                 ? "Création locale de " + item.getName() + "…"
-                : "Téléchargement de " + item.getName() + "…";
+                :  "Préparation locale de " + item.getName() + "…";
         setBusy(true, start);
         worker.execute(() -> {
             try {
@@ -179,7 +179,7 @@ public final class Asset3DActivity extends AppCompatActivity
                                 status.setText("Génération du GLB texturé : "
                                         + item.getName() + "…");
                             } else {
-                                String text = "Téléchargement " + item.getName()
+                                String text =  "Copie locale " + item.getName()
                                         + " • " + Asset3DDownloader.formatBytes(downloaded);
                                 if (total > 0L) {
                                     text += " / " + Asset3DDownloader.formatBytes(total);
@@ -189,7 +189,7 @@ public final class Asset3DActivity extends AppCompatActivity
                         })
                 );
                 runOnUiThread(() -> {
-                    String verb = item.isGenerated() ? "généré" : "téléchargé";
+                    String verb = item.isGenerated() ? "généré" : "préparé";
                     setBusy(false, item.getName() + " " + verb + " : "
                             + Asset3DDownloader.formatBytes(file.length()));
                     if (adapter != null) {
