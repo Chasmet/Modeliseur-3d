@@ -9,14 +9,8 @@ import {makeClip,floorSamples} from './motions.js';
 import {openConsole} from './console.js';
 
 const $=id=>document.getElementById(id);
-const groups={
-  'À pied':{idle:'Repos',walk:'Marche',run:'Course',jump:'Saut',crouch:'Accroupi',crouch_walk:'Pas accroupi'},
-  'Action':{attack_melee:'Attaque',attack_energy:'Énergie',defend:'Parade',dodge:'Esquive',roll:'Roulade',hit:'Impact'},
-  'Exploration':{drive:'Conduite',fly:'Vol',hover:'Vol stationnaire',swim:'Nage',climb:'Escalade',land:'Réception'},
-  'Gestes':{wave:'Salut',dance:'Danse',rap:'Rap',defeat:'Défaite'}
-};
-const titles=Object.assign({},...Object.values(groups)),ids=Object.keys(titles);
-const cyclic=new Set(['idle','walk','run','drive','fly','hover','swim','rap','climb','crouch_walk','dance','defend']);
+import {groups,ids,titles,cyclic,packs,matches} from './catalog.js';
+import {orient} from './orient.js';
 const native=window.StudioAndroid;
 const initial={shoulder:0,hip:0,knee:0,width:1};
 const sliders={shoulder:['Hauteur des épaules',-7,7],hip:['Hauteur du bassin',-6,6],knee:['Hauteur des genoux',-6,6],width:['Largeur des épaules',80,120]};
@@ -24,13 +18,23 @@ const nextPaint=()=>new Promise(resolve=>setTimeout(resolve,32));
 const press=(b,v)=>b.setAttribute('aria-pressed',String(v));
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,1,.005,200),pivot=new T.Group();
 let renderer,orbit,grid,shadow,project,helper,action,mixer,play=false,frame=0,last=0;
-let active='run',group=Object.keys(groups)[0],loop=true,side=false;
+let active='run',loop=true,side=false;
 let controller=null,pending=0,mode='',url='',frozen=false;
-let selection=new Set(ids),draft,keep=true;
+let selection=new Set(ids),queue=null,recovery=null;
+const buttons=new Map(),sections=[];
+const namesFor=s=>ids.filter(id=>s.has(id));
+const totalClips=()=>selection.size+($('keep').checked?project.m.animations.filter(n=>!selection.has(n)).length:0);
 const num=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
 function notice(text='',ok=false){
   $('notice').textContent=text;$('notice').hidden=!text;$('notice').className=ok?'good':'';
-  if(text)window.scrollTo(0,0)
+  if(text){
+    if(!ok&&native?.browse){
+      const b=document.createElement('button');b.textContent='Autre sélecteur';
+      b.onclick=()=>native.browse();$('notice').append(b)
+    }
+    const hide=document.createElement('button');hide.textContent='✕';hide.setAttribute('aria-label','Fermer le message');
+    hide.onclick=()=>notice();$('notice').append(hide);window.scrollTo(0,0)
+  }
 }
 function busy(msg=''){
   $('step').textContent=msg;$('busy').hidden=!msg
@@ -91,8 +95,102 @@ function initScene(){
 }
 function count(){
   const n=selection.size;
-  $('choose').textContent=n?'Valider les animations · '+n:'Choisir les animations';
-  $('choose').disabled=!project
+  $('total').textContent=ids.length+' animations';
+  $('choose').textContent=n?'Générer le GLB · '+totalClips():'Coche un mouvement';
+  $('choose').disabled=!project||!n;
+  $('sequence').disabled=!project||!n;
+  $('keepRow').hidden=!project?.m.animations.length;
+  for(const [id,{box,cell,preview}] of buttons){
+    cell.classList.toggle('on',selection.has(id));
+    box.checked=selection.has(id);
+    cell.classList.toggle('chosen',id===active);
+    preview.setAttribute('aria-label','Voir '+titles[id]);
+  }
+  for(const section of sections){
+    const checked=section.ids.filter(id=>selection.has(id)).length;
+    section.toggle.textContent=checked===section.ids.length?'Retirer le groupe':'Tout cocher';
+    section.label.textContent=section.name+' · '+checked+'/'+section.ids.length;
+  }
+}
+function filter(){
+  const q=$('search').value;
+  let found=0;
+  for(const sec of sections){
+    let n=0;
+    for(const id of sec.ids){
+      const item=buttons.get(id);item.cell.hidden=!matches(id,sec.name,q);
+      if(!item.cell.hidden)n++;
+    }
+    sec.root.hidden=!n;sec.toggle.hidden=!!q;found+=n;
+  }
+  $('noMatches').hidden=found>0;$('scroll').scrollTop=0
+}
+function search(open){
+  press($('searchButton'),open);$('search').hidden=!open;
+  if(open)$('search').focus();
+  else{$('search').value='';filter()}
+}
+function change(next){
+  stopQueue();selection=new Set(next);forgetURL();count()
+}
+function switchTab(manual){
+  $('work').classList.toggle('manual',manual);
+  $('tune').hidden=$('bones').hidden=!manual;
+  press($('auto'),!manual);press($('manual'),manual);
+  if(!manual&&helper){helper.visible=project.show=false;press($('bones'),false);draw()}
+  if(manual&&buttons.has(active)){
+    search(false);
+    requestAnimationFrame(()=>buttons.get(active).cell.scrollIntoView({block:'nearest'}))
+  }
+}
+function stopQueue(){
+  if(queue&&!recovery)$('badge').textContent=titles[active];
+  queue=null;press($('sequence'),false);$('sequence').textContent='Lire la liste'
+}
+function preview(id){
+  stopQueue();select(id)
+}
+function playList(){
+  if(queue){stopQueue();pause();return}
+  if(!selection.size)return;
+  queue=namesFor(selection);press($('sequence'),true);$('sequence').textContent='Arrêter';
+  select(queue.shift())
+}
+function buildList(){
+  for(const [name,items] of Object.entries(groups)){
+    const root=document.createElement('div'),label=document.createElement('span'),toggle=document.createElement('button');
+    root.className='section';root.append(label,toggle);$('selection').append(root);
+    const keys=Object.keys(items);
+    sections.push({root,label,toggle,name,ids:keys});
+    toggle.onclick=()=>{
+      const next=new Set(selection),remove=keys.every(id=>next.has(id));
+      for(const id of keys)if(remove)next.delete(id);else next.add(id);
+      change(next);
+    };
+    for(const [id,title] of Object.entries(items)){
+      const cell=document.createElement('div'),item=document.createElement('label');
+      const box=document.createElement('input'),playButton=document.createElement('button');
+      cell.className='pick';box.type='checkbox';box.value=id;
+      box.onchange=()=>{
+        if(box.checked)selection.add(id);else selection.delete(id);
+        change(selection);
+        if(box.checked)preview(id)
+      };
+      playButton.dataset.id=id;playButton.innerHTML='<i aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><path fill="currentColor" d="M4 2.6Q4 1.6 5 2l9 5.3q1 .7 0 1.4L5 14q-1 .4-1-.6Z"/></svg></i>';
+      playButton.onclick=()=>preview(id);
+      item.append(box,document.createTextNode(title));cell.append(item,playButton);$('selection').append(cell);
+      buttons.set(id,{box,cell,preview:playButton})
+    }
+  }
+  for(const [label,set] of Object.entries(packs)){
+    const b=document.createElement('button'),description=document.createElement('span'),subtitle=document.createElement('small');
+    b.className='soft';const keys=set.split(' ');
+    description.textContent=label;subtitle.textContent=keys.slice(0,5).map(k=>titles[k]).join(' · ')+'…';
+    description.append(subtitle);b.append(description,document.createTextNode(String(keys.length)));
+    b.onclick=()=>{closeSheet();search(false);$('keep').checked=false;change(keys);playList()};
+    $('presets').append(b)
+  }
+  count()
 }
 function clock(){
   if(!action)return;
@@ -127,23 +225,14 @@ function select(id){
   if(!project)return;
   pause();active=id;mixer.stopAllAction();
   action=mixer.clipAction(project.clips.get(id));action.reset();
-  loop=cyclic.has(id);setLoop();
+  loop=!queue&&cyclic.has(id);setLoop();
   const speed=project.speed[id];action.timeScale=speed;
-  $('badge').textContent=titles[id];
+  $('badge').textContent=titles[id]+(queue?' · '+(selection.size-queue.length)+'/'+selection.size:'');
   $('speed').value=Math.round(100*speed);$('rate').textContent='× '+num(speed);
-  camera.fov=id==='jump'&&project.lift?42:36;camera.updateProjectionMatrix();
+  camera.fov=id==='jump_forward'?53:id==='jump'&&project.lift?44:36;camera.updateProjectionMatrix();
   action.play();mixer.update(0);resume();
-  for(const b of $('gestures').children)press(b,b.dataset.id===id);
+  for(const [k,item] of buttons)item.cell.classList.toggle('chosen',k===id);
   draw()
-}
-function category(name){
-  group=name;
-  for(const b of $('categories').children)press(b,b.textContent===name);
-  $('gestures').replaceChildren();
-  for(const [id,title] of Object.entries(groups[name])){
-    const b=document.createElement('button');b.textContent=title;b.dataset.id=id;b.onclick=()=>select(id);
-    press(b,id===active);$('gestures').append(b)
-  }
 }
 function frameModel(p){
   pause();mixer?.stopAllAction();
@@ -157,36 +246,89 @@ function frameModel(p){
   const scale=1.8/Math.max(.00001,box.max.y-box.min.y);
   pivot.add(model);pivot.scale.setScalar(scale);pivot.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
   model.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false});
-  mixer=new T.AnimationMixer(model);mixer.addEventListener('finished',()=>{play=false;last=0});
+  mixer=new T.AnimationMixer(model);mixer.addEventListener('finished',()=>{
+    play=false;last=0;
+    if(queue){
+      const batch=queue;
+      if(batch.length)queueMicrotask(()=>{if(queue===batch)select(batch.shift())});
+      else stopQueue()
+    }
+  });
   helper=new T.SkeletonHelper(model);
   helper.material.depthTest=false;helper.material.transparent=true;helper.renderOrder=10;
   helper.setColors(new T.Color(0xffc258),new T.Color(0x75ffd0));helper.visible=p.show;scene.add(helper);press($('bones'),p.show);
   $('fileName').textContent=p.name+' · '+p.bones.length+' articulations';
   $('meta').textContent=num(p.m.index.length/3)+' triangles · '+(p.demo?'Robot d’essai':p.rig?'Squelette estimé':'Squelette importé');
   $('consoleStart').disabled=false;count();
-  category(group);select(active);rotate(side)
+  select(active);rotate(side)
 }
 function make(p,id,speed=1,lift=p.lift){
   return makeClip(id,p.bones,{speed,lift,support:p.support})
 }
-async function prepare(input,name,opts=null){
+function closeRecovery(){
+  if(!recovery)return;
+  const r=recovery;recovery=null;scene.remove(r.root);release(r.root);
+  $('work').classList.remove('recover');$('panel').hidden=false;$('recovery').hidden=true;
+  pivot.visible=true;
+  if(project){
+    if(helper)helper.visible=project.show;
+    $('fileName').textContent=project.name+' · '+project.bones.length+' articulations';
+    $('badge').textContent=titles[active]
+  }
+  rotate(false)
+}
+function placeRaw(){
+  const r=recovery;if(!r)return;
+  r.root.rotation.set(r.x*Math.PI/2,r.y*Math.PI/2,r.z*Math.PI/2,'YZX');
+  r.root.position.set(0,0,0);r.root.scale.setScalar(1);
+  const b=new T.Box3().setFromObject(r.root),s=1.84/Math.max(...b.getSize(new T.Vector3()).toArray(),.00001);
+  r.root.scale.setScalar(s);
+  const c=b.getCenter(new T.Vector3());r.root.position.set(-c.x*s,-b.min.y*s,-c.z*s);
+  camera.fov=36;camera.updateProjectionMatrix();camera.position.set(0,1.05,4.2);
+  orbit.target.set(0,.92,0);orbit.update();draw()
+}
+async function recover(m,name,e,key){
+  const asset=await new GLTFLoader().parseAsync(m.bin.buffer,'');
+  if(key!==pending){release(asset.scene);return}
+  closeRecovery();const root=new T.Group();root.add(asset.scene);scene.add(root);
+  recovery={root,m,name,x:0,y:0,z:0};
+  $('work').classList.add('recover');$('panel').hidden=true;$('recovery').hidden=false;
+  $('fileName').textContent=name+' · GLB ouvert';$('badge').textContent='Position à vérifier';
+  $('why').textContent=e.message;$('assisted').hidden=!e.assisted;
+  pivot.visible=false;if(helper)helper.visible=false;
+  placeRaw()
+}
+function retry(assisted){
+  const r=recovery;
+  if(r)prepare(()=>null,r.name,null,{r,assisted})
+}
+async function prepare(input,name,opts=null,retryPose=null){
   const key=++pending;
   const demo=!input,redo=!!opts;
-  pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du personnage…');
+  stopQueue();pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du personnage…');
   try{
     await nextPaint();if(key!==pending)return;
     const fixture=demo?robot():null;
-    const m=redo?project.m:inspect(fixture?.buffer??await input());
+    const r=retryPose?.r;
+    const m=r?orient(r.m,r.x,r.y,r.z):redo?project.m:inspect(fixture?.buffer??await input());
     if(key!==pending)return;
     busy('Préparation des articulations…');await nextPaint();if(key!==pending)return;
     const adjust=opts?.adjust||{...initial};
-    const rig=redo&&project.demo?project.rig:fixture?.rig??(m.bones.length?null:autoRig(m.pos,m.index,adjust));
+    if(retryPose?.assisted||(redo&&project.rig?.assisted))adjust.assisted=true;
+    let rig;
+    try{rig=redo&&project.demo?project.rig:fixture?.rig??(m.bones.length?null:autoRig(m.pos,m.index,adjust))}
+    catch(e){
+      if(e.name!=='RigPoseError'||redo)throw e;
+      if(r){$('why').textContent=e.message;$('assisted').hidden=!e.assisted}
+      else await recover(m,name,e,key);
+      return
+    }
     const bones=rig?.bones??m.bones;
     const data=rig??m.skinData;
     const support=floorSamples(m.pos,data?.joints,data?.weights,bones);
     const p={m,rig,bones,support,adjust,name,demo:redo?project.demo:demo,lift:opts?.lift??true,
-      show:redo&&project.show,speed:redo?project.speed:Object.fromEntries(ids.map(k=>[k,1]))};
-    busy('Préparation des 22 aperçus…');await nextPaint();if(key!==pending)return;
+      show:rig?.assisted||redo&&project.show,speed:redo?project.speed:Object.fromEntries(ids.map(k=>[k,1]))};
+    busy('Préparation des '+ids.length+' animations…');await nextPaint();if(key!==pending)return;
     // Always use the checked local document, never resolve URIs supplied by a file.
     const all=ids.map(id=>make(p,id));
     const buffer=writeGLB(m,rig,all,false);
@@ -195,10 +337,13 @@ async function prepare(input,name,opts=null){
     p.clips=new Map(instance.animations.map(c=>[c.name,c]));
     if(ids.some(id=>!p.clips.get(id)?.tracks?.length)){release(instance.scene);throw new Error('Un aperçu est incomplet.')}
     p.model=instance.scene;
-    if(!redo){active='run';group=Object.keys(groups)[0];side=false;keep=true;selection=new Set(ids)}
+    closeRecovery();
+    if(!redo){
+      active='run';side=false;selection=new Set(ids);$('keep').checked=false;
+      search(false);switchTab(!!rig?.assisted);
+    }
     forgetURL();frameModel(p);
-    if(!redo&&!demo)notice(rig?'Squelette estimé. Vérifie les articulations avec « Ajuster ».':'Squelette existant conservé. Vérifie la pose avant de valider.',true);
-    if(redo)notice('Ajustements appliqués à la copie.',true)
+    if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Manuel, puis Ajuster.',true)
   }catch(e){if(key===pending)error(e)}
   finally{if(key===pending)busy()}
 }
@@ -210,15 +355,15 @@ function stopConsole(){
 }
 async function launch(){
   if(!project||controller)return;
-  pause();notice();busy('Ouverture du terrain…');await nextPaint();
+  stopQueue();pause();notice();busy('Ouverture du terrain…');await nextPaint();
   try{
     // Build the control rig from the original bind pose, not from a frozen frame.
     mixer.stopAllAction();project.model.updateMatrixWorld(true);
     const model=clone(project.model);
     const clips=[...project.clips.values()].map(clip=>{
       const c=clip.clone(),rate=project.speed[c.name];
-      if(c.name==='jump'&&!project.lift){
-        const src=make(project,'jump',1,true);
+      if(['jump','jump_forward'].includes(c.name)&&!project.lift){
+        const src=make(project,c.name,1,true);
         const dst=c.tracks.find(t=>t.name.endsWith('.position'));
         const pos=src.tracks.find(t=>t.path==='translation');
         if(dst&&pos)dst.values=pos.values.slice()
@@ -236,27 +381,14 @@ async function launch(){
 function closeSheet(){
   mode='';$('sheet').hidden=true;document.body.classList.remove('locked');count()
 }
-function selectionText(){
-  const names=project.m.animations,other=names.filter(name=>!draft.has(name));
-  const same=names.length-other.length;
-  const extras=$('keep').checked?other.length:0;
-  $('accept').disabled=!draft.size;
-  $('accept').textContent=draft.size?'Générer le GLB · '+(draft.size+extras)+' mouvement'+(draft.size+extras>1?'s':''):'Sélectionne un mouvement';
-  $('keepRow').hidden=!names.length;
-  $('existing').textContent=names.length?(same?same+' action(s) du même nom seront remplacées dans la copie. ':'')+
-    (other.length?other.length+' autre(s) animation(s) '+(extras?'conservée(s).':'exclue(s).'):''):'';
-  for(const el of $('selection').querySelectorAll('input'))el.checked=draft.has(el.value)
-}
 function openSheet(type){
-  if(!project)return;
-  pause();mode=type;
-  const list=type==='list';
-  $('list').hidden=!list;$('adjustments').hidden=list;
-  $('sheetTitle').textContent=list?'Mes animations':'Ajuster le personnage';
+  if(!project&&type!=='help')return;
+  stopQueue();pause();mode=type;
+  $('helpPanel').hidden=type!=='help';$('adjustments').hidden=type!=='adjust';
+  $('packsPanel').hidden=type!=='packs';$('accept').parentNode.hidden=type!=='adjust';
+  $('sheetTitle').textContent=({help:'Aide et import',adjust:'Ajuster le personnage',packs:'Sélections rapides'})[type];
   $('sheet').hidden=false;document.body.classList.add('locked');$('sheet').firstElementChild.scrollTop=0;
-  if(list){
-    draft=new Set(selection);$('keep').checked=keep;selectionText()
-  }else{
+  if(type==='adjust'){
     const manual=!!project.rig&&!project.demo;
     $('rigHelp').textContent=manual?'Décale les articulations selon la hauteur du modèle. La largeur règle l’écartement entre les deux épaules.':'Les articulations de ce modèle sont déjà définies. Importe un GLB statique pour ajuster ses repères.';
     $('sliders').hidden=!manual;
@@ -265,17 +397,16 @@ function openSheet(type){
   }
 }
 function exportBuffer(p){
-  const clips=[...selection].map(id=>make(p,id,p.speed[id]));
-  const buffer=writeGLB(p.m,p.rig,clips,keep);
+  const clips=namesFor(selection).map(id=>make(p,id,p.speed[id]));
+  const buffer=writeGLB(p.m,p.rig,clips,$('keep').checked);
   const check=inspect(buffer);
   if(!check.bones.length||clips.some(({name})=>!check.animations.includes(name))||check.index.length!==p.m.index.length)
     throw new Error('Fichier incomplet. Export annulé.');
   return buffer
 }
 async function generate(){
-  if(!draft.size)return;
-  selection=new Set(draft);keep=$('keep').checked;
-  closeSheet();notice();busy('Génération des mouvements…');await nextPaint();
+  if(!project||!selection.size||recovery)return;
+  stopQueue();pause();notice();busy('Génération des mouvements…');await nextPaint();
   try{
     const bytes=exportBuffer(project);
     const file=project.name.replace(/[^a-zA-Z0-9._ -]/g,'-').slice(0,64)+'-anime.glb';
@@ -300,15 +431,22 @@ async function generate(){
   }catch(e){native?.cancel();busy();error(e)}
 }
 function startUI(){
-  for(const [name,items] of Object.entries(groups)){
-    const b=document.createElement('button');b.textContent=name;b.onclick=()=>category(name);$('categories').append(b);
-    const h=document.createElement('h3');h.textContent=name;$('selection').append(h);
-    for(const [id,title] of Object.entries(items)){
-      const label=document.createElement('label'),cb=document.createElement('input');
-      cb.type='checkbox';cb.value=id;
-      cb.onchange=()=>{if(cb.checked)draft.add(id);else draft.delete(id);selectionText()};
-      label.append(cb,document.createTextNode(title));$('selection').append(label)
-    }
+  buildList();
+  $('auto').onclick=()=>switchTab(false);
+  $('manual').onclick=()=>switchTab(true);
+  $('searchButton').onclick=()=>search($('search').hidden);
+  $('search').oninput=filter;
+  $('sequence').onclick=playList;
+  $('help').onclick=()=>openSheet('help');$('packs').onclick=()=>openSheet('packs');
+  $('creations').hidden=!native?.creations;
+  if(!native)$('open').lastChild.textContent='Importer un GLB';
+  $('creations').onclick=()=>native.creations();
+  $('browse').hidden=!native?.browse;
+  $('browse').onclick=()=>{closeSheet();native.browse()};
+  $('cancelRig').onclick=closeRecovery;
+  $('retry').onclick=()=>retry(false);$('assisted').onclick=()=>retry(true);
+  for(const [id,axis] of [['face','y'],['upright','x'],['flip','z']]){
+    $(id).onclick=()=>{if(recovery){recovery[axis]=(recovery[axis]+1)%4;placeRaw()}}
   }
   for(const [key,[title,min,max]] of Object.entries(sliders)){
     const label=document.createElement('label'),o=document.createElement('output'),input=document.createElement('input');
@@ -323,13 +461,13 @@ function startUI(){
     if(f.size>64*1024*1024){notice('Fichier supérieur à 64 Mio.');return}
     prepare(()=>f.arrayBuffer(),f.name.replace(/\.glb$/i,''))
   };
-  $('play').onclick=()=>play?pause():resume();
-  $('loop').onclick=()=>{if(!action)return;loop=!loop;setLoop();if(loop&&!play)resume()};
+  $('play').onclick=()=>{stopQueue();if(play)pause();else resume()};
+  $('loop').onclick=()=>{if(!action)return;stopQueue();loop=!loop;setLoop();if(loop&&!play)resume()};
   $('bones').onclick=()=>{if(helper){project.show=helper.visible=!helper.visible;press($('bones'),helper.visible);draw()}};
   $('angle').onclick=()=>rotate(!side);
   $('time').oninput=e=>{
     if(!action)return;
-    const v=Number(e.target.value)/1000;pause();action.reset().play();
+    stopQueue();const v=Number(e.target.value)/1000;pause();action.reset().play();
     action.time=Math.min(v,1-1e-8)*action.getClip().duration;mixer.update(0);clock();draw()
   };
   $('speed').oninput=e=>{
@@ -338,31 +476,34 @@ function startUI(){
     $('rate').textContent='× '+num(project.speed[active]);clock();forgetURL()
   };
   $('consoleStart').onclick=launch;
-  $('choose').onclick=()=>openSheet('list');$('adjust').onclick=()=>openSheet('adjust');
+  $('choose').onclick=generate;$('adjust').onclick=()=>openSheet('adjust');
   $('close').onclick=closeSheet;
-  $('current').onclick=()=>{draft=new Set([active]);$('keep').checked=false;selectionText()};
-  $('none').onclick=()=>{draft.clear();selectionText()};$('all').onclick=()=>{draft=new Set(ids);selectionText()};
-  $('keep').onchange=selectionText;
+  $('current').onclick=()=>{$('keep').checked=false;change([active])};
+  $('none').onclick=()=>{$('keep').checked=false;change([])};
+  $('all').onclick=()=>change(ids);
+  $('keep').onchange=()=>{forgetURL();count()};
   $('defaultRig').onclick=()=>{for(const k of Object.keys(sliders)){$(k).value=initial[k]*100;$(k).oninput()}$('lift').checked=true};
   $('accept').onclick=()=>{
-    if(mode==='list')return generate();
     const adjust=Object.fromEntries(Object.keys(initial).map(k=>[k,Number($(k).value)/100]));
     closeSheet();prepare(()=>null,project.name,{adjust,lift:$('lift').checked})
   };
-  $('demo').onclick=()=>prepare(null,'Robot');
+  $('demo').onclick=()=>{closeSheet();prepare(null,'Robot')};
   $('back').hidden=!native;
-  $('back').onclick=()=>native?.back();
+  $('back').onclick=()=>{if(!window.studioBack())native?.back()};
   document.addEventListener('visibilitychange',()=>document.hidden?window.studioPause():window.studioResume());
   document.addEventListener('keydown',e=>{if(e.key==='Escape')window.studioBack()})
 }
-window.studioPause=()=>{frozen=true;pause();controller?.pause()};
+window.studioPause=()=>{frozen=true;stopQueue();pause();controller?.pause()};
 window.studioResume=()=>{frozen=false;controller?.resume();draw()};
 window.studioSaved=(ok,text)=>{busy();notice(text,ok)};
 window.studioMessage=message=>{busy();notice(message)};
 window.studioBack=()=>{
   if(controller){stopConsole();return true}
   if(mode){closeSheet();return true}
-  return !$('busy').hidden
+  if(!$('busy').hidden)return true;
+  if(recovery){closeRecovery();return true}
+  if(!$('search').hidden){search(false);return true}
+  return false
 };
 window.studioLoad=(uri,filename)=>{
   if(!/^https:\/\/modeliseur\.local\/model\/[a-f0-9-]+\.glb$/.test(uri))return;
