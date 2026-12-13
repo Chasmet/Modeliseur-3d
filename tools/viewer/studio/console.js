@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {t,localizeTree} from './i18n.js';
 
 import {treeClips,isBiped,isMarine,isMechanical,profiles,baseProfile} from './profiles.js';
 import {createTerrain} from './terrain.js';
@@ -253,6 +254,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     (animal?'':'<p>Maintiens Poing ou Pied pour enchaîner. La lettre surlignée indique le prochain côté du personnage.</p>')+
     '<p>← et → esquivent à gauche et à droite de l’écran. Avec le clavier, combine V et une flèche.</p>'+
     '<p>Clavier · '+(animal?'X attaque':'X poing, B pied')+', C pour se baisser, flèches ou ZQSD pour bouger, Maj pour accélérer, espace pour sauter, E et C pour la hauteur.</p></div></div></div>';
+  localizeTree(host);
   host.prepend(renderer.domElement);
   const $=s=>host.querySelector(s),all=s=>[...host.querySelectorAll(s)];
   $('.vc-nav').style.setProperty('--modes',modes.length);
@@ -265,8 +267,8 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   const stateLabel=$('[data-state]'),statusLabel=$('[data-speed]');
   const riding=()=>mode.startsWith('r-');
   const map=$('[data-map]');
-  map.title='Sync Plan · Accès rapide';
-  const currentTitle=()=>riding()?profiles[mode.slice(2)].title:modes.find(([id])=>id===mode)?.[1]||'Manette';
+  map.title=t('Sync Plan · Accès rapide');
+  const currentTitle=()=>t(riding()?profiles[mode.slice(2)].title:modes.find(([id])=>id===mode)?.[1]||'Manette');
   const {car,roll}=vehicle(),base=new T.Group(),pose=new T.Group(),anchor=new T.Group();
   scene.add(base);base.add(pose,car);pose.add(anchor);anchor.add(model);
   model.updateWorldMatrix(true,true);
@@ -308,7 +310,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   const ease=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
   const followLag=new T.Vector3();
   let stickId=null,lookId=null,mx=0,my=0,px=0,py=0,hintEnd=0;
-  function notify(s,seconds=2.8){hint.hidden=false;hint.textContent=s;hintEnd=elapsed+seconds}
+  function notify(s,seconds=2.8){hint.hidden=false;hint.textContent=t(s);hintEnd=elapsed+seconds}
   function resize(){
     const w=host.clientWidth,h=host.clientHeight;
     if(!w||!h||disposed)return;
@@ -331,7 +333,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
       const blend=mode==='swim'?.31:mode==='tree'?.22:winged&&mode==='fly'?.18:match?.155:.105;
       previous.fadeOut(blend);next.fadeIn(blend)
     }
-    name=c.name;action=next;$('[data-state]').textContent=labels[name]||name;
+    name=c.name;action=next;$('[data-state]').textContent=t(labels[name]||name);
   }
   function perform(id){
     if(!bank.has(id)){notify('Ce mouvement n’est pas disponible.');return}
@@ -350,7 +352,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     if(!b)return;
     const series=sequence(kind),next=cursor[kind],line=b.querySelector('small');
     b.disabled=[...series].some(side=>!bank.has(strikeClips[kind][side]));
-    b.setAttribute('aria-label',(kind==='punch'?'Poing':'Pied')+(series[next]==='G'?' gauche':' droit'));
+    b.setAttribute('aria-label',t(kind==='punch'?(series[next]==='G'?'Poing gauche':'Poing droit'):(series[next]==='G'?'Pied gauche':'Pied droit')));
     line.toggleAttribute('data-long',series.length>6);
     line.innerHTML=[...series].map((s,i)=>i===next?'<b>'+s+'</b>':s).join(' ');
   }
@@ -364,7 +366,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
       use(seriesId,true,true);
       action.time=beat.start;
       special={id,kind,left:beat.end-beat.start,until:beat.end};
-      $('[data-state]').textContent=labels[id];
+      $('[data-state]').textContent=t(labels[id]);
     }else{
       perform(id);special.kind=kind
     }
@@ -421,7 +423,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     queue.length=0;lastDodge=dir;
     perform(id);
     special.dodge={duration:special.left,distance:0,dir,angle:orbit};
-    $('[data-state]').textContent=dir<0?'← Esquive':'Esquive →';
+    $('[data-state]').textContent=dir<0?t('← Esquive'):t('Esquive →');
   }
   function showDodge(dir){
     if(dodgeHint===dir)return;
@@ -432,13 +434,13 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   function showStroke(){
     const b=$('[data-op=stroke]');if(!b)return;
     const brasse=stroke==='breaststroke';
-    b.setAttribute('aria-label',brasse?'Passer au crawl':'Passer à la brasse');
-    b.innerHTML='<span class="'+(brasse?'':'vc-active')+'">Crawl</span><span class="'+(brasse?'vc-active':'')+'">Brasse</span>';
+    b.setAttribute('aria-label',brasse?t('Passer au crawl'):t('Passer à la brasse'));
+    b.innerHTML='<span class="'+(brasse?'':'vc-active')+'">'+t('Crawl')+'</span><span class="'+(brasse?'vc-active':'')+'">'+t('Brasse')+'</span>';
   }
   function context(label='',kind=''){
     if(prompt===label&&nearRide===kind)return;
     prompt=label;nearRide=kind;interact.hidden=!label;
-    interact.querySelector('span').textContent=label;
+    interact.querySelector('span').textContent=t(label);
     if(label)hint.hidden=true
   }
   interact.onclick=()=>{
@@ -571,13 +573,14 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   }
   function renderPad(){
     const footMode=mode==='foot',actions=$('.vc-actions');
-    $('.vc-sheet-top strong').textContent='Sync Manette · '+currentTitle();
+    $('.vc-sheet-top strong').textContent=t('Sync Manette')+' · '+currentTitle();
     actions.dataset.mode=mode;
     actions.innerHTML=controls.get(mode).map(([id,title])=>'<button data-op="'+id+'">'+
       (id==='stroke'?'':strikeClips[id]?'<span>'+icon(id)+title+'</span><small aria-hidden="true"></small>':icon(id)+title)+'</button>').join('')+
       (footMode?'<div class="vc-dodge"><button data-op="dodge_left" aria-label="Esquiver à gauche">'+icon('dodge_left')+'</button>'+
         '<button data-op="dodge" aria-label="Esquiver selon le joystick">Esquive</button>'+
         '<button data-op="dodge_right" aria-label="Esquiver à droite">'+icon('dodge_right')+'</button></div>':'');
+    localizeTree(actions);
     showStroke();
     for(const b of all('[data-op]')){
       const op=b.dataset.op;
@@ -620,7 +623,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     if(open){
       destinations.hidden=!plan;
       $('.vc-tabs').hidden=plan;
-      $('.vc-sheet-top strong').textContent=plan?'Sync Plan · Terrain':'Sync Manette · '+currentTitle();
+      $('.vc-sheet-top strong').textContent=plan?t('Sync Plan · Terrain'):t('Sync Manette')+' · '+currentTitle();
       tab(false);
       if(plan)$('[data-list]').hidden=true;
       else if(riding())tab(true);
@@ -629,7 +632,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     }else{$('[data-gestures]').focus();schedule()}
   }
   $('.vc-grid').innerHTML=Object.keys(labels).filter(k=>bank.has(k)&&!['drive','fly','hover','swim','swim_idle','swim_dive','breaststroke'].includes(k))
-    .map(k=>'<button data-clip="'+k+'">'+labels[k]+'</button>').join('');
+    .map(k=>'<button data-clip="'+k+'">'+t(labels[k])+'</button>').join('');
   for(const b of all('[data-clip]'))b.onclick=()=>{
     drawer(false);
     const id=b.dataset.clip;
@@ -759,11 +762,11 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
     const ride=fleet?.update(dt,{x,y,sprint,pressed});
     if(ride){
       ({heading,speed,altitude}=ride);
-      if(stateLabel.textContent!==ride.label)stateLabel.textContent=ride.label;
+      if(stateLabel.textContent!==t(ride.label))stateLabel.textContent=t(ride.label);
       if(cameraLock<=0&&lookId===null)orbit=angled(orbit,heading+Math.PI,4,dt)
     }else if(pilot){
-      if(!ready){stateLabel.textContent='Préparation';return}
-      stateLabel.textContent='Véhicule indisponible';return
+      if(!ready){stateLabel.textContent=t('Préparation');return}
+      stateLabel.textContent=t('Véhicule indisponible');return
     }else if(mode==='tree'){
       const state=trees.update(dt,Math.abs(y)>=Math.abs(x)?y:x,()=>action,use,p);
       if(state.done){switchMode('foot',true);heading=Math.PI;orbit=-1.14}
