@@ -1,0 +1,23 @@
+<resources>
+    <string name="settings_heading">Sync الإعدادات</string>
+    <string name="settings_version">Sync3D · الإصدار %1$s</string>
+    <string name="settings_mcp">Sync Link · الاتصال وخادم MCP</string>
+    <string name="settings_license">Sync الترخيص · شراء مدى الحياة واستعادته</string>
+    <string name="settings_credits">Sync الاعتمادات · التقنيات والتراخيص</string>
+    <string name="settings_attribution">Sync 30 Numérique\nتستخدم Sync Photo وSync Volume وSync Fusion تقنية TripoSR (Tripo AI وStability AI).</string>
+    <string name="settings_updates">Sync التحديثات</string>
+    <string name="settings_updates_note">تُوزع تحديثات Sync3D حصريًا عبر Google Play دون رسوم إضافية.</string>
+    <string name="settings_open_play">فتح Google Play</string>
+    <string name="settings_diagnostic">Sync التشخيص</string>
+    <string name="settings_refresh">تحديث التشخيص</string>
+    <string name="settings_verify_models">التحقق من ملفات محركات الذكاء الاصطناعي</string>
+    <string name="settings_copy_logs">نسخ جميع السجلات</string>
+    <string name="settings_logs_copied">تم نسخ التشخيص والسجلات</string>
+    <string name="settings_clear_logs">مسح السجل فقط</string>
+    <string name="settings_clear_title">مسح السجل؟</string>
+    <string name="settings_clear_note">تُحذف إدخالات السجل فقط. تُحفظ الصور والنماذج والإعدادات.</string>
+    <string name="settings_clear">مسح</string>
+    <string name="settings_verifying">التحقق من بصمات ملفات محركات الذكاء الاصطناعي…</string>
+    <string name="settings_reading">قراءة التشخيص…</string>
+    <string name="settings_error">التشخيص غير متاح: %1$s</string>
+</resources>
