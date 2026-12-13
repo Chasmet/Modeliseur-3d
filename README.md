@@ -1,4 +1,9 @@
-# Modéliseur 3D 6.10.0 · Retouche des modèles TripoSR
+# Modéliseur 3D 6.11.0 · Cadrage du visage en plein écran
+
+Dans **1 photo · TripoSR**, touche **Améliorer un visage / détail**. Agrandis le visage avec deux doigts, règle chaque bord avec la loupe et vérifie les **Repères** avant de valider. Le moteur contrôle le maillage après le gros plan et protège le visage pendant l’ajustement des profils. [Guide du cadrage et de la finition](docs/TRIPO_CADRAGE_6110.md).
+
+## Retouche des modèles TripoSR de la 6.10.0
+
 
 Dans **Mes créations**, ouvre **Retoucher un GLB TripoSR** pour lisser une copie du modèle, affiner un visage ou recaler la photo de face. [Utilisation et limites](docs/TRIPO_RETOUCHE_6100.md).
 

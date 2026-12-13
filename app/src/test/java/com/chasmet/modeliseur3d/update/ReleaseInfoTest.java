@@ -9,6 +9,8 @@ public class ReleaseInfoTest {
     @Test public void comparesSemanticVersionsWithoutDowngrade() {
         assertTrue(ReleaseInfo.newer("v6.0.1","6.0.0"));
         assertTrue(ReleaseInfo.newer("6.10.0","6.9.99"));
+        assertTrue(ReleaseInfo.newer("6.11.0","6.10.0"));
+        assertFalse(ReleaseInfo.newer("6.10.0","6.11.0"));
         assertFalse(ReleaseInfo.newer("6.0.1","6.0.1"));
         assertFalse(ReleaseInfo.newer("5.9.10","6.0.0"));
         assertFalse(ReleaseInfo.newer("6.0.1-beta","6.0.0"));

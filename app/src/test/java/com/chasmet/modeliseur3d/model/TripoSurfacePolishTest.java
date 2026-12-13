@@ -90,4 +90,17 @@ public class TripoSurfacePolishTest {
         for(int i=0;i<n.length;i+=3)
             assertEquals(1,n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2],1e-5);
     }
+
+    @Test public void regularRingNextToBoundaryIsDampedInsteadOfPinned() {
+        float[] p=steps(false), original=p.clone();
+        TripoSurfacePolish.apply(p,triangles(),.9f);
+        // Vertex on the bottom edge stays fixed. Its immediate neighbour
+        // has a complete fan, so its ridge can be relaxed conservatively.
+        int edge=(WIDTH/2)*3, near=edge+3*WIDTH;
+        for(int i=0;i<3;i++)assertEquals(original[edge+i],p[edge+i],0);
+        double length=0;
+        for(int i=0;i<3;i++)length+=Math.pow(p[near+i]-original[near+i],2);
+        assertTrue(p[near+2]>original[near+2]);
+        assertTrue(Math.sqrt(length)<.11);
+    }
 }

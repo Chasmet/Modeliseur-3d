@@ -27,6 +27,22 @@ public class TripoFaceAndroidTest {
         } finally { image.recycle(); }
     }
 
+    @Test public void detailRetriesRejectHighContrastPatternsWithoutChangingTheTexture() throws Exception {
+        var app=RuntimeEnvironment.getApplication();
+        int size=192;
+        int[] pixels=new int[size*size];
+        for(int i=0;i<pixels.length;i++)
+            pixels[i]=((i%size/13+i/size/13)%2)==0?0xffffffff:0xff000000;
+        Bitmap patch=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+        try {
+            patch.setPixels(pixels,0,size,0,0,size,size);
+            assertNull(TripoFaceLandmarks.estimateDetail(app,patch,1.15f));
+            int[] after=new int[pixels.length];
+            patch.getPixels(after,0,size,0,0,size,size);
+            assertArrayEquals(pixels,after);
+        } finally { patch.recycle(); }
+    }
+
     /** Optional local regression. No photo, coordinates or GLB is part of the repository. */
     @Test public void sameNeuralGridWithAndWithoutFaceFit() throws Exception {
         String path=System.getenv("MODELISEUR_FACE_INPUT");

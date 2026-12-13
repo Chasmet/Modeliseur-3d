@@ -21,6 +21,17 @@ public class TripoSurfaceCrossingsTest {
         };
     }
 
+    @Test public void optionalHeadRepairMustRespectTheAlreadyFittedSurface() {
+        float[] face=pair(.0001f),shell=pair(-.0001f);
+        TripoSurfaceCrossings.Report report=TripoDetailRefiner.verifyShell(face,shell,FACES);
+        assertNotNull(report);assertEquals(3,report.original);assertEquals(0,report.remaining);
+        assertArrayEquals(pair(.0001f),face,0);
+        float[] extreme=face.clone();extreme[11]=-30f;
+        assertNull(TripoDetailRefiner.verifyShell(face,extreme,FACES));
+        assertNull(TripoDetailRefiner.verifyShell(face,shell,new int[]{0,1,2}));
+        assertArrayEquals(pair(.0001f),face,0);
+    }
+
     @Test public void tinyPenetrationCanBeRepairedWithoutMovingOtherVertices() {
         float[] original=pair(-.0001f), copy=original.clone();
         TripoSurfaceCrossings.Report report=TripoSurfaceCrossings.repair(original,copy,FACES);
@@ -82,5 +93,61 @@ public class TripoSurfaceCrossingsTest {
         } finally {
             Thread.interrupted();
         }
+    }
+
+    @Test public void denseUnsafeFoldTrialRollsBackEveryMovedVertex() {
+        // Four unrelated deep contacts are too large for a local normal step.
+        // The neighbourhood trial must not leak any partial displacement.
+        float[] original=new float[4*24];
+        int[] faces=new int[4*FACES.length];
+        for(int i=0;i<4;i++) {
+            float[] part=pair(-.25f);
+            for(int j=0;j<part.length;j+=3)part[j]+=3*i;
+            System.arraycopy(part,0,original,24*i,24);
+            for(int j=0;j<FACES.length;j++)faces[i*FACES.length+j]=8*i+FACES[j];
+        }
+        float[] out=original.clone();
+        TripoSurfaceCrossings.Report report=TripoSurfaceCrossings.repair(original,out,faces);
+        assertTrue(report.verified);
+        assertEquals(12,report.original);
+        assertEquals(12,report.remaining);
+        assertArrayEquals(original,out,0);
+    }
+
+    private static int quad(int[] f,int at,int a,int b,int c,int d) {
+        f[at++]=a;f[at++]=b;f[at++]=c;
+        f[at++]=c;f[at++]=d;f[at++]=a;
+        return at;
+    }
+
+    @Test public void separatesATinyFoldAcrossSeveralAdjacentFaces() {
+        // Closed sheet with a shallow dent in the upper layer. Offset its
+        // samples slightly so the intersections do not lie on grid edges.
+        final int side=5,n=side*side;
+        int[] f=new int[12*(side-1)*(side-1)+24*(side-1)];
+        int at=0;
+        float[] p=new float[6*n];
+        for(int y=0;y<side;y++)for(int x=0;x<side;x++) {
+            int i=y*side+x,j=i+n;
+            boolean inside=x>0 && x<side-1 && y>0 && y<side-1;
+            p[3*i]=x;p[3*i+1]=y;
+            p[3*j]=x+(inside?.13f:0);p[3*j+1]=y+(inside?.17f:0);
+            p[3*j+2]=inside?-7e-6f:1e-4f;
+            if(x<side-1 && y<side-1) {
+                at=quad(f,at,i,i+side,i+side+1,i+1);
+                at=quad(f,at,j,j+1,j+side+1,j+side);
+            }
+            if(x==0 && y<side-1)at=quad(f,at,i,j,j+side,i+side);
+            if(x==side-1 && y<side-1)at=quad(f,at,i,i+side,j+side,j);
+            if(y==0 && x<side-1)at=quad(f,at,i,i+1,j+1,j);
+            if(y==side-1 && x<side-1)at=quad(f,at,i,j,j+1,i+1);
+        }
+        assertEquals(f.length,at);
+        float[] out=p.clone();
+        TripoSurfaceCrossings.Report report=TripoSurfaceCrossings.repair(p,out,f);
+        assertTrue(report.verified);
+        assertEquals(40,report.original);
+        assertEquals(0,report.remaining);
+        assertEquals(0,TripoSurfaceCrossings.repair(out,out.clone(),f).original);
     }
 }

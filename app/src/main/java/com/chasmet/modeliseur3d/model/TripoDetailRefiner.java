@@ -12,8 +12,19 @@ public final class TripoDetailRefiner {
     public static final class Result {
         public final MeshData mesh;public final int addedTriangles,movedVertices;public final float maximumMove;public final boolean faceApplied;
         final TripoHeadFrame head;
-        Result(MeshData mesh,int added,int moved,float maximum,boolean faceApplied,TripoHeadFrame head){this.head=head;this.faceApplied=faceApplied;this.mesh=mesh;addedTriangles=added;movedVertices=moved;maximumMove=maximum;}
-        public String summary(){return (faceApplied ? TripoFaceRelief.METHOD+" · " : "")+"Depth Anything V2 en gros plan · "+addedTriangles+" triangles locaux ajoutés · "+movedVertices+" sommets affinés · déplacement maximal "+String.format(Locale.FRANCE,"%.5f",maximumMove);}
+        public final TripoSurfaceCrossings.Report check;
+        Result(MeshData mesh,int added,int moved,float maximum,boolean faceApplied,TripoHeadFrame head,
+               TripoSurfaceCrossings.Report check){
+            this.head=head;this.faceApplied=faceApplied;this.mesh=mesh;addedTriangles=added;
+            movedVertices=moved;maximumMove=maximum;this.check=check;
+        }
+        public String summary(){
+            String detail=check==null?"":!check.verified?" · contrôle indisponible, relief de base conservé":
+                    " · après gros plan · nouveaux croisements détectés "+check.detected+" · restants "+check.remaining;
+            return (faceApplied ? TripoFaceRelief.METHOD+" · " : "")+"Depth Anything V2 en gros plan · "+
+                    addedTriangles+" triangles locaux ajoutés · "+movedVertices+
+                    " sommets affinés · déplacement maximal "+String.format(Locale.FRANCE,"%.5f",maximumMove)+detail;
+        }
     }
     public static Result refine(MeshData original,Bitmap photo,TripoDetailRegion region,OfflineDepthField depth,
             float strength,int triangleBudget){
@@ -27,7 +38,7 @@ public final class TripoDetailRefiner {
     static Result refine(MeshData original, Bitmap photo, TripoDetailRegion region, OfflineDepthField depth,
             float strength, int triangleBudget, TripoFaceRelief face, boolean fullHead, boolean smoothing) {
         if(region==null||depth==null||!Float.isFinite(strength)||strength<0||strength>1)throw new IllegalArgumentException("Assistant de détail invalide.");
-        if(strength==0)return new Result(original,0,0,0,false,null);
+        if(strength==0)return new Result(original,0,0,0,false,null,null);
         TripoSRPhotoTexture.FrontProjection projection=TripoSRPhotoTexture.frontProjection(original,photo,region);
         MeshData mesh=original;
         int spacing=triangleBudget>=384000?96:48;
@@ -55,6 +66,7 @@ public final class TripoDetailRefiner {
             }
             if(!safeVertex(i/3,offsets,incident,ids,before,positions))positions[i+2]=current;
         }
+        float[] depthOnly=face==null?null:positions.clone();
         boolean fitted=false;
         if(face!=null) {
             float[] localUV=new float[vertices*2];
@@ -69,10 +81,32 @@ public final class TripoDetailRefiner {
             }
             fitted=face.fit(positions,ids,localUV,projection.width(region),strength);
         }
+        // Local subdivision changes the indexing. Compare against its unmodified
+        // positions, before both relief passes and before the UV seams are split.
+        TripoSurfaceCrossings.Report scan=TripoSurfaceCrossings.repair(before,positions,ids);
+        if(fitted){
+            int retained=0;
+            for(int i=2;i<positions.length;i+=3)
+                if(positions[i]!=depthOnly[i]&&positions[i]!=before[i])retained++;
+            if(!scan.verified||retained<24)fitted=false;
+        }
+        // The skull is optional. Its constraints must never undo a confirmed
+        // face. Validate the shell independently and fall back to the fitted face.
         TripoHeadFrame head=null;
-        if(fitted&&fullHead) {
-            head=TripoHeadFrame.measure(positions,face,region,projection);
-            if(!TripoHeadShape.apply(head,positions,ids,offsets,incident,strength,smoothing))head=null;
+        if(fitted&&fullHead&&scan.remaining==0) {
+            TripoHeadFrame frame=TripoHeadFrame.measure(positions,face,region,projection);
+            if(frame!=null){
+                float[] shell=positions.clone();
+                if(TripoHeadShape.apply(frame,shell,ids,offsets,incident,strength,smoothing)){
+                    TripoSurfaceCrossings.Report skull=verifyShell(positions,shell,ids);
+                    if(skull!=null){
+                        head=frame;
+                        positions=shell;
+                        scan=new TripoSurfaceCrossings.Report(scan.original,
+                                scan.detected+skull.original+skull.detected,skull.remaining);
+                    }
+                }
+            }
         }
         int moved=0;float maximum=0;
         for(int i=0;i<positions.length;i+=3){
@@ -80,7 +114,18 @@ public final class TripoDetailRefiner {
             float move=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);if(move>1e-7f)moved++;maximum=Math.max(maximum,move);}
         MeshData finished=OfflineMeshFinisher.finish(new MeshData(positions,mesh.getNormals(),mesh.getTexCoords(),ids),false,0).mesh;
         if(head!=null&&smoothing)TripoHeadShape.shade(head,finished,offsets,incident,strength);
-        return new Result(finished,finished.getTriangleCount()-original.getTriangleCount(),moved,maximum,fitted,head);
+        return new Result(finished,finished.getTriangleCount()-original.getTriangleCount(),moved,maximum,fitted,head,scan);
+    }
+    static TripoSurfaceCrossings.Report verifyShell(float[] face,float[] shell,int[] ids){
+        // Repair the proposed surface locally. Reject the entire optional pass
+        // if one crossing, flipped triangle or excessive stretch remains.
+        TripoSurfaceCrossings.Report report=TripoSurfaceCrossings.repairShell(face,shell,ids);
+        if(!report.verified||report.remaining!=0)return null;
+        for(int t=0;t<ids.length;t+=3){
+            if((t&4095)==0)check();
+            if(!TripoHeadShape.safe(face,shell,3*ids[t],3*ids[t+1],3*ids[t+2]))return null;
+        }
+        return report;
     }
     private static boolean safeVertex(int vertex,int[] offsets,int[] incident,int[] ids,float[] before,float[] after){
         for(int at=offsets[vertex];at<offsets[vertex+1];at++){

@@ -42,7 +42,7 @@ public final class TripoSurfacePolish {
             corners[--offsets[indices[i]]] = i;
         }
         float[] p = positions, q = positions.clone(), scratch = new float[p.length], limits = new float[n];
-        final int passes = 7;
+        final int passes = 5;
         for (int pass = 0; pass < passes; pass++) {
             for (int i = 0; i < n; i++) {
                 check(i);
@@ -113,9 +113,10 @@ public final class TripoSurfacePolish {
             }
             float[] swap=p; p=q; q=pass==0?scratch:swap;
             if (pass==0) {
-                // A one-ring margin also prevents pulling the edges opposite
-                // a crease across a thin, highly folded patch.
-                pinRing(positions, p, indices, limits);
+                // Keep hard boundaries fixed. Their first ring must still be
+                // able to relax a little, otherwise a visible stair survives
+                // along every narrow triangle from tetrahedral extraction.
+                taperRing(positions, p, indices, limits);
                 System.arraycopy(positions,0,q,0,q.length);
             }
         }
@@ -150,19 +151,21 @@ public final class TripoSurfacePolish {
         return 0;
     }
 
-    private static void pinRing(float[] positions, float[] p, int[] indices, float[] limits) {
+    private static void taperRing(float[] positions, float[] p, int[] indices, float[] limits) {
         for(int i=0;i<indices.length;i+=3) {
             check(i);
             int a=indices[i],b=indices[i+1],c=indices[i+2];
             if(limits[a]==0 || limits[b]==0 || limits[c]==0) {
                 // A distinct temporary mark keeps this independent of triangle order.
-                if(limits[a]>0) limits[a]=-1;
-                if(limits[b]>0) limits[b]=-1;
-                if(limits[c]>0) limits[c]=-1;
+                if(limits[a]>0) limits[a]*=-1;
+                if(limits[b]>0) limits[b]*=-1;
+                if(limits[c]>0) limits[c]*=-1;
             }
         }
         for(int i=0;i<limits.length;i++) if(limits[i]<0) {
-            limits[i]=0;
+            // Undo the temporary mark and cap displacement at 15% of
+            // the normal limit. Restart this ring from its original sample.
+            limits[i]*=-.15f;
             int k=3*i;
             p[k]=positions[k]; p[k+1]=positions[k+1]; p[k+2]=positions[k+2];
         }

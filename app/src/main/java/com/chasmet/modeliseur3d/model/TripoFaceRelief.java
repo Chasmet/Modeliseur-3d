@@ -27,6 +27,16 @@ public final class TripoFaceRelief {
     /** A face recovered from a tighter crop is not evidence about the skull. */
     public boolean allowsHeadCompletion() { return allowHead; }
 
+    /** A few visual anchors only. Never hand the private model array to the UI. */
+    public float[] previewPoints(){
+        int[] anchors={10,234,454,33,133,362,263,1,61,291,152};
+        float[] points=new float[anchors.length*2];
+        for(int i=0;i<anchors.length;i++){
+            points[2*i]=u(anchors[i]);points[2*i+1]=v(anchors[i]);
+        }
+        return points;
+    }
+
     float u(int landmark) { return landmarks[landmark*3]; }
     float v(int landmark) { return landmarks[landmark*3+1]; }
 
