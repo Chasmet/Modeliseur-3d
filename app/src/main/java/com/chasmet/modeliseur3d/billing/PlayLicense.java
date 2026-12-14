@@ -36,6 +36,8 @@ public final class PlayLicense {
     private final BillingClient billing;
     private final Set<String> acknowledging = new HashSet<>();
     private boolean connecting;
+    private final PurchaseReconciliation reconciliation = new PurchaseReconciliation();
+    private boolean purchasePending;
     private volatile boolean owned;
     private ProductDetails product;
     private ProductDetails.OneTimePurchaseOfferDetails offer;
@@ -64,7 +66,7 @@ public final class PlayLicense {
     public String price() { return offer == null ? "" : offer.getFormattedPrice(); }
     public String status() { return app.getString(status); }
     public int statusResource() { return status; }
-    public boolean canBuy() { return !owned && product != null && offer != null && billing.isReady() && !BuildConfig.SYNC3D_BILLING_PUBLIC_KEY.isEmpty(); }
+    public boolean canBuy() { return !owned && !purchasePending && product != null && offer != null && billing.isReady() && !BuildConfig.SYNC3D_BILLING_PUBLIC_KEY.isEmpty(); }
     public void connect() {
         if (billing.isReady()) { refresh(); return; }
         if (connecting) return;
@@ -84,14 +86,18 @@ public final class PlayLicense {
     }
     public void refresh() {
         if (!billing.isReady()) { connect(); return; }
+        final long generation = reconciliation.begin();
         billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
-                (r, purchases) -> main.post(() -> reconcile(r, purchases)));
+                (r, purchases) -> main.post(() -> {
+                    if (reconciliation.accepts(generation)) reconcile(generation, r, purchases);
+                }));
         QueryProductDetailsParams.Product item = QueryProductDetailsParams.Product.newBuilder()
             .setProductId(PRODUCT).setProductType(BillingClient.ProductType.INAPP).build();
         billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder()
             .setProductList(Collections.singletonList(item)).build(), (r, data) -> main.post(() -> {
+                if (!reconciliation.accepts(generation)) return;
                 product = null; offer = null;
-                if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) return;
+                if (r.getResponseCode() != BillingClient.BillingResponseCode.OK || data == null) return;
                 for (ProductDetails p : data.getProductDetailsList()) {
                     if (!PRODUCT.equals(p.getProductId())) continue;
                     List<ProductDetails.OneTimePurchaseOfferDetails> offers = p.getOneTimePurchaseOfferDetailsList();
@@ -117,8 +123,9 @@ public final class PlayLicense {
             return s.verify(Base64.decode(p.getSignature(), Base64.DEFAULT));
         } catch (Exception e) { return false; }
     }
-    private void reconcile(BillingResult r, List<Purchase> purchases) {
-        if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+    private void reconcile(long generation, BillingResult r, List<Purchase> purchases) {
+        if (r.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) {
+            // A transport failure is not proof of revocation; keep the verified offline cache.
             status = R.string.billing_query_error; return;
         }
         Purchase confirmed = null;
@@ -136,19 +143,32 @@ public final class PlayLicense {
                     acknowledging.remove(token);
                     if (result.getResponseCode() == BillingClient.BillingResponseCode.OK)
                         main.postDelayed(this::refresh, 1500);
-                    else status = R.string.billing_pending_ack;
+                    else if (reconciliation.accepts(generation) && purchasePending && !owned)
+                        status = R.string.billing_pending_ack;
                 }));
         }
-        if (confirmed != null) {
-            owned = true;
-            cache.edit().putString("receipt", confirmed.getOriginalJson())
-                .putString("signature", confirmed.getSignature()).commit();
-            status = R.string.billing_confirmed;
-        } else if (pending || verificationFailed) {
-            status = pending ? R.string.billing_pending : R.string.billing_invalid;
-        } else {
-            owned = false; cache.edit().clear().commit();
-            status = R.string.billing_none;
+        PurchaseReconciliation.Outcome outcome = PurchaseReconciliation.evaluate(
+                true, confirmed != null, pending, verificationFailed);
+        owned = outcome.ownedAfter(owned);
+        purchasePending = outcome.pendingAfter(purchasePending);
+        if (outcome.mustClearReceipt()) cache.edit().clear().commit();
+        switch (outcome) {
+            case CONFIRMED:
+                cache.edit().putString("receipt", confirmed.getOriginalJson())
+                    .putString("signature", confirmed.getSignature()).commit();
+                status = R.string.billing_confirmed;
+                break;
+            case PENDING:
+                status = R.string.billing_pending;
+                break;
+            case INVALID:
+                status = R.string.billing_invalid;
+                break;
+            case ABSENT:
+                status = R.string.billing_none;
+                break;
+            default:
+                status = R.string.billing_query_error;
         }
     }
     public void buy(Activity activity) {

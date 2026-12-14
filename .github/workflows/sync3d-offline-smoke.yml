@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/sync3d-offline-smoke/**'
       - 'settings.gradle'
+      - 'app/src/main/java/com/chasmet/modeliseur3d/AnimationStudioActivity.java'
       - '.github/workflows/sync3d-offline-smoke.yml'
   workflow_dispatch:
 permissions:

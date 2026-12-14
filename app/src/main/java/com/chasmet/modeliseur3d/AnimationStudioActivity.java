@@ -178,7 +178,11 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 return new WebResourceResponse(MIME, null, 200, "OK",
                         Collections.singletonMap("Cache-Control", "no-store"), new FileInputStream(active.file));
             }
-            return new WebResourceResponse(type, "UTF-8", getAssets().open(url.substring(ORIGIN.length() + 1)));
+            // Use an explicit HTTP status for the intercepted local assets. This
+            // also makes the response contract observable in Android/Robolectric tests.
+            return new WebResourceResponse(type, "UTF-8", 200, "OK",
+                    Collections.singletonMap("Cache-Control", "no-store"),
+                    getAssets().open(url.substring(ORIGIN.length() + 1)));
         } catch (IOException | SecurityException e) { return forbidden(); }
     }
 

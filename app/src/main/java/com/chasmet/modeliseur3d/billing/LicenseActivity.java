@@ -182,7 +182,7 @@ public final class LicenseActivity extends AppCompatActivity {
         super.onDestroy();
     }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
-        if (PlayLicense.get(this).owned() || TrialStore.remaining(this) > 0) super.onBackPressed();
+        if (PlayLicense.get(this).owned() || ReviewAccess.active() || TrialStore.remaining(this) > 0) super.onBackPressed();
         else moveTaskToBack(true);
     }
 }
