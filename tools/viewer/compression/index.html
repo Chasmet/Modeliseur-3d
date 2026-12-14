@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self';">
+<title>Sync Compression</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;background:#f5f7fb;color:#142938;font:16px system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px}h1{font-size:23px;margin:12px 0}h2{font-size:19px;margin:0 0 8px}p{line-height:1.55;margin:9px 0}
+section{margin:16px 0;padding:16px;border:1px solid #d5e0e7;border-radius:16px;background:white}
+.hero{background:#10283d;color:white;border:0}.hero p{color:#d5e3eb}
+button{border:0;border-radius:12px;padding:13px 15px;min-height:48px;font:600 16px system-ui;color:#10283d;background:#dce8ee;cursor:pointer}
+button.primary{background:#006c61;color:white}button:disabled{opacity:.42;cursor:default}
+.actions{display:grid;grid-template-columns:1fr;gap:10px}.secondary{display:flex;gap:10px;flex-wrap:wrap}.secondary button{flex:1}
+small{display:block;color:#526570;line-height:1.5}.metric{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:10px 0}
+.metric strong{font-variant-numeric:tabular-nums}#gain{font-size:22px;color:#006658;font-weight:bold}
+#status{white-space:pre-line;overflow-wrap:anywhere}#source{overflow-wrap:anywhere}progress{width:100%;height:8px;accent-color:#006c61}
+[hidden]{display:none!important}.ok{color:#006658}.warning{color:#8b4b12}
+</style></head>
+<body><header><button id="back" aria-label="Retour">Retour</button><h1>Sync Compression</h1></header>
+<section class="hero"><h2>GLB sans perte</h2><p>Réduis le poids du fichier 3D sans supprimer de polygones ni modifier les textures, le squelette ou les animations. Traitement intégralement sur le téléphone.</p></section>
+<section><h2>1. Choisir le modèle</h2><div class="secondary"><button id="choose">Importer un GLB</button><button id="last">Dernier modèle créé</button></div><p id="source">Aucun modèle choisi.</p><small>GLB autonome, jusqu'à 64 Mio. Les formats non pris en charge sont refusés plutôt que modifiés.</small></section>
+<section><h2>2. Compression ou restauration</h2><div class="actions"><button id="compress" class="primary" disabled>Compresser sans perte</button><button id="expand" disabled>Restaurer un GLB standard</button></div><p id="status" role="status">Prêt.</p><progress id="progress" hidden></progress></section>
+<section id="result" hidden><h2>Résultat vérifié</h2><div class="metric"><span>Original</span><strong id="before"></strong></div><div class="metric"><span>Nouvelle copie</span><strong id="after"></strong></div><div id="gain"></div><small id="check"></small><div class="actions" style="margin-top:14px"><button id="save" class="primary">Enregistrer une nouvelle copie</button></div></section>
+<section><h2>Compatibilité</h2><small>Le GLB compressé utilise EXT_meshopt_compression. Il est destiné aux lecteurs compatibles Meshopt. Sync Vue et Sync Motion peuvent relire ce format. Pour un logiciel incompatible, restaure une copie GLB standard. Le fichier original n'est jamais écrasé.</small></section>
+<script src="compression.js"></script></body></html>
