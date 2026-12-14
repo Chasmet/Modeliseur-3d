@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 21
         targetSdk 34
-        versionCode 83
-        versionName '6.19.0'
+        versionCode 84
+        versionName '6.20.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -231,6 +231,9 @@ if (providers.gradleProperty('offlineSmoke').isPresent()) {
                 forkEvery = 1
                 // Desktop Conscrypt uses InetAddress reflection on Java 17. This affects tests only.
                 jvmArgs '--add-opens=java.base/java.net=ALL-UNNAMED'
+                if (System.getenv('MODELISEUR_MAVEN_MIRROR') == 'true') {
+                    systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2/'
+                }
                 testLogging { exceptionFormat = 'full' }
             }
         }
