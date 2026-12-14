@@ -49,13 +49,16 @@ public final class ManualGlbService extends Service {
         if(!src.isFile())throw new IOException("Image de travail manquante.");
         // Workshop writes replace files atomically. A hard link isolates this snapshot
         // from later replacements, without copying a large PNG on the main thread.
-        try{android.system.Os.link(src.getAbsolutePath(),dst.getAbsolutePath());}
-        catch(android.system.ErrnoException failure){
-            try(InputStream in=new FileInputStream(src);FileOutputStream out=new FileOutputStream(dst)){
-                byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.getFD().sync();
-            }
-            if(!dst.setLastModified(src.lastModified()))throw new IOException("Date du snapshot non conservée.");
+        try{
+            android.system.Os.link(src.getAbsolutePath(),dst.getAbsolutePath());
+            if(dst.isFile())return;
+        }catch(android.system.ErrnoException | UnsupportedOperationException | LinkageError failure){
+            // Old filesystem or Android test runtime without hard-link support.
         }
+        try(InputStream in=new FileInputStream(src);FileOutputStream out=new FileOutputStream(dst)){
+            byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.getFD().sync();
+        }
+        if(!dst.setLastModified(src.lastModified()))throw new IOException("Date du snapshot non conservée.");
     }
     public static synchronized String submit(Context c,JSONObject config,File[] photos,File[] cutouts,
                                                SharedPreferences original)throws Exception{
