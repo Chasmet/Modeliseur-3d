@@ -29,6 +29,7 @@ public final class ManualGlbService extends Service {
     private final AtomicBoolean cancelled=new AtomicBoolean();
     private volatile Thread runningThread;
     private volatile long lastUpdate;
+    private volatile boolean completed;
     private String job="";
     public static boolean enabled(Context c){return settings(c).getBoolean("enabled",false);}
     public static void setEnabled(Context c,boolean value){settings(c).edit().putBoolean("enabled",value).apply();}
@@ -125,8 +126,13 @@ public final class ManualGlbService extends Service {
         if(id==null||!id.matches("[a-f0-9]{32}")||!id.equals(activeId)){stopSelf();return START_NOT_STICKY;}
         if(!job.isEmpty())return START_NOT_STICKY;
         job=id;
-        startForeground(RUNNING_NOTIFICATION,notification("Préparation du calcul…",false,false));
-        worker.execute(()->runJob(id));
+        try {
+            startForeground(RUNNING_NOTIFICATION,notification("Préparation du calcul…",false,false));
+            worker.execute(()->runJob(id));
+        }catch(RuntimeException failure){
+            cleanup(this,id);settings(this).edit().putString("state","error").putString("message","Impossible de démarrer le service Android.").apply();
+            completed=true;stopSelf();
+        }
         return START_NOT_STICKY;
     }
     private Notification notification(String message,boolean finished,boolean success){
@@ -155,7 +161,7 @@ public final class ManualGlbService extends Service {
                     check();long now=SystemClock.elapsedRealtime();
                     if(now-lastUpdate<1000)return;lastUpdate=now;
                     settings(ManualGlbService.this).edit().putString("state","running").putString("message",value).apply();
-                    getSystemService(NotificationManager.class).notify(RUNNING_NOTIFICATION,notification(value,false,false));
+                    try{getSystemService(NotificationManager.class).notify(RUNNING_NOTIFICATION,notification(value,false,false));}catch(RuntimeException ignored){}
                 }
             };
             progress.check();
@@ -173,18 +179,29 @@ public final class ManualGlbService extends Service {
         finally{
             runningThread=null;
             cleanup(this,id);
-            synchronized(ManualGlbService.class){
-                settings(this).edit().putString("state",terminal).putString("message",message).putString("job",id).apply();
-                if(id.equals(activeId))activeId="";
-            }
-            stopForeground(true);
-            getSystemService(NotificationManager.class).notify(FINISHED_NOTIFICATION,notification(message,true,success));
-            stopSelf();
+            settings(this).edit().putString("state",terminal).putString("message",message).putString("job",id).apply();
+            final String resultMessage=message; final boolean resultSuccess=success;
+            completed=true;
+            new Handler(Looper.getMainLooper()).post(()->{
+                stopForeground(true);
+                try{getSystemService(NotificationManager.class).notify(FINISHED_NOTIFICATION,notification(resultMessage,true,resultSuccess));}catch(RuntimeException ignored){}
+                stopSelf();
+            });
         }
     }
     @Override public void onDestroy(){
         cancelled.set(true);
         Thread t=runningThread;if(t!=null)t.interrupt();
-        worker.shutdownNow();super.onDestroy();
+        worker.shutdownNow();
+        if(completed||t==null){
+            synchronized(ManualGlbService.class){if(job.equals(activeId))activeId="";}
+        }else{
+            // A system stop may interrupt inference; no restart and no new job until the worker exits.
+            new Thread(()->{
+                try{worker.awaitTermination(Long.MAX_VALUE,TimeUnit.MILLISECONDS);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}
+                synchronized(ManualGlbService.class){if(job.equals(activeId))activeId="";}
+            },"GLB-stop-cleanup").start();
+        }
+        super.onDestroy();
     }
 }
