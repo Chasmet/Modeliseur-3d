@@ -35,6 +35,8 @@ await context.route(base+'/**',async route=>{
   requests.push(path);await route.abort();
 });
 const page=await context.newPage();
+page.setDefaultTimeout(20000);page.setDefaultNavigationTimeout(30000);
+const watchdog=setTimeout(()=>{console.error('Browser QA exceeded its 120 second budget');browser.close().finally(()=>process.exit(1));},120000);
 page.on('pageerror',error=>errors.push(error.message));
 page.on('console',message=>{if(message.type()==='error')errors.push(message.text())});
 await page.exposeFunction('__saveNative',async encoded=>{
@@ -62,6 +64,7 @@ await page.addInitScript(({base,sourcePath,size})=>{
   };
 },{base,sourcePath,size:original.length});
 try{
+  console.log('Browser QA: import and visible viewport');
   await page.goto(base+'/compression/index.html');
   await page.locator('#choose').click();
   await page.waitForFunction(()=>!document.getElementById('compress').disabled,{},{timeout:30000});
@@ -74,6 +77,7 @@ try{
   });
   assert.ok(Math.abs(placement.canvasTop-placement.stageTop)<2&&placement.canvasBottom<=placement.stageBottom+2,'Le canvas est réellement visible dans sa zone, sans être rogné par les contrôles');
   assert.ok(placement.controlsTop>=placement.stageBottom,'Les commandes sont hors de la zone 3D');
+  console.log('Browser QA: animation playback controls');
   await page.locator('#play').click();
   await page.waitForFunction(()=>Number(document.getElementById('timeline').value)>.1);
   await page.locator('#pause').click();
@@ -86,6 +90,7 @@ try{
   await page.waitForFunction(()=>document.getElementById('play').getAttribute('aria-pressed')==='false',{},{timeout:15000});
   assert.ok(Number(await page.locator('#timeline').inputValue())>0);
   await page.locator('#stop').click();await page.locator('#loop').check();
+  console.log('Browser QA: compression and GPU recovery');
   await page.locator('#compress').click();
   await page.waitForFunction(()=>!document.getElementById('save').disabled,{},{timeout:30000});
   assert.equal(await page.locator('#view-compare').getAttribute('aria-pressed'),'true');
@@ -99,6 +104,7 @@ try{
   await page.locator('#retest').click();
   await page.waitForFunction(()=>!document.getElementById('save').disabled,{},{timeout:30000});
   await page.locator('#skeleton').click();assert.equal(await page.locator('#skeleton').getAttribute('aria-pressed'),'true');
+  console.log('Browser QA: visible camera rendering');
   await page.locator('#play').click();
   await page.waitForFunction(()=>Number(document.getElementById('timeline').value)>.1);
   await page.locator('#pause').click();
@@ -115,6 +121,7 @@ try{
   // Compact visual evidence can be read from CI logs without authenticating a separate artifact download.
   console.log('COMPRESSION_PREVIEW_PNG '+(await page.locator('#preview-panel').screenshot()).toString('base64'));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'pas de débordement horizontal');
+  console.log('Browser QA: settings and export readback');
   await page.locator('#effort').selectOption('balanced');assert.equal(await page.locator('#save').isDisabled(),true);
   await page.locator('#compress').click();
   await page.waitForFunction(()=>!document.getElementById('save').disabled,{},{timeout:30000});
@@ -128,6 +135,7 @@ try{
   assert.equal(nativeReadbacks,2);
   await page.locator('#retest').click();
   await page.waitForFunction(()=>!document.getElementById('save').disabled,{},{timeout:30000});
+  console.log('Browser QA: damaged export must fail');
   // The actual saved-file recheck must reject a deleted animation, not just compare counts shown by the UI.
   const raw=readGlb(original),doc=JSON.parse(JSON.stringify(raw.doc));doc.animations.pop();
   const json=Buffer.from(JSON.stringify(doc)),meta=Math.ceil(json.length/4)*4,bin=Math.ceil(raw.bin.length/4)*4;
@@ -148,4 +156,4 @@ try{
   console.error('État UI:',await page.locator('#status').textContent());
   console.error('Bilan:',await page.locator('#checks').innerText());
   console.error('Erreurs navigateur:',errors);await page.screenshot({path:resolve(evidence,'failure.png'),fullPage:true});throw error;
-}finally{await browser.close()}
+}finally{clearTimeout(watchdog);await browser.close()}
