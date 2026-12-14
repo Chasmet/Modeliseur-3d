@@ -20,6 +20,8 @@ public final class StudioHubActivity extends AppCompatActivity {
                 startActivity(new Intent(this, HomeActivity.class)));
         findViewById(R.id.hubAnimate).setOnClickListener(v ->
                 startActivity(new Intent(this, AnimationStudioActivity.class)));
+        findViewById(R.id.hubCompress).setOnClickListener(v ->
+                startActivity(new Intent(this, CompressionActivity.class)));
         findViewById(R.id.hubSettings).setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
     }

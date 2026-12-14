@@ -5,6 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {sampleBody,make,measureSupport,attach,parkInstance} from './pipeline.js';
 import {parkMenu,slots} from './park.js';
 import {inspect,writeGLB,staticCopy} from './codec.js';
+import {compressGlb,expandGlb} from '../lossless-glb.js';
 import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile,treeClips,isBiped,isMarine,isMechanical,groundDemo} from './profiles.js';
 import {buildPicker,orientationHint} from './picker.js';
 import {editSeries,readSeries} from './combat.js';
@@ -360,7 +361,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     let profile=preferred??project?.profile??'human';
     const fixture=demo?sampleBody(profile):null;
     let m=r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
-      inspect(demo?fixture.buffer:await input());
+      inspect(demo?fixture.buffer:(await expandGlb(await input())).buffer);
     if(key!==pending)return;
     if(!redo&&!demo&&!r){
       // A tagged GLB restores its actual body type. A static mesh always
@@ -569,12 +570,23 @@ function exportBuffer(p){
     throw new Error('Fichier incomplet. Export annulé.');
   return buffer
 }
+let compressionSummary='';
 async function generate(){
   if(!project||!selection.size||recovery)return;
   stopQueue();pause();notice();busy('Génération des mouvements…','Sync Export');await nextPaint();
   try{
-    const bytes=exportBuffer(project);
-    const file=project.name.replace(/[^a-zA-Z0-9._ -]/g,'-').slice(0,64)+'-anime.glb';
+    let bytes=exportBuffer(project);
+    let file=project.name.replace(/[^a-zA-Z0-9._ -]/g,'-').slice(0,64)+'-anime.glb';
+    compressionSummary='';
+    if($('lossless').checked){
+      busy('Compression sans perte et vérification…','Sync Compression');await nextPaint();
+      const result=await compressGlb(bytes);
+      if(result.bytes){
+        bytes=result.bytes;
+        file=file.replace(/\.glb$/i,'-compresse.glb');
+        compressionSummary=' · '+num(result.originalBytes/1e6)+' → '+num(result.compressedBytes/1e6)+' Mo, données vérifiées';
+      }else compressionSummary=' · '+result.reason+' GLB standard conservé.';
+    }
     forgetURL();
     if(native){
       busy('Préparation de la copie…','Sync Export');await nextPaint();
@@ -591,7 +603,7 @@ async function generate(){
     }else{
       const a=$('download');url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
       a.href=url;a.download=file;a.hidden=false;a.click();busy();
-      notice('Copie prête · '+file+' · '+num(bytes.byteLength/1e6)+' Mo',true)
+      notice('Copie prête · '+file+' · '+num(bytes.byteLength/1e6)+' Mo'+compressionSummary,true)
     }
   }catch(e){native?.cancel();busy();error(e)}
 }
@@ -676,7 +688,7 @@ function startUI(){
 }
 window.studioPause=()=>{frozen=true;stopQueue();pause();controller?.pause()};
 window.studioResume=()=>{frozen=false;controller?.resume();draw()};
-window.studioSaved=(ok,text)=>{busy();notice(text,ok)};
+window.studioSaved=(ok,text)=>{busy();notice(text+(ok?compressionSummary:''),ok);compressionSummary=''};
 window.studioMessage=message=>{busy();notice(message)};
 window.studioBack=()=>{
   if(cancelSeries){cancelSeries();return true}

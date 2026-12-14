@@ -31,3 +31,8 @@ signing-encrypted.json
 /app/src/main/assets/studio/studio.js
 /app/src/main/assets/studio/studio.css
 /app/src/main/assets/studio/index.html
+
+/app/src/main/assets/compression/*.js
+/app/src/main/assets/compression/index.html
+/app/src/main/assets/licenses/gltf-validator.txt
+/app/src/main/assets/licenses/meshoptimizer-MIT.txt

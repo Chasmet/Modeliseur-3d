@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#112b3b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; connect-src 'self' blob: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src blob: data:; connect-src 'self' blob: data:">
 <title>Sync Motion · Sync 3D</title>
 <link rel="stylesheet" href="studio.css">
 </head>
@@ -63,6 +63,8 @@
     </div>
     <footer>
       <label id="keepRow" hidden><input type="checkbox" id="keep">Garder aussi les autres animations du fichier</label>
+      <label><input type="checkbox" id="lossless">Compresser la copie GLB sans perte (Meshopt)</label>
+      <p class="sub">Les textures, triangles, os et mouvements restent identiques. Désactive cette option pour un lecteur sans Meshopt.</p>
       <div class="row">
         <button id="sequence" class="soft" aria-pressed="false">Lire la liste</button>
         <button class="primary" id="choose" disabled>Exporter le GLB</button>
