@@ -107,9 +107,9 @@ public final class CompressionActivity extends AppCompatActivity {
     private WebResourceResponse resource(String url){
         if(closed)return blocked();
         try{
-            if(PAGE.equals(url))return new WebResourceResponse("text/html","UTF-8",getAssets().open("compression/index.html"));
-            if((ORIGIN+"/compression/compression.js").equals(url))return new WebResourceResponse("application/javascript","UTF-8",getAssets().open("compression/compression.js"));
-            if((ORIGIN+"/compression/compression-worker.js").equals(url))return new WebResourceResponse("application/javascript","UTF-8",getAssets().open("compression/compression-worker.js"));
+            if(PAGE.equals(url))return asset("compression/index.html","text/html");
+            if((ORIGIN+"/compression/compression.js").equals(url))return asset("compression/compression.js","application/javascript");
+            if((ORIGIN+"/compression/compression-worker.js").equals(url))return asset("compression/compression-worker.js","application/javascript");
             Source active=source;
             if(active!=null&&active.url.equals(url))
                 return new WebResourceResponse(MIME,null,200,"OK",java.util.Collections.singletonMap("Cache-Control","no-store"),new FileInputStream(active.file));
@@ -118,6 +118,10 @@ public final class CompressionActivity extends AppCompatActivity {
                 return new WebResourceResponse(MIME,null,200,"OK",java.util.Collections.singletonMap("Cache-Control","no-store"),new FileInputStream(saved.file));
         }catch(IOException|SecurityException ignored){}
         return blocked();
+    }
+    private WebResourceResponse asset(String path,String mime)throws IOException{
+        return new WebResourceResponse(mime,"UTF-8",200,"OK",
+                java.util.Collections.singletonMap("Cache-Control","no-store"),getAssets().open(path));
     }
     private static WebResourceResponse blocked(){return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",null,new ByteArrayInputStream(new byte[0]));}
     private static boolean document(Uri u){return u!=null&&"content".equals(u.getScheme())&&u.getAuthority()!=null;}
