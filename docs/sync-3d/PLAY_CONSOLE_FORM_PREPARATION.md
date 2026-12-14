@@ -44,7 +44,15 @@ Ticket Google Play policies envoyé, statut Pending confirmé dans Console. Rép
 Le 14 décembre 2026, la fiche a été créée : https://play.google.com/console/u/0/developers/6943961586606925576/app/4974135336550533686/app-dashboard . Tableau de bord relu via CHK Browser Local 3 : 0/12 formalités initiales complétées ; les rubriques initiales sont visibles, production et pistes élargies encore verrouillées. Aucun formulaire n'a été enregistré ou AAB importé lors de cette vérification. La réponse Google a été rapportée : pas de prévalidation, soumission possible, exigences de prévention du contenu interdit et de signalement IA intégré, examen pouvant prendre sept jours ; elle n'est pas une approbation.
 Préflight sources 49159274316 réussi. Simulation Android 49159274383 en échec avant tests (résolution de kotlin-stdlib-jdk8:2.1.0 par Gradle) ; pas de test réel ni de validation de navigation revendiqués.
 
-## Sources Google officielles
+## 6. Reprise opérationnelle nocturne
+- Continuer uniquement sur `work/sync3d-play`, candidat 6.19.0 (83), avec l'essai 24 h et l'achat à vie 15,99 € France, `sync3d_lifetime` / `lifetime`. La version personnelle 6.22.0 (86), package distinct, ne doit pas être fusionnée ou modifiée.
+- Priorité : implémenter et vérifier un signalement depuis l'application, avec réception effective par le développeur et traitement/modération. Le simple lien externe ou bouton factice ne suffit pas. Prévenir les contenus interdits et réviser confidentialité/Data safety en fonction du flux réel ; ne pas supposer que le calcul local est exempté. Voir https://support.google.com/googleplay/android-developer/answer/13985936 .
+- Visuels : utiliser les captures réelles de la variante publique ; vérifier l'étiquetage applicable aux assets IA lors de leur import sur Play Console : https://support.google.com/googleplay/android-developer/answer/17262077 .
+- La branche publique est relue ; le verrou `bundleRelease`/`assembleRelease` est toujours actif. Ne pas lever sans traiter les préconditions. Aucune signature de production, transaction réelle ou soumission n'est prouvée.
+- Les formulaires accessibles sont : confidentialité, accès, publicité, classification, audience, sécurité des données, administration publique, finance, santé, statut de commerçant, catégorie/contact, fiche commerciale. Compléter uniquement les réponses vérifiables. L'interface a été ouverte mais la navigation vers la confidentialité n'a pas encore été confirmée (clic CHK non confirmé, page relue inchangée). Ne pas créer de nouvelle fiche.
+- Relances planifiées jusqu'au 15 décembre à 06h00, heure de Paris. Relire le statut réel et éviter doublons ; documenter chaque action et ses preuves dans ce dossier. Si Google affiche un examen en cours, ne pas resoumettre.
+
+## 7. Sources Google officielles
 https://support.google.com/googleplay/android-developer/answer/9859152
 https://support.google.com/googleplay/android-developer/answer/9859455
 https://support.google.com/googleplay/android-developer/answer/10787469
