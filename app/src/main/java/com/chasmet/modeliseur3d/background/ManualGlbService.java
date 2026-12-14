@@ -43,7 +43,7 @@ public final class ManualGlbService extends Service {
         }
         return p.getString("message","");
     }
-    private static File folder(Context c,String id){return new File(c.getFilesDir(),"manual_glb_jobs/"+id);}
+    private static File folder(Context c,String id){return new File(c.getNoBackupFilesDir(),"manual_glb_jobs/"+id);}
     private static String key(String name,int i){return name+(i==0?"":"_"+i);}
     private static void snapshot(File src,File dst)throws IOException{
         if(!src.isFile())throw new IOException("Image de travail manquante.");
@@ -62,14 +62,14 @@ public final class ManualGlbService extends Service {
         if(!enabled(c))throw new IOException("Mode arrière-plan désactivé.");
         if(active())throw new IOException("Une génération arrière-plan est déjà en cours.");
         // A killed process leaves only private scratch files; clean them before a new job.
-        File jobs=new File(c.getFilesDir(),"manual_glb_jobs");File[] stale=jobs.listFiles();
+        File jobs=new File(c.getNoBackupFilesDir(),"manual_glb_jobs");File[] stale=jobs.listFiles();
         if(stale!=null)for(File old:stale)if(old.isDirectory()&&old.getName().matches("[a-f0-9]{32}"))cleanup(c,old.getName());
         if(photos.length!=cutouts.length||photos.length!=(config.getBoolean("multiple")?4:1))
             throw new IOException("Nombre de vues incohérent.");
         String id=UUID.randomUUID().toString().replace("-","");
         File dir=folder(c,id);
         if(!dir.mkdirs())throw new IOException("Stockage du calcul indisponible.");
-        SharedPreferences jobPrefs=c.getSharedPreferences("manual_glb_"+id,MODE_PRIVATE);
+        SharedPreferences jobPrefs=c.getSharedPreferences("manual_glb_job",MODE_PRIVATE);
         try {
             SharedPreferences.Editor copy=jobPrefs.edit();
             for(int i=0;i<photos.length;i++){
@@ -114,7 +114,7 @@ public final class ManualGlbService extends Service {
     private static void cleanup(Context c,String id){
         if(!id.matches("[a-f0-9]{32}"))return;
         deleteScratch(folder(c,id));
-        c.getSharedPreferences("manual_glb_"+id,MODE_PRIVATE).edit().clear().commit();
+        c.getSharedPreferences("manual_glb_job",MODE_PRIVATE).edit().clear().commit();
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public void onCreate(){
@@ -182,6 +182,7 @@ public final class ManualGlbService extends Service {
             }
             File result=new ManualGlbPipeline(this,folder(this,id),id,config.getInt("inputLimit"),progress).generate(config);
             success=result.isFile();terminal=success?"done":"error";message=success?"GLB enregistré. Appuie pour ouvrir le modèle.":"GLB introuvable.";
+            if(success){String notice=getSharedPreferences("manual_glb_job",MODE_PRIVATE).getString("finishNotice","");if(!notice.isEmpty())message+=" "+notice.trim();}
         }catch(CancellationException e){terminal="cancelled";message="Calcul arrêté. Modèles précédents conservés.";}
         catch(OutOfMemoryError e){message="Mémoire insuffisante. Réessaie avec un détail plus léger.";DiagnosticLog.record("ERREUR",message,e);}
         catch(Exception e){message=e.getMessage()==null?"Calcul impossible.":e.getMessage();DiagnosticLog.record("ERREUR","Calcul arrière-plan",e);}
