@@ -86,6 +86,12 @@ try{
   assert.ok((await page.locator('#checks').innerText()).includes('conserv'));
   assert.equal(await page.locator('#checks .fail').count(),0);
   assert.equal(await page.locator('#clips option').count(),3);
+  // A lost GPU context must invalidate the result; only recreating and rendering a fresh viewer may recover it.
+  await page.evaluate(()=>document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await page.waitForFunction(()=>document.getElementById('save').disabled);
+  assert.ok(await page.locator('#checks .fail').count()>0);
+  await page.locator('#retest').click();
+  await page.waitForFunction(()=>!document.getElementById('save').disabled,{},{timeout:30000});
   await page.locator('#skeleton').click();assert.equal(await page.locator('#skeleton').getAttribute('aria-pressed'),'true');
   await page.locator('#play').click();
   await page.waitForFunction(()=>Number(document.getElementById('timeline').value)>.1);

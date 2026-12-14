@@ -262,6 +262,8 @@ $('save').onclick=async()=>{
   if(!output?.verified||busy||settingsDirty||!rendererHealthy)return;
   setBusy(true);preview?.pause();
   try{
+    await preview.ensureRendered();
+    if(!rendererHealthy||!preview.healthy)throw new Error('Le rendu 3D doit être rétabli avant l’export.');
     const {bytes,name}=output;message('Préparation de la copie validée…');await paint();
     if(!native.begin(name,bytes.byteLength))throw new Error('Impossible de préparer la copie.');
     for(let i=0;i<bytes.length;i+=131072){

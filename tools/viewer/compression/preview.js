@@ -285,12 +285,14 @@ export class CompressionPreview{
     this.container=container;this.onStatus=onStatus;this.onTime=onTime;this.onError=onError;
     this.models={original:null,candidate:null};this.view='original';this.animation=-1;this.time=0;
     this.playing=false;this.loop=true;this.speed=1;this.stopped=true;this.active=true;this.disposed=false;
+    this.contextLost=false;this.gpuFailure=null;
     this.generation=0;this.candidateGeneration=0;this.frame=0;this.lastFrame=0;this.lastTimeEvent=0;
     this.userMoved=false;this.center=new THREE.Vector3();this.radius=1;this.skeletonVisible=false;
     this.camera=new THREE.PerspectiveCamera(40,1,.001,1000);
     this.camera.position.set(2,1.3,3);
     this.renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
     this.renderer.autoClear=false;
+    this.renderer.debug.onShaderError=()=>this._failRenderer(new Error('Un matériau ne peut pas être rendu correctement par le lecteur 3D. Recrée le lecteur avant de relancer le test.'));
     const canvas=this.renderer.domElement;
     canvas.style.cssText='display:block;width:100%;height:100%;touch-action:none;';
     canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Aperçu 3D : faire glisser pour tourner, pincer pour zoomer, deux doigts pour déplacer.');
@@ -301,8 +303,13 @@ export class CompressionPreview{
     this._start=()=>{this.userMoved=true;this._requestFrame()};
     this._visibility=()=>{this.lastFrame=0;this._requestFrame()};
     this._resize=()=>this.resize();
-    this._contextLost=event=>{event.preventDefault();this.pause();this.onError(new Error('Le contexte 3D a été interrompu. Recharge le modèle pour le tester.'))};
-    this._contextRestored=()=>{this.onStatus('Contexte 3D rétabli.');this._requestFrame()};
+    this._contextLost=event=>{
+      event.preventDefault();this.contextLost=true;
+      this._failRenderer(new Error('Le contexte 3D a été perdu. Recrée le lecteur et relance le test avant tout export.'));
+    };
+    // A restoration event alone cannot establish that textures, shaders and
+    // animation buffers are usable again. Only a fresh reader may validate them.
+    this._contextRestored=()=>this.onStatus('Contexte 3D rétabli, mais lecteur à recréer avant de relancer la vérification.');
     canvas.addEventListener('webglcontextlost',this._contextLost);
     canvas.addEventListener('webglcontextrestored',this._contextRestored);
     this.controls.addEventListener('change',this._change);this.controls.addEventListener('start',this._start);
@@ -312,6 +319,7 @@ export class CompressionPreview{
   }
 
   async _load(bytes,label,isCurrent){
+    this._assertHealthy();
     const data=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes),parsed=readGlb(data);
     const imageBudget=inspectPreviewTextures(parsed);
     const textureErrors=[],manager=new THREE.LoadingManager();
@@ -364,6 +372,10 @@ export class CompressionPreview{
       record.mixer=new THREE.AnimationMixer(root);record.report=report;
       record.defaultScene=gltf.scene;world.add(root);
       this._makeSkeletons(record);
+      await this._renderProbe(record,isCurrent);
+      if(!isCurrent())throw aborted();
+      report.checks.push(setStatus('runtime-gpu','pass','Rendu WebGL exécuté',
+        'Un rendu réel du modèle et une relecture du tampon GPU ont abouti sans erreur WebGL.'));
       return record;
     }catch(error){
       if(record)disposeModel(record);
@@ -373,12 +385,14 @@ export class CompressionPreview{
   }
 
   async loadOriginal(bytes){
-    check(!this.disposed,'Lecteur fermé.');
+    this._assertHealthy();
     const generation=++this.generation;this.clearCandidate();
     this.pause();disposeModel(this.models.original);this.models.original=null;
     this.animation=-1;this.time=0;this.stopped=true;this.view='original';
     this.onStatus('Chargement de l’original…');this._requestFrame();
     const record=await this._load(bytes,'Original',()=>!this.disposed&&generation===this.generation);
+    if(this.disposed||generation!==this.generation){disposeModel(record);throw aborted();}
+    try{this._assertHealthy();}catch(error){disposeModel(record);throw error;}
     this.models.original=record;this.animation=record.gltf.animations.length?0:-1;
     this.resize();this.resetCamera();this._emitTime();
     this.onStatus(record.report.ok?'Original prêt à tester.':'Original chargé avec des erreurs de lecture.');
@@ -386,11 +400,13 @@ export class CompressionPreview{
   }
 
   async loadCandidate(bytes){
-    check(!this.disposed&&this.models.original,'Charge d’abord le modèle original.');
+    this._assertHealthy();check(this.models.original,'Charge d’abord le modèle original.');
     const generation=this.generation,candidateGeneration=++this.candidateGeneration;
     this.pause();disposeModel(this.models.candidate);this.models.candidate=null;
     this.onStatus('Chargement de la copie…');
     const record=await this._load(bytes,'Copie',()=>!this.disposed&&generation===this.generation&&candidateGeneration===this.candidateGeneration);
+    if(this.disposed||generation!==this.generation||candidateGeneration!==this.candidateGeneration){disposeModel(record);throw aborted();}
+    try{this._assertHealthy();}catch(error){disposeModel(record);throw error;}
     this.models.candidate=record;
     const original=this.models.original.gltf.animations,candidate=record.gltf.animations;
     const same=original.length===candidate.length&&original.every((clip,i)=>
@@ -408,6 +424,60 @@ export class CompressionPreview{
     this.candidateGeneration++;disposeModel(this.models.candidate);this.models.candidate=null;
     if(this.view!=='original'){this.view='original';this.resize();}
     this._requestFrame();
+  }
+
+  get healthy(){return !this.disposed&&!this.contextLost&&!this.gpuFailure&&!this.renderer.getContext().isContextLost();}
+
+  _failRenderer(error){
+    if(this.disposed)return;
+    const first=!this.gpuFailure;
+    this.gpuFailure??=error instanceof Error?error:new Error(String(error));
+    this.playing=false;this.lastFrame=0;
+    if(this.frame){cancelAnimationFrame(this.frame);this.frame=0;}
+    if(first){this.generation++;this.candidateGeneration++;this._emitTime();this.onError(this.gpuFailure);}
+  }
+
+  _assertHealthy(){
+    check(!this.disposed,'Lecteur fermé.');
+    if(!this.healthy){
+      this._failRenderer(this.gpuFailure??new Error('Le contexte 3D est indisponible. Recrée le lecteur et relance la vérification.'));
+      throw this.gpuFailure;
+    }
+  }
+
+  async _renderProbe(record,isCurrent=()=>!this.disposed){
+    this._assertHealthy();if(!isCurrent())throw aborted();
+    const renderer=this.renderer,gl=renderer.getContext();
+    const target=new THREE.WebGLRenderTarget(32,32);
+    const previousTarget=renderer.getRenderTarget(),previousViewport=renderer.getViewport(new THREE.Vector4());
+    const previousScissor=renderer.getScissor(new THREE.Vector4()),previousScissorTest=renderer.getScissorTest();
+    const previousColor=renderer.getClearColor(new THREE.Color()),previousAlpha=renderer.getClearAlpha();
+    try{
+      check(gl.getError()===gl.NO_ERROR,'Le lecteur 3D a signalé une erreur GPU avant le test.');
+      renderer.setRenderTarget(target);renderer.setScissorTest(false);renderer.setViewport(0,0,32,32);
+      renderer.clear();record.root.updateMatrixWorld(true);renderer.render(record.world,this.camera);
+      this._assertHealthy();
+      // readPixels completes actual GPU work: merely evaluating poses on the CPU
+      // or receiving a restored-context event cannot satisfy this check.
+      renderer.readRenderTargetPixels(target,16,16,1,1,new Uint8Array(4));
+      check(gl.getError()===gl.NO_ERROR,'Le rendu ou la relecture GPU du modèle a échoué.');
+      this._assertHealthy();
+    }catch(error){this._failRenderer(error);throw error;}
+    finally{
+      renderer.setRenderTarget(previousTarget);renderer.setViewport(previousViewport);
+      renderer.setScissor(previousScissor);renderer.setScissorTest(previousScissorTest);
+      renderer.setClearColor(previousColor,previousAlpha);target.dispose();
+    }
+    await nextTask();
+    this._assertHealthy();if(!isCurrent())throw aborted();
+  }
+
+  async ensureRendered(){
+    this._assertHealthy();check(this.models.original,'Aucun modèle chargé dans le lecteur.');
+    const generation=this.generation,candidateGeneration=this.candidateGeneration;
+    const isCurrent=()=>!this.disposed&&generation===this.generation&&candidateGeneration===this.candidateGeneration;
+    for(const record of Object.values(this.models))if(record)await this._renderProbe(record,isCurrent);
+    this._assertHealthy();return true;
   }
 
   setView(view){
@@ -496,7 +566,7 @@ export class CompressionPreview{
   }
 
   resize(){
-    if(this.disposed)return;
+    if(!this.healthy)return;
     const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);
     this.width=w;this.height=h;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1500000/(w*h))));
@@ -509,10 +579,10 @@ export class CompressionPreview{
     if(this.disposed)return;
     this.onTime({time:this.time,duration:this.duration,playing:this.playing,animation:this.animation,index:this.animation,view:this.view,stopped:this.stopped});
   }
-  _requestFrame(){if(!this.disposed&&this.active&&!document.hidden&&!this.frame)this.frame=requestAnimationFrame(now=>this._draw(now))}
+  _requestFrame(){if(this.healthy&&this.active&&!document.hidden&&!this.frame)this.frame=requestAnimationFrame(now=>this._draw(now))}
   _draw(now){
     this.frame=0;
-    if(this.disposed||!this.active||document.hidden){this.lastFrame=0;return;}
+    if(!this.healthy||!this.active||document.hidden){this.lastFrame=0;return;}
     try{
       if(this.playing){
         const delta=this.lastFrame?Math.min((now-this.lastFrame)/1000,.1):0;
@@ -539,7 +609,9 @@ export class CompressionPreview{
       this.renderer.setScissorTest(false);
       if(now-this.lastTimeEvent>100||!this.playing){this.lastTimeEvent=now;this._emitTime();}
       if(this.playing||moved)this._requestFrame();else this.lastFrame=0;
-    }catch(error){this.playing=false;this.lastFrame=0;this._emitTime();this.onError(error instanceof Error?error:new Error(String(error)))}
+      this._assertHealthy();
+      check(this.renderer.getContext().getError()===this.renderer.getContext().NO_ERROR,'Erreur GPU pendant la lecture du modèle.');
+    }catch(error){this._failRenderer(error);}
   }
 
   setActive(value){
