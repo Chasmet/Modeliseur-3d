@@ -4,6 +4,7 @@ on:
     branches: [work/sync3d-play]
     paths:
       - 'tools/sync3d-offline-smoke/**'
+      - 'settings.gradle'
       - '.github/workflows/sync3d-offline-smoke.yml'
   workflow_dispatch:
 permissions:

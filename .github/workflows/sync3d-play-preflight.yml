@@ -32,6 +32,8 @@ jobs:
           grep -Fq "targetSdk 36" app/build.gradle
           grep -Fq 'android:name=".billing.PlayApplication"' app/src/main/AndroidManifest.xml
           ! grep -Fq 'REQUEST_INSTALL_PACKAGES' app/src/main/AndroidManifest.xml
+      - name: Test private reporting receiver locally (not production)
+        run: cd tools/sync3d-reporting && python3 -m unittest -v
       - name: Test studio and build offline WebView assets
         run: |
           npm ci --prefix tools/viewer --ignore-scripts

@@ -1,0 +1,169 @@
+"""Sync3D report intake; local implementation, not a deployed service.
+
+Only text metadata is accepted. No image, GLB, purchase token or device ID.
+Expose behind a dedicated TLS reverse proxy, never expose the SQLite file.
+"""
+import argparse
+import hashlib
+import hmac
+import json
+import os
+import sqlite3
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager
+
+CATEGORIES = frozenset({'child_safety','sexual_content','violence','deception','hate','other'})
+SURFACES = frozenset({'photo','fusion','relief','profiles','retouch','other'})
+MAX_BODY = 4096
+MAX_COMMENT = 500
+
+class InvalidReport(ValueError):
+    pass
+
+
+def parse_report(data):
+    try:
+        obj = json.loads(data)
+    except (ValueError, UnicodeError) as exc:
+        raise InvalidReport('invalid_json') from exc
+    fields = {'report_id','category','surface','comment','app_version'}
+    if not isinstance(obj, dict) or set(obj) != fields or not all(isinstance(v,str) for v in obj.values()):
+        raise InvalidReport('invalid_fields')
+    try:
+        report_id = str(uuid.UUID(obj['report_id']))
+        if report_id != obj['report_id'] or uuid.UUID(report_id).version != 4:
+            raise ValueError()
+    except ValueError as exc:
+        raise InvalidReport('invalid_id') from exc
+    if obj['category'] not in CATEGORIES or obj['surface'] not in SURFACES:
+        raise InvalidReport('invalid_category_or_surface')
+    if len(obj['comment']) > MAX_COMMENT or any(ord(c)<32 and c not in '\n\t' for c in obj['comment']):
+        raise InvalidReport('invalid_comment')
+    if not 1 <= len(obj['app_version']) <= 24 or not all(c in '0123456789.' for c in obj['app_version']):
+        raise InvalidReport('invalid_version')
+    return obj
+
+
+class Inbox:
+    def __init__(self, path):
+        self.path = path
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        os.close(fd)
+        if os.name == 'posix' and os.stat(path).st_mode & 0o077:
+            raise RuntimeError('Inbox must be private (mode 0600)')
+        with self.connect() as db:
+            db.executescript('''CREATE TABLE IF NOT EXISTS reports (
+                id TEXT PRIMARY KEY, category TEXT NOT NULL, surface TEXT NOT NULL,
+                comment TEXT NOT NULL, app_version TEXT NOT NULL, received INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending', moderator_note TEXT NOT NULL DEFAULT '');
+                CREATE TABLE IF NOT EXISTS rate (bucket TEXT NOT NULL, received INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS rate_received ON rate(received);''')
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+    def accept(self, report, bucket, now):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            previous = db.execute('SELECT category,surface,comment,app_version FROM reports WHERE id=?',(report['report_id'],)).fetchone()
+            payload = tuple(report[k] for k in ('category','surface','comment','app_version'))
+            if previous is not None:
+                return 200 if previous == payload else 409
+            db.execute('DELETE FROM rate WHERE received<?',(now-3600,))
+            if db.execute('SELECT COUNT(*) FROM rate WHERE bucket=?',(bucket,)).fetchone()[0] >= 10 or db.execute('SELECT COUNT(*) FROM rate').fetchone()[0] >= 300:
+                return 429
+            db.execute('INSERT INTO reports(id,category,surface,comment,app_version,received) VALUES(?,?,?,?,?,?)',(report['report_id'],*payload,now))
+            db.execute('INSERT INTO rate VALUES(?,?)',(bucket,now))
+            return 201
+    def list_pending(self):
+        with self.connect() as db:
+            db.row_factory=sqlite3.Row
+            return [dict(row) for row in db.execute("SELECT id,category,surface,comment,app_version,received FROM reports WHERE status='pending' ORDER BY received LIMIT 100")]
+    def resolve(self, report_id, status, note):
+        if status not in {'reviewed','action_required','dismissed'} or not 1 <= len(note) <= 1000:
+            raise ValueError('invalid review decision')
+        with self.connect() as db:
+            return db.execute('UPDATE reports SET status=?,moderator_note=? WHERE id=?',(status,note,report_id)).rowcount==1
+    def purge(self, before):
+        with self.connect() as db:
+            # Never silently remove pending evidence. Review those reports first.
+            return db.execute("DELETE FROM reports WHERE received<? AND status!='pending'",(before,)).rowcount
+
+
+def handler(inbox, rate_secret):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass  # do not log source IP/report content to stdout
+        def reply(self, status, payload):
+            encoded=json.dumps(payload,separators=(',',':')).encode('utf-8')
+            self.send_response(status)
+            self.send_header('Content-Type','application/json; charset=utf-8')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Length',str(len(encoded)))
+            self.send_header('Connection','close')
+            self.end_headers()
+            self.wfile.write(encoded)
+        def do_GET(self):
+            self.reply(404,{'error':'not_found'})
+        def do_POST(self):
+            if self.path != '/v1/sync3d/reports':
+                return self.reply(404,{'error':'not_found'})
+            if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
+                return self.reply(415,{'error':'unsupported_content_type'})
+            try:
+                length=int(self.headers.get('Content-Length',''))
+            except ValueError:
+                return self.reply(411,{'error':'length_required'})
+            if not 0 < length <= MAX_BODY:
+                return self.reply(413,{'error':'invalid_size'})
+            self.connection.settimeout(8)
+            try:
+                data=self.rfile.read(length)
+                if len(data)!=length:
+                    return self.reply(400,{'error':'incomplete_body'})
+                report=parse_report(data)
+            except (InvalidReport, TimeoutError) as exc:
+                return self.reply(400,{'error':str(exc) if isinstance(exc,InvalidReport) else 'timeout'})
+            now=int(time.time())
+            # Only trust socket peer (not arbitrary X-Forwarded-For). TLS proxy
+            # must implement its own per-IP rate limit before reaching this app.
+            bucket=hmac.new(rate_secret, (str(now//86400)+':'+self.client_address[0]).encode(),hashlib.sha256).hexdigest()
+            try:
+                status=inbox.accept(report,bucket,now)
+            except sqlite3.Error:
+                return self.reply(503,{'error':'temporarily_unavailable'})
+            if status in (200,201):
+                return self.reply(status,{'report_id':report['report_id'],'status':'received'})
+            return self.reply(status,{'error':'rate_limited' if status==429 else 'id_conflict'})
+    return Handler
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--db',required=True)
+    sub=parser.add_subparsers(dest='command',required=True)
+    serve=sub.add_parser('serve'); serve.add_argument('--port',type=int,default=8091)
+    sub.add_parser('pending')
+    resolve=sub.add_parser('resolve'); resolve.add_argument('report_id'); resolve.add_argument('status'); resolve.add_argument('note')
+    purge=sub.add_parser('purge-reviewed'); purge.add_argument('--days',type=int,required=True)
+    args=parser.parse_args(); inbox=Inbox(args.db)
+    if args.command=='serve':
+        secret=os.environ.get('SYNC3D_REPORT_RATE_SECRET','').encode()
+        if len(secret)<32: raise SystemExit('Configure a private rate secret of at least 32 bytes')
+        ThreadingHTTPServer(('127.0.0.1',args.port),handler(inbox,secret)).serve_forever()
+    elif args.command=='pending':
+        print(json.dumps(inbox.list_pending(),ensure_ascii=False,indent=2))
+    elif args.command=='resolve':
+        if not inbox.resolve(args.report_id,args.status,args.note): raise SystemExit('Report not found')
+    else:
+        if args.days<1: raise SystemExit('days must be positive')
+        print(inbox.purge(int(time.time())-args.days*86400))
+
+if __name__=='__main__':
+    main()
