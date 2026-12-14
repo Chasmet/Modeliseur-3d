@@ -68,6 +68,12 @@ try{
   assert.equal(await page.locator('#clips option').count(),3);
   assert.equal(await page.locator('#save').isDisabled(),true);
   assert.equal(await page.locator('canvas').count(),1);
+  const placement=await page.evaluate(()=>{
+    const canvas=document.querySelector('canvas').getBoundingClientRect(),stage=document.getElementById('stage').getBoundingClientRect(),controls=document.querySelector('.viewer-controls').getBoundingClientRect();
+    return {canvasTop:canvas.top,canvasBottom:canvas.bottom,stageTop:stage.top,stageBottom:stage.bottom,controlsTop:controls.top};
+  });
+  assert.ok(Math.abs(placement.canvasTop-placement.stageTop)<2&&placement.canvasBottom<=placement.stageBottom+2,'Le canvas est réellement visible dans sa zone, sans être rogné par les contrôles');
+  assert.ok(placement.controlsTop>=placement.stageBottom,'Les commandes sont hors de la zone 3D');
   await page.locator('#play').click();
   await page.waitForFunction(()=>Number(document.getElementById('timeline').value)>.1);
   await page.locator('#pause').click();
