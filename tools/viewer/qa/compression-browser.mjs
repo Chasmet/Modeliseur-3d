@@ -102,6 +102,8 @@ try{
   await page.mouse.wheel(0,-100);await page.locator('#camera').click();
   await page.locator('#preview-panel').scrollIntoViewIfNeeded();
   await page.screenshot({path:resolve(evidence,'compression-mobile.png'),fullPage:true});
+  // Compact visual evidence can be read from CI logs without authenticating a separate artifact download.
+  console.log('COMPRESSION_PREVIEW_PNG '+(await page.locator('#preview-panel').screenshot()).toString('base64'));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'pas de débordement horizontal');
   await page.locator('#effort').selectOption('balanced');assert.equal(await page.locator('#save').isDisabled(),true);
   await page.locator('#compress').click();

@@ -255,6 +255,7 @@ $('retest').onclick=()=>{if(output&&!busy)retest(output.bytes)};
 $('reopen').onclick=()=>{if(!busy){setBusy(true);message('Relecture du fichier enregistré…');native.reopenSaved()}};
 $('cancel-work').onclick=()=>{
   ++epoch;killWorker();candidateReady=false;preview?.clearCandidate();setView('original');
+  if(!sourceSafe&&!output){preview?.dispose();preview=null;previewReady=false;$('empty').hidden=false;$('empty').textContent='Import annulé. Choisis à nouveau un modèle.';}
   if(output)output.verified=false;setBusy(false);
   message('Traitement annulé. Le fichier original est conservé.');
 };

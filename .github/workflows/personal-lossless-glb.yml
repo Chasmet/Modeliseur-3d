@@ -47,14 +47,31 @@ jobs:
           path: build/compression-browser/
           if-no-files-found: ignore
       - uses: actions/setup-java@v4
+        if: ${{ !cancelled() }}
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
       - name: Verify personal package and Android source compatibility
+        if: ${{ !cancelled() }}
         run: |
           chmod +x gradlew
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
           grep -Fq "applicationId 'com.chasmet.modeliseur3d'" app/build.gradle
           grep -Fq "versionCode 86" app/build.gradle
           ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest :app:lintDebug
+      - name: Test native document export and readback boundary
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon -PtripoSourceCheckOnly -PofflineSmoke :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.CompressionWorkshopTest
+      - name: Report native verification result
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          for path in pathlib.Path('app/build/test-results').rglob('*CompressionWorkshopTest.xml'):
+              root=ET.parse(path).getroot()
+              print('CompressionWorkshopTest:', root.attrib)
+              for case in root.findall('testcase'):
+                  for failure in case.findall('failure'):
+                      print(case.attrib.get('name'), failure.attrib.get('message'))
+          PY
