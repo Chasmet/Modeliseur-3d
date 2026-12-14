@@ -1,7 +1,7 @@
-name: Personal GLB lossless preflight
+name: Personal GLB compression workshop preflight
 on:
   push:
-    branches: [work/personal-lossless-glb]
+    branches: [work/personal-compression-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    if: github.ref == 'refs/heads/work/personal-lossless-glb'
+    if: github.ref == 'refs/heads/work/personal-compression-preview'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -24,14 +24,28 @@ jobs:
         run: npm ci --prefix tools/viewer --ignore-scripts
       - name: Test exact GLB data preservation and compressed loader
         working-directory: tools/viewer
-        run: node --test lossless-glb.test.mjs
+        run: node --test lossless-glb.test.mjs compression/*.test.mjs
       - name: Build all bundled viewer and studio resources
         run: |
           npm run build --prefix tools/viewer
           npm run studio --prefix tools/viewer
           test -s app/src/main/assets/compression/compression.js
+          test -s app/src/main/assets/compression/compression-worker.js
           test -s app/src/main/assets/compression/index.html
           test -s app/src/main/assets/licenses/meshoptimizer-MIT.txt
+          test -s app/src/main/assets/licenses/gltf-validator.txt
+      - name: Test real browser playback, comparison and export controls
+        working-directory: tools/viewer
+        run: |
+          npx playwright install --with-deps chromium
+          node qa/compression-browser.mjs
+      - name: Keep browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compression-browser-evidence
+          path: build/compression-browser/
+          if-no-files-found: ignore
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,5 +56,5 @@ jobs:
           chmod +x gradlew
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
           grep -Fq "applicationId 'com.chasmet.modeliseur3d'" app/build.gradle
-          grep -Fq "versionCode 85" app/build.gradle
+          grep -Fq "versionCode 86" app/build.gradle
           ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest :app:lintDebug

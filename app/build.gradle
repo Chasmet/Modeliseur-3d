@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 21
         targetSdk 34
-        versionCode 85
-        versionName '6.21.0'
+        versionCode 86
+        versionName '6.22.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -163,8 +163,8 @@ tasks.register('buildMobileStudio', Exec) {
         rootProject.file('tools/viewer/package-lock.json'))
     outputs.files(file('src/main/assets/studio/studio.js'),
         file('src/main/assets/studio/studio.css'), file('src/main/assets/studio/index.html'),
-        file('src/main/assets/compression/compression.js'),file('src/main/assets/compression/index.html'),
-        file('src/main/assets/licenses/meshoptimizer-MIT.txt'))
+        file('src/main/assets/compression/compression.js'),file('src/main/assets/compression/compression-worker.js'),file('src/main/assets/compression/index.html'),
+        file('src/main/assets/licenses/meshoptimizer-MIT.txt'),file('src/main/assets/licenses/gltf-validator.txt'))
 }
 tasks.register('prepareOfflineFaceModel', Exec) {
     workingDir rootProject.projectDir

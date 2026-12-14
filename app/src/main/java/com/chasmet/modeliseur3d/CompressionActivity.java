@@ -18,6 +18,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import org.json.JSONObject;
 import java.io.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,18 +32,37 @@ public final class CompressionActivity extends AppCompatActivity {
     private static final String MIME="model/gltf-binary";
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Bridge bridge=new Bridge();
-    private volatile boolean closed, choosing, exporting;
-    private boolean ready;
+    private final Object operationLock=new Object();
+    private enum Work { IDLE, PICKING_INPUT, READING_INPUT, RECEIVING_EXPORT, PICKING_EXPORT, WRITING_EXPORT, READING_SAVED }
+    private volatile Work work=Work.IDLE;
+    private volatile boolean closed;
+    private boolean ready, active;
     private WebView web;
-    private volatile Source source;
+    private volatile Source source, exportedSource;
     private File pending;
+    private String pendingName;
+
+    private static final class Fingerprint {
+        final long size;
+        final byte[] sha256;
+        Fingerprint(long size,byte[] sha256){this.size=size;this.sha256=sha256;}
+        boolean matches(Fingerprint other){
+            return other!=null&&size==other.size&&MessageDigest.isEqual(sha256,other.sha256);
+        }
+    }
 
     private static final class Source {
         final File file;
         final String name,url;
         final Uri original;
+        final long size;
+        final Fingerprint fingerprint;
         Source(File f,String n,Uri u) {
-            file=f;name=n;original=u;url=ORIGIN+"/compression/input/"+UUID.randomUUID()+".glb";
+            this(f,n,u,null);
+        }
+        Source(File f,String n,Uri u,Fingerprint digest) {
+            file=f;name=n;original=u;size=f.length();fingerprint=digest;
+            url=ORIGIN+"/compression/input/"+UUID.randomUUID()+".glb";
         }
     }
 
@@ -49,7 +70,12 @@ public final class CompressionActivity extends AppCompatActivity {
         new ActivityResultContracts.StartActivityForResult(), result->{
             if(closed)return;
             Uri uri=result.getData()==null?null:result.getData().getData();
-            if(result.getResultCode()!=RESULT_OK||!document(uri)){choosing=false;message("Import annulé.",false);return;}
+            boolean accepted=result.getResultCode()==RESULT_OK&&document(uri);
+            synchronized(operationLock){
+                if(work!=Work.PICKING_INPUT)return;
+                work=accepted?Work.READING_INPUT:Work.IDLE;
+            }
+            if(!accepted){message("Import annulé.",false);return;}
             importFile(uri,null,null);
         });
     private final ActivityResultLauncher<String> saver=registerForActivityResult(
@@ -73,7 +99,7 @@ public final class CompressionActivity extends AppCompatActivity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,String u){return resource(u);}
             @Override public void onPageFinished(WebView w,String u){
-                if(PAGE.equals(u)&&!closed){ready=true;announce();}
+                if(PAGE.equals(u)&&!closed){ready=true;notifyActive();announce();}
             }
         });
         web.loadUrl(PAGE);
@@ -83,17 +109,39 @@ public final class CompressionActivity extends AppCompatActivity {
         try{
             if(PAGE.equals(url))return new WebResourceResponse("text/html","UTF-8",getAssets().open("compression/index.html"));
             if((ORIGIN+"/compression/compression.js").equals(url))return new WebResourceResponse("application/javascript","UTF-8",getAssets().open("compression/compression.js"));
+            if((ORIGIN+"/compression/compression-worker.js").equals(url))return new WebResourceResponse("application/javascript","UTF-8",getAssets().open("compression/compression-worker.js"));
             Source active=source;
             if(active!=null&&active.url.equals(url))
                 return new WebResourceResponse(MIME,null,200,"OK",java.util.Collections.singletonMap("Cache-Control","no-store"),new FileInputStream(active.file));
+            Source saved=exportedSource;
+            if(saved!=null&&saved.url.equals(url))
+                return new WebResourceResponse(MIME,null,200,"OK",java.util.Collections.singletonMap("Cache-Control","no-store"),new FileInputStream(saved.file));
         }catch(IOException|SecurityException ignored){}
         return blocked();
     }
     private static WebResourceResponse blocked(){return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",null,new ByteArrayInputStream(new byte[0]));}
     private static boolean document(Uri u){return u!=null&&"content".equals(u.getScheme())&&u.getAuthority()!=null;}
     private void js(String code){if(!closed&&ready&&web!=null&&!isFinishing())web.evaluateJavascript(code,null);}
-    private void announce(){Source a=source;if(a!=null)js("window.compressionLoad("+JSONObject.quote(a.url)+","+JSONObject.quote(a.name)+","+a.file.length()+")");}
-    private void message(String text,boolean success){js("window.compressionMessage("+JSONObject.quote(text)+","+success+")");}
+    private void announce(){Source a=source;if(a!=null)js("if(typeof window.compressionLoad==='function')window.compressionLoad("+JSONObject.quote(a.url)+","+JSONObject.quote(a.name)+","+a.size+");");}
+    private void announceSaved(Source saved){
+        js("if(typeof window.compressionSaved==='function')window.compressionSaved("+JSONObject.quote(saved.url)+","+JSONObject.quote(saved.name)+","+saved.size+");");
+    }
+    private void message(String text,boolean success){js("if(typeof window.compressionMessage==='function')window.compressionMessage("+JSONObject.quote(text)+","+success+");");}
+    private void exportError(String text){
+        String quoted=JSONObject.quote(text);
+        js("if(typeof window.compressionExportError==='function')window.compressionExportError("+quoted+");"+
+            "else if(typeof window.compressionMessage==='function')window.compressionMessage("+quoted+",false);");
+    }
+    private void notifyActive(){js("if(typeof window.compressionActive==='function')window.compressionActive("+active+");");}
+    private boolean startWork(Work next){
+        synchronized(operationLock){
+            if(closed||work!=Work.IDLE)return false;
+            work=next;return true;
+        }
+    }
+    private void endWork(Work expected){
+        synchronized(operationLock){if(work==expected)work=Work.IDLE;}
+    }
     private static String safeName(String name){
         if(name==null)name="Modele";
         name=name.replaceAll("[^\\p{L}\\p{N}._ -]","-").replaceFirst("(?i)\\.glb$","").trim();
@@ -112,6 +160,18 @@ public final class CompressionActivity extends AppCompatActivity {
         byte[] buffer=new byte[65536];int n;long total=0;
         while((n=in.read(buffer))!=-1){total+=n;if(total>LIMIT)throw new IOException("Limite de 64 Mio par GLB.");out.write(buffer,0,n);}
     }
+    private static Fingerprint copyAndFingerprint(InputStream in,OutputStream out)throws IOException{
+        if(in==null||out==null)throw new IOException("Fichier inaccessible.");
+        final MessageDigest digest;
+        try{digest=MessageDigest.getInstance("SHA-256");}
+        catch(NoSuchAlgorithmException e){throw new IOException("Contrôle SHA-256 indisponible.",e);}
+        byte[] buffer=new byte[65536];int n;long size=0;
+        while((n=in.read(buffer))!=-1){
+            size+=n;if(size>LIMIT)throw new IOException("Limite de 64 Mio par GLB.");
+            digest.update(buffer,0,n);out.write(buffer,0,n);
+        }
+        return new Fingerprint(size,digest.digest());
+    }
     private static void verify(File file)throws IOException{
         if(file==null||file.length()<28||file.length()>LIMIT)throw new IOException("Taille GLB invalide.");
         try(DataInputStream in=new DataInputStream(new FileInputStream(file))){
@@ -124,24 +184,24 @@ public final class CompressionActivity extends AppCompatActivity {
         }
     }
     private void choose(){
-        if(closed||choosing||exporting)return;
-        choosing=true;
+        if(!startWork(Work.PICKING_INPUT))return;
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
-        try{picker.launch(intent);}catch(RuntimeException e){choosing=false;message("Sélecteur de fichiers indisponible.",false);}
+        try{picker.launch(intent);}catch(RuntimeException e){endWork(Work.PICKING_INPUT);message("Sélecteur de fichiers indisponible.",false);}
     }
     private void last(){
-        if(closed||choosing||exporting)return;
+        if(!startWork(Work.READING_INPUT))return;
         String id=getSharedPreferences("offline_workshop",MODE_PRIVATE).getString("last","");
-        if(!id.matches("[a-f0-9]{32}")){message("Aucun dernier modèle enregistré.",false);return;}
+        if(id==null||!id.matches("[a-f0-9]{32}")){endWork(Work.READING_INPUT);message("Aucun dernier modèle enregistré.",false);return;}
         File file=new File(getFilesDir(),"cloud_models/"+id+".glb");
-        if(!file.isFile()){message("Le dernier modèle est introuvable.",false);return;}
-        choosing=true;importFile(null,file,"Modele-"+id.substring(0,8));
+        if(!file.isFile()){endWork(Work.READING_INPUT);message("Le dernier modèle est introuvable.",false);return;}
+        importFile(null,file,"Modele-"+id.substring(0,8));
     }
     private void importFile(Uri uri,File existing,String name){
         io.execute(()->{
             File f=null;
             try{
+                if(closed)return;
                 f=File.createTempFile("sync-compress-in-",".glb",getCacheDir());
                 try(InputStream in=uri!=null?getContentResolver().openInputStream(uri):new FileInputStream(existing);
                     OutputStream out=new FileOutputStream(f)){copy(in,out);}
@@ -149,12 +209,18 @@ public final class CompressionActivity extends AppCompatActivity {
                 Source next=new Source(f,name!=null?name:nameOf(uri),uri);
                 f=null;
                 runOnUiThread(()->{
-                    choosing=false;if(closed){discard(next.file);return;}
-                    Source previous=source;source=next;if(previous!=null)discard(previous.file);
+                    if(closed){discard(next.file);return;}
+                    Source previous,saved;
+                    synchronized(operationLock){
+                        previous=source;saved=exportedSource;source=next;exportedSource=null;
+                        work=Work.IDLE;
+                    }
+                    if(previous!=null)discard(previous.file);
+                    if(saved!=null)discard(saved.file);
                     announce();
                 });
             }catch(IOException|RuntimeException e){
-                runOnUiThread(()->{choosing=false;message(e.getMessage()==null?"Import impossible.":e.getMessage(),false);});
+                runOnUiThread(()->{endWork(Work.READING_INPUT);message(e.getMessage()==null?"Import impossible.":e.getMessage(),false);});
             }finally{discard(f);}
         });
     }
@@ -165,9 +231,10 @@ public final class CompressionActivity extends AppCompatActivity {
         private String fileName;
         @JavascriptInterface public void choose(){runOnUiThread(CompressionActivity.this::choose);}
         @JavascriptInterface public void last(){runOnUiThread(CompressionActivity.this::last);}
+        @JavascriptInterface public void reopenSaved(){runOnUiThread(CompressionActivity.this::reopenSaved);}
         @JavascriptInterface public void back(){runOnUiThread(CompressionActivity.this::finish);}
         @JavascriptInterface public synchronized boolean begin(String name,int bytes){
-            if(closed||choosing||exporting||source==null||staging!=null||bytes<28||bytes>LIMIT)return false;
+            if(source==null||staging!=null||bytes<28||bytes>LIMIT||!startWork(Work.RECEIVING_EXPORT))return false;
             try{
                 fileName=safeName(name)+".glb";
                 staging=File.createTempFile("sync-compress-out-",".glb",getCacheDir());
@@ -175,7 +242,7 @@ public final class CompressionActivity extends AppCompatActivity {
             }catch(IOException|RuntimeException e){cancel();return false;}
         }
         @JavascriptInterface public synchronized boolean chunk(String encoded){
-            if(closed||output==null||encoded==null||encoded.length()==0||encoded.length()>((CHUNK+2)/3)*4){cancel();return false;}
+            if(closed||work!=Work.RECEIVING_EXPORT||output==null||encoded==null||encoded.length()==0||encoded.length()>((CHUNK+2)/3)*4){cancel();return false;}
             try{
                 byte[] b=Base64.decode(encoded,Base64.NO_WRAP);
                 if(b.length==0||b.length>CHUNK||b.length>remaining){cancel();return false;}
@@ -184,40 +251,117 @@ public final class CompressionActivity extends AppCompatActivity {
         }
         @JavascriptInterface public synchronized void finish(){
             try{
-                if(closed||output==null||remaining!=0)throw new IOException("Copie incomplète.");
+                if(closed||work!=Work.RECEIVING_EXPORT||output==null||remaining!=0)throw new IOException("Copie incomplète.");
                 output.close();output=null;verify(staging);
                 File f=staging;String name=fileName;staging=null;
+                synchronized(operationLock){work=Work.PICKING_EXPORT;}
                 runOnUiThread(()->offer(f,name));
             }catch(IOException|RuntimeException e){cancel();runOnUiThread(()->message("Export incomplet. Original conservé.",false));}
         }
         @JavascriptInterface public synchronized void cancel(){
             if(output!=null)try{output.close();}catch(IOException ignored){}
             output=null;discard(staging);staging=null;remaining=0;
+            endWork(Work.RECEIVING_EXPORT);
         }
     }
     private void offer(File f,String name){
-        if(closed||exporting||isFinishing()){discard(f);return;}
-        pending=f;exporting=true;
+        if(closed||work!=Work.PICKING_EXPORT||isFinishing()){discard(f);endWork(Work.PICKING_EXPORT);return;}
+        pending=f;pendingName=name;
         try{saver.launch(name);}catch(RuntimeException e){saveCopy(null);}
     }
     private void saveCopy(Uri target){
-        File f=pending;pending=null;Source a=source;
-        if(f==null||!document(target)||(a!=null&&target.equals(a.original))){
-            discard(f);exporting=false;message("Export annulé. Choisis une nouvelle copie du GLB.",false);return;
+        File f=pending;String name=pendingName;pending=null;pendingName=null;Source a=source;
+        if(closed||work!=Work.PICKING_EXPORT||f==null||!document(target)||(a!=null&&target.equals(a.original))){
+            discard(f);endWork(Work.PICKING_EXPORT);message("Export annulé. Choisis une nouvelle copie du GLB.",false);return;
         }
+        synchronized(operationLock){work=Work.WRITING_EXPORT;}
         io.execute(()->{
-            boolean ok=false;
-            try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(target,"wt")){
-                copy(in,out);out.flush();ok=true;
-            }catch(IOException|RuntimeException ignored){ok=false;}
-            finally{discard(f);}
-            final boolean saved=ok;
-            runOnUiThread(()->{exporting=false;message(saved?"Nouvelle copie enregistrée. Original intact.":"Échec d'enregistrement. Original intact.",saved);});
+            Source readback=null;
+            String failure="Échec d'enregistrement. Le fichier original est conservé.";
+            try{
+                if(closed)return;
+                verify(f);
+                final Fingerprint expected;
+                // Closing the destination is part of the write: a provider may only commit on close.
+                try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(target,"wt")){
+                    expected=copyAndFingerprint(in,out);out.flush();
+                }
+                failure="Copie écrite, mais sa relecture est impossible. Export non validé ; original conservé.";
+                if(expected.size!=f.length())throw new IOException("Copie source incomplète.");
+                readback=readSavedDocument(target,name);
+                failure="La taille ou le SHA-256 du fichier relu diffère. Export non validé ; original conservé.";
+                if(!expected.matches(readback.fingerprint))throw new IOException("La copie relue diffère.");
+                Source verified=readback;readback=null;
+                runOnUiThread(()->{
+                    if(closed){discard(verified.file);return;}
+                    Source previous;
+                    synchronized(operationLock){previous=exportedSource;exportedSource=verified;work=Work.IDLE;}
+                    if(previous!=null)discard(previous.file);
+                    message("Copie enregistrée et relue : taille et SHA-256 identiques. Vérification du modèle…",true);
+                    announceSaved(verified);
+                });
+            }catch(IOException|RuntimeException e){
+                String text=failure;
+                runOnUiThread(()->{endWork(Work.WRITING_EXPORT);exportError(text);});
+            }
+            finally{discard(f);if(readback!=null)discard(readback.file);}
         });
     }
+    /** A new private snapshot read from the real destination, never from the export staging file. */
+    private Source readSavedDocument(Uri target,String fallbackName)throws IOException{
+        File copy=File.createTempFile("sync-compress-saved-",".glb",getCacheDir());
+        boolean keep=false;
+        try{
+            final Fingerprint fingerprint;
+            try(InputStream in=getContentResolver().openInputStream(target);OutputStream out=new FileOutputStream(copy)){
+                fingerprint=copyAndFingerprint(in,out);
+            }
+            verify(copy);
+            String name=nameOf(target);
+            if("Modele".equals(name)&&fallbackName!=null)name=safeName(fallbackName);
+            Source result=new Source(copy,name+".glb",target,fingerprint);keep=true;return result;
+        }finally{if(!keep)discard(copy);}
+    }
+    private void reopenSaved(){
+        if(!startWork(Work.READING_SAVED))return;
+        Source saved=exportedSource;
+        if(saved==null||!document(saved.original)||saved.fingerprint==null){
+            endWork(Work.READING_SAVED);message("Aucun export relu et validé à rouvrir dans cet atelier.",false);return;
+        }
+        io.execute(()->{
+            Source readback=null;
+            String failure="Impossible de relire le fichier exporté. Il est inaccessible ou incomplet.";
+            try{
+                if(closed)return;
+                readback=readSavedDocument(saved.original,saved.name);
+                failure="Le fichier exporté a changé depuis sa validation : taille ou SHA-256 différent. Relecture refusée.";
+                if(!saved.fingerprint.matches(readback.fingerprint))throw new IOException("Export modifié.");
+                Source verified=readback;readback=null;
+                runOnUiThread(()->{
+                    if(closed){discard(verified.file);return;}
+                    Source previous;
+                    synchronized(operationLock){previous=exportedSource;exportedSource=verified;work=Work.IDLE;}
+                    if(previous!=null)discard(previous.file);
+                    message("Fichier exporté relu : taille et SHA-256 toujours identiques. Vérification du modèle…",true);
+                    announceSaved(verified);
+                });
+            }catch(IOException|RuntimeException e){
+                String text=failure;
+                runOnUiThread(()->{endWork(Work.READING_SAVED);exportError(text);});
+            }finally{if(readback!=null)discard(readback.file);}
+        });
+    }
+    @Override protected void onPause(){
+        active=false;notifyActive();if(web!=null)web.onPause();super.onPause();
+    }
+    @Override protected void onResume(){
+        super.onResume();active=true;if(web!=null)web.onResume();notifyActive();
+    }
     @Override protected void onDestroy(){
-        closed=true;bridge.cancel();io.shutdown();
-        Source a=source;source=null;if(a!=null)discard(a.file);discard(pending);pending=null;
+        closed=true;ready=false;bridge.cancel();io.shutdown();
+        Source a=source,saved=exportedSource;source=null;exportedSource=null;
+        if(a!=null)discard(a.file);if(saved!=null)discard(saved.file);
+        discard(pending);pending=null;pendingName=null;
         if(web!=null){web.removeJavascriptInterface("CompressionAndroid");web.stopLoading();web.destroy();web=null;}
         super.onDestroy();
     }

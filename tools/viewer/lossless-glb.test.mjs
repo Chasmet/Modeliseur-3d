@@ -84,3 +84,19 @@ test('Le décodeur refuse taille, stride et filtre falsifiés avant allocation',
   await assert.rejects(expandGlb(change(e=>e.byteStride=999)));
   await assert.rejects(expandGlb(change(e=>e.filter='EXPONENTIAL')));
 });
+
+test('Réglages maximum et animations intactes : précision inchangée et aucune promesse de gain fictif',async()=>{
+  const source=animated('human',['idle','walk','run']);
+  const balanced=await compressGlb(source,()=>{},{effort:'balanced'});
+  const maximum=await compressGlb(source,()=>{},{effort:'maximum'});
+  assert.ok(maximum.bytes.length<=balanced.bytes.length);
+  exactViews(source,await expandGlb(maximum.bytes));
+  const geometry=await compressGlb(source,()=>{},{effort:'maximum',compressAnimations:false});
+  assert.ok(geometry.bytes);exactViews(source,await expandGlb(geometry.bytes));
+  const model=readGlb(geometry.bytes);
+  for(const animation of model.doc.animations)for(const sampler of animation.samplers)for(const index of [sampler.input,sampler.output]){
+    const view=model.doc.bufferViews[model.doc.accessors[index].bufferView];
+    assert.equal(view.extensions?.EXT_meshopt_compression,undefined,'Les blocs d’animation restent non compressés');
+  }
+  await assert.rejects(compressGlb(source,()=>{},{effort:'lossy'}),/inconnu/);
+});

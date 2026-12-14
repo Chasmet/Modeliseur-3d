@@ -132,7 +132,10 @@ function layout(doc,i,view,accessors){
   if(!integer(stride,4,256)||stride%4!==0||view.byteLength%stride!==0)return null;
   return {stride,mode:'ATTRIBUTES'};
 }
-export async function compressGlb(input,progress=()=>{}){
+export async function compressGlb(input,progress=()=>{},options={}){
+  const effort=options.effort??'balanced';
+  check(effort==='balanced'||effort==='maximum','Réglage de compression inconnu.');
+  const compressAnimations=options.compressAnimations!==false;
   const m=readGlb(input);
   if(m.compressed)return {bytes:null,reason:'Ce GLB est déjà compressé avec Meshopt.',originalBytes:m.byteLength,compressedBytes:m.byteLength,blocks:0};
   await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready]);
@@ -142,16 +145,29 @@ export async function compressGlb(input,progress=()=>{}){
   const ranges=m.doc.bufferViews.map(v=>[v.byteOffset??0,(v.byteOffset??0)+v.byteLength]).sort((a,b)=>a[0]-b[0]);
   for(const [start,stop] of ranges){if(start>end)check(m.bin.subarray(end,start).every(x=>x===0),'Données binaires hors des blocs : compression refusée pour préserver le fichier.');end=Math.max(end,stop)}
   check(m.bin.subarray(end).every(x=>x===0),'Données binaires hors des blocs : compression refusée.');
-  const doc=copy(m.doc),parts=[],accessorsByView=new Map();let physical=0,logical=0,blocks=0;
+  const doc=copy(m.doc),parts=[],accessorsByView=new Map(),animationViews=new Set();let physical=0,logical=0,blocks=0;
+  if(!compressAnimations)for(const animation of list(doc.animations))for(const sampler of list(animation.samplers)){
+    for(const id of [sampler.input,sampler.output]){
+      const a=doc.accessors?.[id];
+      if(a?.bufferView!==undefined)animationViews.add(a.bufferView);
+      if(a?.sparse){animationViews.add(a.sparse.indices?.bufferView);animationViews.add(a.sparse.values?.bufferView)}
+    }
+  }
   for(const a of list(doc.accessors)){
     if(a.bufferView!==undefined){const items=accessorsByView.get(a.bufferView)??[];items.push(a);accessorsByView.set(a.bufferView,items)}
   }
   for(let i=0;i<doc.bufferViews.length;i++){
-    const v=doc.bufferViews[i],data=decodedView(m,i),l=layout(doc,i,v,accessorsByView.get(i)??[]);
+    const v=doc.bufferViews[i],data=decodedView(m,i),l=animationViews.has(i)?null:layout(doc,i,v,accessorsByView.get(i)??[]);
     let encoded=null;
     if(l&&data.length>=256){
       try{
-        const result=MeshoptEncoder.encodeGltfBuffer(data,data.length/l.stride,l.stride,l.mode,0);
+        let result=MeshoptEncoder.encodeGltfBuffer(data,data.length/l.stride,l.stride,l.mode,0);
+        // Try every supported effort, retaining the smallest exact v0 stream.
+        // Encoding effort never reduces float precision or applies a filter.
+        if(effort==='maximum'&&l.mode==='ATTRIBUTES')for(const level of [0,1,3]){
+          const candidate=MeshoptEncoder.encodeVertexBufferLevel(data,data.length/l.stride,l.stride,level,0);
+          if(candidate.length<result.length)result=candidate;
+        }
         if(align(result.length)+192<align(data.length)){
           const test=new Uint8Array(data.length);
           MeshoptDecoder.decodeGltfBuffer(test,data.length/l.stride,l.stride,result,l.mode,'NONE');
