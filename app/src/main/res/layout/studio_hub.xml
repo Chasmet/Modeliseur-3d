@@ -47,6 +47,10 @@
                     android:src="@drawable/hub_runner" android:importantForAccessibility="no"/>
             </LinearLayout>
         </LinearLayout>
+        <Button android:id="@+id/hubCompress" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="15dp" android:textAllCaps="false" android:drawableStart="@drawable/sync_export" android:drawablePadding="9dp"
+            android:text="Sync Compression · GLB sans perte" android:backgroundTint="#DCE8EE" android:textColor="#10283D"
+            android:textSize="16sp" android:minHeight="55dp"/>
         <Button android:id="@+id/hubRecent" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="15dp" android:textAllCaps="false" android:drawableStart="@drawable/sync_motion" android:drawablePadding="9dp" android:text="@string/hub_recent" android:backgroundTint="#D8DFFF" android:textColor="#10283D"
             android:textSize="16sp" android:minHeight="55dp" android:visibility="gone" />
