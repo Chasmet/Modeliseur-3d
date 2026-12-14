@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: personal-background-glb-check
+  cancel-in-progress: true
 jobs:
   verify:
     if: github.ref == 'refs/heads/work/personal-background-glb'
@@ -26,6 +29,8 @@ jobs:
           grep -Fq "applicationId 'com.chasmet.modeliseur3d'" app/build.gradle
       - name: Compile personal sources and unit tests without packaging
         run: ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest
+      - name: Simulate manual background lifecycle and generate a local contour GLB
+        run: ./gradlew --no-daemon -PtripoSourceCheckOnly -PofflineSmoke :app:testDebugUnitTest --tests '*ManualGlbBackgroundTest'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
