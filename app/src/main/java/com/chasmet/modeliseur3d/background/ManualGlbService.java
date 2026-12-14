@@ -125,7 +125,7 @@ public final class ManualGlbService extends Service {
         if(Build.VERSION.SDK_INT>=26){
             NotificationChannel channel=new NotificationChannel(CHANNEL,"Sync3D · Calcul GLB",NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("Progression des générations lancées manuellement.");
-            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+            ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(channel);
         }
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
@@ -173,7 +173,7 @@ public final class ManualGlbService extends Service {
                     check();long now=SystemClock.elapsedRealtime();
                     if(now-lastUpdate<1000)return;lastUpdate=now;
                     settings(ManualGlbService.this).edit().putString("state","running").putString("message",value).apply();
-                    try{getSystemService(NotificationManager.class).notify(RUNNING_NOTIFICATION,notification(value,false,false));}catch(RuntimeException ignored){}
+                    try{((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).notify(RUNNING_NOTIFICATION,notification(value,false,false));}catch(RuntimeException ignored){}
                 }
             };
             progress.check();
@@ -197,7 +197,7 @@ public final class ManualGlbService extends Service {
             completed=true;
             new Handler(Looper.getMainLooper()).post(()->{
                 stopForeground(true);
-                try{getSystemService(NotificationManager.class).notify(FINISHED_NOTIFICATION,notification(resultMessage,true,resultSuccess));}catch(RuntimeException ignored){}
+                try{((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).notify(FINISHED_NOTIFICATION,notification(resultMessage,true,resultSuccess));}catch(RuntimeException ignored){}
                 stopSelf();
             });
         }
