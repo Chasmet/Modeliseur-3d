@@ -1,5 +1,5 @@
 # Sync3D — Préremplissage des formulaires Google Play
-13 décembre 2026 — brouillon de travail, non soumis. Les questions exactes seront relues dans la Console après création de la fiche. Ne pas transformer une proposition en déclaration définitive sans contrôle.
+13 décembre 2026 — brouillon de travail, non soumis. Les questions exactes sont à relire dans la Console ; fiche créée et accessible le 14 décembre 2026. Ne pas transformer une proposition en déclaration définitive sans contrôle.
 
 ## 1. Identité et fiche
 Nom : Sync3D : Modélisation 3D
@@ -41,7 +41,7 @@ Icône 512 x 512 et bannière 1024 x 500 à vérifier ; captures d'écran réell
 
 ## 5. État de la demande d'assistance
 Ticket Google Play policies envoyé, statut Pending confirmé dans Console. Réponse non reçue lors du contrôle Gmail. Ticket facultatif : pas une procédure obligatoire pour toutes les applications. Il clarifie le champ spécifique de la politique IA, sans attester l'export.
-Le formulaire de création exige les attestations avant l'accès aux rubriques de l'application. Aucun des formulaires ci-dessus n'est enregistré dans Play Console à ce stade ; cette grille permet de les saisir dès que la fiche est créée.
+Le 14 décembre 2026, la fiche a été créée : https://play.google.com/console/u/0/developers/6943961586606925576/app/4974135336550533686/app-dashboard . Tableau de bord relu via CHK Browser Local 3 : 0/12 formalités initiales complétées ; les rubriques initiales sont visibles, production et pistes élargies encore verrouillées. Aucun formulaire n'a été enregistré ou AAB importé lors de cette vérification. La réponse Google a été rapportée : pas de prévalidation, soumission possible, exigences de prévention du contenu interdit et de signalement IA intégré, examen pouvant prendre sept jours ; elle n'est pas une approbation.
 Préflight sources 49159274316 réussi. Simulation Android 49159274383 en échec avant tests (résolution de kotlin-stdlib-jdk8:2.1.0 par Gradle) ; pas de test réel ni de validation de navigation revendiqués.
 
 ## Sources Google officielles
