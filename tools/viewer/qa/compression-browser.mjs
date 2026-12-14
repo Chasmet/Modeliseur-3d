@@ -102,9 +102,13 @@ try{
   await page.locator('#play').click();
   await page.waitForFunction(()=>Number(document.getElementById('timeline').value)>.1);
   await page.locator('#pause').click();
+  await page.locator('canvas').scrollIntoViewIfNeeded();
+  const cameraBefore=await page.locator('canvas').screenshot();
   const box=await page.locator('canvas').boundingBox();
   await page.mouse.move(box.x+box.width*.3,box.y+box.height*.4);await page.mouse.down();
   await page.mouse.move(box.x+box.width*.5,box.y+box.height*.5,{steps:5});await page.mouse.up();
+  await page.waitForTimeout(100);
+  assert.notDeepEqual(await page.locator('canvas').screenshot(),cameraBefore,'La rotation modifie réellement le rendu visible');
   await page.mouse.wheel(0,-100);await page.locator('#camera').click();
   await page.locator('#preview-panel').scrollIntoViewIfNeeded();
   await page.screenshot({path:resolve(evidence,'compression-mobile.png'),fullPage:true});
