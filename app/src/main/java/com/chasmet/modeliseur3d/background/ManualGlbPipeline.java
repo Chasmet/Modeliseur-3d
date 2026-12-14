@@ -24,7 +24,7 @@ final class ManualGlbPipeline {
     ManualGlbPipeline(Context context,File folder,String jobId,int inputLimit,TripoSREngine.Progress progress){
         this.context=context.getApplicationContext();this.folder=folder;this.jobId=jobId;
         this.inputLimit=inputLimit;this.progress=progress;
-        this.prefs=this.context.getSharedPreferences("manual_glb_"+jobId,Context.MODE_PRIVATE);
+        this.prefs=this.context.getSharedPreferences("manual_glb_job",Context.MODE_PRIVATE);
     }
     private File source(int i){return new File(folder,"image-"+i+".png");}
     private File cutout(int i){return new File(folder,"cutout-"+i+".png");}
@@ -194,6 +194,7 @@ final class ManualGlbPipeline {
                     notice="Relief du visage conservé. La forme du crâne est restée inchangée.\n";
                 String method=notice+result.method;
                 long seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000;
+                prefs.edit().putString("finishNotice",notice).apply();
                 return output;
             }finally{part.delete();for(int i=0;i<bitmaps.length;i++){if(inferenceBitmaps[i]!=null&&inferenceBitmaps[i]!=bitmaps[i])inferenceBitmaps[i].recycle();if(bitmaps[i]!=null)bitmaps[i].recycle();}if(result!=null)result.texture.recycle();}
     }
