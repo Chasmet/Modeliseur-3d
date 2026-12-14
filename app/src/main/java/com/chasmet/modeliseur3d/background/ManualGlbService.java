@@ -61,6 +61,9 @@ public final class ManualGlbService extends Service {
                                                SharedPreferences original)throws Exception{
         if(!enabled(c))throw new IOException("Mode arrière-plan désactivé.");
         if(active())throw new IOException("Une génération arrière-plan est déjà en cours.");
+        // A killed process leaves only private scratch files; clean them before a new job.
+        File jobs=new File(c.getFilesDir(),"manual_glb_jobs");File[] stale=jobs.listFiles();
+        if(stale!=null)for(File old:stale)if(old.isDirectory()&&old.getName().matches("[a-f0-9]{32}"))cleanup(c,old.getName());
         if(photos.length!=cutouts.length||photos.length!=(config.getBoolean("multiple")?4:1))
             throw new IOException("Nombre de vues incohérent.");
         String id=UUID.randomUUID().toString().replace("-","");
@@ -103,9 +106,14 @@ public final class ManualGlbService extends Service {
         if(!active())return;
         c.startService(new Intent(c,ManualGlbService.class).setAction(CANCEL).putExtra("job",activeId));
     }
+    private static void deleteScratch(File file){
+        // The job directory contains only locally-created scratch files and hard links.
+        if(file.isDirectory()){File[] children=file.listFiles();if(children!=null)for(File child:children)deleteScratch(child);}
+        file.delete();
+    }
     private static void cleanup(Context c,String id){
         if(!id.matches("[a-f0-9]{32}"))return;
-        File dir=folder(c,id);File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();
+        deleteScratch(folder(c,id));
         c.getSharedPreferences("manual_glb_"+id,MODE_PRIVATE).edit().clear().commit();
     }
     @Override public IBinder onBind(Intent intent){return null;}
@@ -121,6 +129,7 @@ public final class ManualGlbService extends Service {
         String id=intent==null?"":intent.getStringExtra("job");
         if(intent!=null&&CANCEL.equals(intent.getAction())){
             if(id!=null&&id.equals(job)){cancelled.set(true);Thread t=runningThread;if(t!=null)t.interrupt();}
+            else if(job.isEmpty())stopSelf();
             return START_NOT_STICKY;
         }
         if(id==null||!id.matches("[a-f0-9]{32}")||!id.equals(activeId)){stopSelf();return START_NOT_STICKY;}
@@ -138,14 +147,14 @@ public final class ManualGlbService extends Service {
     private Notification notification(String message,boolean finished,boolean success){
         Intent open=success?new Intent(this,CloudModelViewerActivity.class).putExtra("job",job):new Intent(this,StudioHubActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent target=PendingIntent.getActivity(this,814,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent target=PendingIntent.getActivity(this,job.hashCode(),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder builder=new NotificationCompat.Builder(this,CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle(finished?(success?"Sync3D · GLB terminé":"Sync3D · Calcul arrêté"):"Sync3D · Génération en arrière-plan")
             .setContentText(message).setStyle(new NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(target).setOnlyAlertOnce(true).setOngoing(!finished).setAutoCancel(finished);
         if(!finished){
             Intent stop=new Intent(this,ManualGlbService.class).setAction(CANCEL).putExtra("job",job);
-            PendingIntent action=PendingIntent.getService(this,815,stop,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent action=PendingIntent.getService(this,job.hashCode(),stop,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             builder.setProgress(0,0,true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Arrêter",action);
         }
         return builder.build();
