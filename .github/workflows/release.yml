@@ -232,7 +232,7 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/modeliseur-apk-signature.txt"
           grep -Fq "SHA-256 digest: 29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335" "$RUNNER_TEMP/modeliseur-apk-signature.txt"
           "$BUILD_TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/modeliseur-badging.txt"
-          VERSION=$(sed -n "s/.*versionName '\([^\x27]*\)'.*/\1/p" app/build.gradle)
+          VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
           CODE=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
           grep -F "package: name='com.chasmet.modeliseur3d' versionCode='$CODE' versionName='$VERSION'" "$RUNNER_TEMP/modeliseur-badging.txt"
           test "$(unzip -p "$APK" assets/models/isnet_anime_fp32.onnx | sha256sum | cut -d' ' -f1)" = "$ISNET_SHA"
