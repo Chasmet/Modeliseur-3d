@@ -47,7 +47,7 @@ def resumed(activity):
 
 def ui():
     adb("shell", "rm", "-f", "/sdcard/sync3d-capture.xml")
-    adb("shell", "uiautomator", "dump", "/sdcard/sync3d-capture.xml", timeout=25)
+    adb("shell", "uiautomator", "dump", "/sdcard/sync3d-capture.xml", timeout=55)
     xml = adb("exec-out", "cat", "/sdcard/sync3d-capture.xml", timeout=10)
     return xml, ET.fromstring(xml)
 
@@ -68,7 +68,7 @@ def find_node(resource=None, text=None):
         return next((n for n in tree.iter("node") if node_matches(n, resource, text)
                      and n.get("enabled") == "true"), None)
     # Element objects without children evaluate false. Return a tuple instead.
-    return wait_until(lambda: (n,) if (n := find()) is not None else None)[0]
+    return wait_until(lambda: (n,) if (n := find()) is not None else None, timeout=150)[0]
 
 
 def tap(resource=None, text=None):
