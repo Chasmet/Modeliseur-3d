@@ -57,12 +57,25 @@ class Inbox:
             db.executescript('''CREATE TABLE IF NOT EXISTS reports (
                 id TEXT PRIMARY KEY, category TEXT NOT NULL, surface TEXT NOT NULL,
                 comment TEXT NOT NULL, app_version TEXT NOT NULL, received INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending', moderator_note TEXT NOT NULL DEFAULT '');
+                status TEXT NOT NULL DEFAULT 'pending', moderator_note TEXT NOT NULL DEFAULT '',
+                resolved_at INTEGER);
                 CREATE TABLE IF NOT EXISTS rate (bucket TEXT NOT NULL, received INTEGER NOT NULL);
-                CREATE INDEX IF NOT EXISTS rate_received ON rate(received);''')
+                CREATE INDEX IF NOT EXISTS rate_received ON rate(received);
+                CREATE TABLE IF NOT EXISTS review_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+                    previous_status TEXT NOT NULL, status TEXT NOT NULL,
+                    note TEXT NOT NULL, decided_at INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS review_report ON review_events(report_id,event_id);''')
+            # Preserve any existing database. Previous terminal rows lack a known
+            # resolution date and are not eligible for timed purge automatically.
+            db.execute('BEGIN IMMEDIATE')
+            if 'resolved_at' not in {row[1] for row in db.execute('PRAGMA table_info(reports)')}:
+                db.execute('ALTER TABLE reports ADD COLUMN resolved_at INTEGER')
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)
+        db.execute('PRAGMA foreign_keys=ON')
         try:
             with db:
                 yield db
@@ -84,16 +97,41 @@ class Inbox:
     def list_pending(self):
         with self.connect() as db:
             db.row_factory=sqlite3.Row
-            return [dict(row) for row in db.execute("SELECT id,category,surface,comment,app_version,received FROM reports WHERE status='pending' ORDER BY received LIMIT 100")]
-    def resolve(self, report_id, status, note):
-        if status not in {'reviewed','action_required','dismissed'} or not 1 <= len(note) <= 1000:
-            raise ValueError('invalid review decision')
+            return [dict(row) for row in db.execute("""
+                SELECT id,category,surface,comment,app_version,received,status
+                FROM reports WHERE status IN ('pending','action_required')
+                ORDER BY CASE status WHEN 'action_required' THEN 0 ELSE 1 END,received LIMIT 100
+            """)]
+    def history(self, report_id):
         with self.connect() as db:
-            return db.execute('UPDATE reports SET status=?,moderator_note=? WHERE id=?',(status,note,report_id)).rowcount==1
+            db.row_factory=sqlite3.Row
+            return [dict(row) for row in db.execute(
+                'SELECT previous_status,status,note,decided_at FROM review_events WHERE report_id=? ORDER BY event_id',
+                (report_id,))]
+    def resolve(self, report_id, status, note, now=None):
+        if status not in {'reviewed','action_required','dismissed'} or not 1 <= len(note.strip()) <= 1000 or len(note)>1000:
+            raise ValueError('invalid review decision')
+        decided_at=int(time.time()) if now is None else int(now)
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT status FROM reports WHERE id=?',(report_id,)).fetchone()
+            # An escalation is still open; a closed report cannot be silently rewritten.
+            if row is None or row[0] not in {'pending','action_required'}:
+                return False
+            closed_at=decided_at if status in {'reviewed','dismissed'} else None
+            db.execute('UPDATE reports SET status=?,moderator_note=?,resolved_at=? WHERE id=?',
+                       (status,note,closed_at,report_id))
+            db.execute('INSERT INTO review_events(report_id,previous_status,status,note,decided_at) VALUES(?,?,?,?,?)',
+                       (report_id,row[0],status,note,decided_at))
+            return True
     def purge(self, before):
         with self.connect() as db:
-            # Never silently remove pending evidence. Review those reports first.
-            return db.execute("DELETE FROM reports WHERE received<? AND status!='pending'",(before,)).rowcount
+            # Never purge pending or escalated cases, nor records with an unknown closure date.
+            # Transactional foreign-key cascade removes the associated decision history.
+            return db.execute("DELETE FROM reports WHERE resolved_at<? AND status IN ('reviewed','dismissed')",(before,)).rowcount
+    def purge_rate(self, before):
+        with self.connect() as db:
+            return db.execute('DELETE FROM rate WHERE received<?',(before,)).rowcount
 
 
 def handler(inbox, rate_secret):
@@ -150,7 +188,10 @@ def main():
     sub=parser.add_subparsers(dest='command',required=True)
     serve=sub.add_parser('serve'); serve.add_argument('--port',type=int,default=8091)
     sub.add_parser('pending')
-    resolve=sub.add_parser('resolve'); resolve.add_argument('report_id'); resolve.add_argument('status'); resolve.add_argument('note')
+    resolve=sub.add_parser('resolve'); resolve.add_argument('report_id'); resolve.add_argument('status')
+    resolve.add_argument('--note-file',help='Private text file; otherwise read the decision from stdin')
+    history=sub.add_parser('history'); history.add_argument('report_id')
+    sub.add_parser('purge-rate')
     purge=sub.add_parser('purge-reviewed'); purge.add_argument('--days',type=int,required=True)
     args=parser.parse_args(); inbox=Inbox(args.db)
     if args.command=='serve':
@@ -160,7 +201,16 @@ def main():
     elif args.command=='pending':
         print(json.dumps(inbox.list_pending(),ensure_ascii=False,indent=2))
     elif args.command=='resolve':
-        if not inbox.resolve(args.report_id,args.status,args.note): raise SystemExit('Report not found')
+        if args.note_file:
+            with open(args.note_file,encoding='utf-8') as file: note=file.read(1001)
+        else:
+            import sys
+            note=sys.stdin.read(1001)
+        if not inbox.resolve(args.report_id,args.status,note.strip()): raise SystemExit('Report not found or already closed')
+    elif args.command=='history':
+        print(json.dumps(inbox.history(args.report_id),ensure_ascii=False,indent=2))
+    elif args.command=='purge-rate':
+        print(inbox.purge_rate(int(time.time())-3600))
     else:
         if args.days<1: raise SystemExit('days must be positive')
         print(inbox.purge(int(time.time())-args.days*86400))
