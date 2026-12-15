@@ -61,9 +61,9 @@ jobs:
           if [[ -z "$SYNC3D_BILLING_PUBLIC_KEY" ]]; then echo "::error::Billing verification key missing. Refusing unusable purchase candidate."; exit 1; fi
           printf '%s' "$SYNC3D_BILLING_PUBLIC_KEY" | base64 --decode | openssl pkey -pubin -inform DER -noout
           # Central can throttle shared CI runner IPs. Retry only a confirmed 429
-          # with the other official Maven Central endpoint, preserving all checks.
+          # using Maven Central or its documented Google Cloud mirror, preserving all checks.
           built=0
-          for endpoint in apache repo1 apache; do
+          for endpoint in gcs repo1 apache; do
             log="$RUNNER_TEMP/sync3d-internal-gradle.log"
             if SYNC3D_CI_CENTRAL_ENDPOINT="$endpoint" ./gradlew --no-daemon -Psync3dInternalCandidate :app:bundleInternalTest 2>&1 | tee "$log"; then
               built=1

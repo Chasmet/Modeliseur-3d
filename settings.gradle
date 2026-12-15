@@ -3,7 +3,10 @@ pluginManagement {
         google()
         // CI public preflight may select the other canonical Maven Central TLS endpoint.
         // No dependency versions or repositories are changed for normal builds.
-        if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'repo1') {
+        if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'gcs') {
+            // Documented Google Cloud-hosted Maven Central mirror, CI only.
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        } else if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'repo1') {
             maven { url = uri('https://repo1.maven.org/maven2') }
         } else {
             mavenCentral()
@@ -28,7 +31,10 @@ dependencyResolutionManagement {
                 }
             }
         }
-        if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'repo1') {
+        if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'gcs') {
+            // Documented Google Cloud-hosted Maven Central mirror, CI only.
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        } else if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'repo1') {
             maven { url = uri('https://repo1.maven.org/maven2') }
         } else {
             mavenCentral()
