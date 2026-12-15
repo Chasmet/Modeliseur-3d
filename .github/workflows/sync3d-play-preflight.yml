@@ -9,6 +9,10 @@ jobs:
   source-check:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Both hostnames are canonical Maven Central TLS endpoints. The default
+      # endpoint repeatedly rate-limited the preflight runners (HTTP 429).
+      SYNC3D_CI_CENTRAL_ENDPOINT: repo1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

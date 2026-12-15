@@ -1,7 +1,13 @@
 pluginManagement {
     repositories {
         google()
-        mavenCentral()
+        // CI public preflight may select the other canonical Maven Central TLS endpoint.
+        // No dependency versions or repositories are changed for normal builds.
+        if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'repo1') {
+            maven { url = uri('https://repo1.maven.org/maven2') }
+        } else {
+            mavenCentral()
+        }
         gradlePluginPortal()
     }
 }
@@ -22,7 +28,11 @@ dependencyResolutionManagement {
                 }
             }
         }
-        mavenCentral()
+        if (System.getenv('SYNC3D_CI_CENTRAL_ENDPOINT') == 'repo1') {
+            maven { url = uri('https://repo1.maven.org/maven2') }
+        } else {
+            mavenCentral()
+        }
     }
 }
 
