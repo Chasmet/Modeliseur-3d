@@ -85,7 +85,17 @@ def main():
         capture(args.out,state["images"],"02-sync-motion-single","AnimationStudioActivity",expected_text="Exporter GLB · 1")
         state["offline_before_export"] = confirm_offline(args.out,"before-export")
         started=time.monotonic()
-        tap(text="Exporter GLB · 1")
+        # The previous real screenshot showed just 43 px at the bottom of the
+        # screen. Do not treat a partially clipped accessibility node as usable.
+        export_button = find_node(text="Exporter GLB · 1")
+        bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", export_button.get("bounds", ""))
+        if not bounds:
+            raise RuntimeError("Export button has no measurable visible bounds")
+        x1, y1, x2, y2 = map(int, bounds.groups())
+        state["export_button_bounds_px"] = [x1, y1, x2, y2]
+        if x2 <= x1 or y2 - y1 < 100 or y2 > 1920:
+            raise RuntimeError("Export button is clipped on the 420 dpi emulator")
+        tap_node(export_button)
         save_document(args.out)
         raw=adb("exec-out","cat",TARGET,binary=True,timeout=90)
         state["glb"]=validate(raw)
