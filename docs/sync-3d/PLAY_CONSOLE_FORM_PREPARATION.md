@@ -31,7 +31,7 @@ Google définit la collecte comme un transfert hors appareil, y compris via SDK.
 | Historique des achats | Google Play Billing, reçu signé et cache local | Vérifier le traitement par Billing et Google Play, ne pas cocher aucune collecte globale sans justification |
 | Identifiants, diagnostics, usage | Journal local et dépendances ; pas de serveur éditeur ni télémétrie identifiée | Pas de collecte propre identifiée ; vérifier SDK final |
 | Coordonnées, localisation, contacts, messages | Aucune fonction nécessitant ces données identifiée | Non sous réserve d'audit final |
-| Signalement IA | Non implémenté à ce jour | Réviser déclaration et confidentialité si un flux de signalement est ajouté |
+| Signalement IA | Client et récepteur candidats implémentés et testés localement ; endpoint vide et permission INTERNET absente, pas de signalement actif en production | Réviser déclarations et confidentialité selon le déploiement effectivement testé ; aucune attestation de conformité acquise |
 
 Sécurité en transit : ne pas répondre "toutes données chiffrées" simplement parce que le logiciel est hors ligne ; déterminer si question applicable aux flux effectivement déclarés. La politique de confidentialité doit décrire les achats, les sauvegardes Android, les exports choisis et assistance.
 Pas de collecte ou partage déclaré définitivement avant analyse finale de chaque SDK et du fonctionnement de la version signée.

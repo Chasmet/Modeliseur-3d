@@ -1,1 +1,1 @@
-Crée un modèle depuis tes photos, anime-le et exporte-le au format GLB.
+Créez, animez et exportez des modèles 3D GLB à partir de vos photos.

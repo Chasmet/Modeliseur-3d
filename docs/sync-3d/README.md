@@ -16,9 +16,9 @@
 | Liste automatique et réglages manuels | Sync Auto et Sync Manuel |
 | Ajuster | Sync Manuel → Ajuster → Sync Squelette |
 | Manette et parc | Sync Terrain et Sync Parc |
-| Serveur MCP | Sync Lien |
+| Serveur MCP (édition personnelle uniquement) | Absent de la variante Play |
 | Diagnostic, licences et mise à jour | Sync Réglages |
 
 Les actions courtes restent des verbes. Les onglets compacts portent des libellés courts, avec le nom du module dans son écran ou sa description accessible. Les noms techniques, les métadonnées des anciens GLB et les journaux sont conservés pour identifier la provenance des calculs. Les avis et licences sont consultables hors connexion dans **Réglages → Sync Crédits**.
 
-Les textes de [la fiche française](fr-FR/) sont proposés pour une future version Google Play. Le circuit de mise à jour de la version personnelle reste GitHub Releases. Le nom du dépôt, le nom de fichier des APK et le package Android restent inchangés.
+Les textes de [la fiche française](fr-FR/) sont proposés pour une future version Google Play. Ces textes sont synchronisés avec le brouillon de fiche publique `PLAY_LISTINGS_5_LANGUAGES.json` ; aucune fiche saisie. Variante Play distincte : `com.sync30.sync3d`, distribution via Google Play, pas de MCP ni de mise à jour GitHub intégrée. Le circuit et le package de la version personnelle `com.chasmet.modeliseur3d` restent inchangés.

@@ -37,6 +37,8 @@ jobs:
           for f in strings.xml play_localization.xml play_settings.xml reporting.xml; do
             cmp "app/src/main/res/values/$f" "app/src/main/res/values-fr/$f"
           done
+      - name: Check public listing draft consistency and length (no upload)
+        run: python3 tools/sync3d-listing/validate.py
       - name: Test private reporting receiver locally (not production)
         run: cd tools/sync3d-reporting && python3 -m unittest -v
       - name: Test public purchase verifier contract and private ledger (no Google transaction)
