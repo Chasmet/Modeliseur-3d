@@ -1,0 +1,117 @@
+name: Sync3D - Unsigned internal test candidate
+on:
+  push:
+    branches: [work/sync3d-play]
+    paths:
+      - '.github/workflows/sync3d-internal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  internal:
+    if: github.ref == 'refs/heads/work/sync3d-play'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SYNC3D_CI_CENTRAL_ENDPOINT: repo1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/offline-models/requirements.txt
+      - name: Install pinned conversion tools
+        run: python -m pip install --disable-pip-version-check -r tools/offline-models/requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/assets/models/triposr_encoder_int4.onnx
+            app/src/main/assets/models/triposr_encoder_int4.onnx.data
+            app/src/main/assets/models/triposr_decoder.onnx
+            app/src/main/assets/models/triposr_decoder.onnx.data
+          key: modeliseur-triposr-int4-sha76dab0-fd5be2-2026
+      - uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/assets/models/isnet_anime_fp32.onnx
+            app/src/main/assets/models/depth_anything_v2_small_fp32.onnx
+          key: sync3d-full-vision-models-f15622d8-afb6a5c2
+      - name: Install Android 36 SDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          chmod +x gradlew
+      - name: Compile isolated internal candidate
+        env:
+          SYNC3D_REVIEW_CODE_SHA256: ${{ secrets.SYNC3D_REVIEW_CODE_SHA256 }}
+          SYNC3D_BILLING_PUBLIC_KEY: ${{ secrets.SYNC3D_BILLING_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$SYNC3D_REVIEW_CODE_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          if [[ -z "$SYNC3D_BILLING_PUBLIC_KEY" ]]; then echo "::warning::Billing verification key missing. Purchase disabled."; fi
+          ./gradlew --no-daemon -Psync3dInternalCandidate :app:bundleInternalTest
+      - name: Validate unsigned candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=1.18.2
+          NAME="bundletool-all-${VERSION}.jar"
+          URL="https://github.com/google/bundletool/releases/download/${VERSION}/${NAME}"
+          gh api "repos/google/bundletool/releases/tags/$VERSION" > "$RUNNER_TEMP/bundletool-release.json"
+          # Fail closed unless the official, versioned GitHub release provides
+          # a SHA-256 digest for the exact expected asset.
+          DIGEST="$(python3 - "$RUNNER_TEMP/bundletool-release.json" "$VERSION" "$NAME" "$URL" <<'PY'
+          import json, re, sys
+          release = json.load(open(sys.argv[1]))
+          assert release['tag_name'] == sys.argv[2] and not release['draft']
+          assets = [a for a in release['assets'] if a['name'] == sys.argv[3] and a['browser_download_url'] == sys.argv[4]]
+          assert len(assets) == 1 and assets[0]['state'] == 'uploaded'
+          digest = assets[0].get('digest', '')
+          assert re.fullmatch(r'sha256:[a-f0-9]{64}', digest), 'Official release asset digest unavailable'
+          print(digest.split(':', 1)[1])
+          PY
+          )"
+          unset GH_TOKEN
+          JAR="$RUNNER_TEMP/$NAME"
+          curl --fail --location --retry 4 --retry-delay 2 --proto '=https' --proto-redir '=https' "$URL" -o "$JAR"
+          printf '%s  %s\n' "$DIGEST" "$JAR" | sha256sum --check
+          java -jar "$JAR" version
+          BUNDLE=app/build/outputs/bundle/internalTest/app-internalTest.aab
+          java -jar "$JAR" validate --bundle="$BUNDLE"
+          java -jar "$JAR" dump manifest --bundle="$BUNDLE" > "$RUNNER_TEMP/manifest.xml"
+          python - "$BUNDLE" "$RUNNER_TEMP/manifest.xml" <<'PY'
+          import sys,xml.etree.ElementTree as ET,zipfile
+          root=ET.parse(sys.argv[2]).getroot()
+          a='{http://schemas.android.com/apk/res/android}'
+          assert root.get('package')=='com.sync30.sync3d' and root.get(a+'versionCode')=='83'
+          assert root.find('application').get(a+'debuggable','false')=='false'
+          perms={p.get(a+'name') for p in root.findall('uses-permission')}
+          assert 'com.android.vending.BILLING' in perms
+          assert not any('REQUEST_INSTALL_PACKAGES' in p for p in perms)
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert any(n.startswith('base/lib/arm64-v8a/') for n in z.namelist())
+              assert not any(n.upper().endswith(('.RSA','.DSA','.EC')) and n.startswith('META-INF/') for n in z.namelist())
+              assert sum(i.file_size for i in z.infolist() if i.filename.startswith('base/assets/models/')) > 100000000
+          PY
+          mkdir -p candidate
+          cp "$BUNDLE" candidate/Sync3D-83-unsigned.aab
+          cd candidate
+          sha256sum *.aab | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sync3D-83-unsigned-internal
+          path: candidate/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
