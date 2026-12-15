@@ -43,8 +43,10 @@ jobs:
           done
       - name: Check public listing draft consistency and length (no upload)
         run: python3 tools/sync3d-listing/validate.py
-      - name: Test signature verifier using disposable signed JARs (no upload key or AAB)
-        run: bash tools/sync3d-signing/test_signed_jar.sh
+      - name: Test signature and upload identity using disposable keys only (no real upload key or AAB)
+        run: |
+          bash tools/sync3d-signing/test_signed_jar.sh
+          bash tools/sync3d-signing/test_upload_key.sh
       - name: Test private reporting receiver locally (not production)
         run: cd tools/sync3d-reporting && python3 -m unittest -v
       - name: Test public purchase verifier contract and private ledger (no Google transaction)

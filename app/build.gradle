@@ -110,25 +110,14 @@ def sync3dUploadPassword = System.getenv('SYNC3D_KEYSTORE_PASSWORD') ?: ''
 def sync3dUploadAlias = System.getenv('SYNC3D_KEY_ALIAS') ?: ''
 def sync3dUploadKeyPassword = System.getenv('SYNC3D_KEY_PASSWORD') ?: ''
 def sync3dSigningReady = [sync3dUploadPath, sync3dUploadPassword, sync3dUploadAlias, sync3dUploadKeyPassword].every { !it.isEmpty() }
-tasks.register('verifySync3DUploadCertificate') {
+tasks.register('verifySync3DUploadCertificate', Exec) {
     group = 'verification'
-    description = 'Checks only the configured public upload key, without building or signing an APK.'
-    doLast {
-        if (!sync3dSigningReady || !file(sync3dUploadPath).isFile())
-            throw new GradleException('Sync3D upload keystore configuration missing.')
-        if (sync3dUploadAlias.equalsIgnoreCase('androiddebugkey'))
-            throw new GradleException('Debug signing is forbidden for Sync3D.')
-        def store = java.security.KeyStore.getInstance(file(sync3dUploadPath), sync3dUploadPassword.toCharArray())
-        if (!store.isKeyEntry(sync3dUploadAlias) ||
-            !(store.getKey(sync3dUploadAlias, sync3dUploadKeyPassword.toCharArray()) instanceof java.security.PrivateKey))
-            throw new GradleException('Upload key alias or password invalid.')
-        def certificate = store.getCertificate(sync3dUploadAlias)
-        certificate.checkValidity()
-        def fp = java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).collect { String.format('%02x', it & 255) }.join()
-        if (fp == '29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335')
-            throw new GradleException('Historical personal certificate is forbidden for the public package.')
-        println "Sync3D upload certificate SHA-256: ${fp}"
-    }
+    description = 'Proves configured upload identity against independently confirmed public fingerprint; no APK/AAB.'
+    // The JDK source launcher receives only the verifier path. Credentials and
+    // expected public fingerprint stay in the inherited protected environment.
+    def executableName = System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('windows') ? 'java.exe' : 'java'
+    def javaExecutable = new File(System.getProperty('java.home'), 'bin/' + executableName)
+    commandLine javaExecutable.absolutePath, rootProject.file('tools/sync3d-signing/VerifyUploadKey.java').absolutePath
 }
 
 android {
