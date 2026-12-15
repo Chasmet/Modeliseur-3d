@@ -30,6 +30,9 @@ jobs:
       - name: Android simulation with real catalogue files (not physical device)
         run: |
           set -euo pipefail
+          # Robolectric resolves Android runtime jars itself, outside Gradle repositories.
+          # Use Maven Central's other canonical HTTPS endpoint after repo1 returned HTTP 429.
+          export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
           # Public synthetic fixture: only the debug simulation below, never a production credential.
           export SYNC3D_REVIEW_CODE_SHA256="$(printf '%s' SyntheticReviewFixture123456789012345 | sha256sum | cut -d' ' -f1)"
           ./gradlew --no-daemon -PtripoSourceCheckOnly -Psync3dOfflineSmoke :app:testDebugUnitTest --tests '*PublicOfflineSmokeTest' --tests '*ReviewAccessScreenSmokeTest'
