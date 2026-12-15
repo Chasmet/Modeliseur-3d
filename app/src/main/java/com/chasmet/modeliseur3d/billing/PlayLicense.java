@@ -9,10 +9,6 @@ import android.util.Base64;
 import com.android.billingclient.api.*;
 import com.chasmet.modeliseur3d.BuildConfig;
 import com.chasmet.modeliseur3d.R;
-import java.security.KeyFactory;
-import java.security.Signature;
-import java.security.spec.X509EncodedKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -113,18 +109,18 @@ public final class PlayLicense {
                 }
             }));
     }
+    private boolean identity(Purchase p) {
+        return p != null && ReceiptVerification.matches(app.getPackageName(), p.getPackageName(),
+                PRODUCT, p.getProducts(), p.getQuantity(), p.getPurchaseToken());
+    }
     private boolean valid(Purchase p) {
-        if (p.getPurchaseState() != Purchase.PurchaseState.PURCHASED ||
-            !app.getPackageName().equals(p.getPackageName()) ||
-            !p.getProducts().contains(PRODUCT) ||
+        if (!identity(p) || p.getPurchaseState() != Purchase.PurchaseState.PURCHASED ||
             BuildConfig.SYNC3D_BILLING_PUBLIC_KEY.isEmpty()) return false;
         try {
-            Signature s = Signature.getInstance("SHA1withRSA");
-            s.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(
-                Base64.decode(BuildConfig.SYNC3D_BILLING_PUBLIC_KEY, Base64.DEFAULT))));
-            s.update(p.getOriginalJson().getBytes(StandardCharsets.UTF_8));
-            return s.verify(Base64.decode(p.getSignature(), Base64.DEFAULT));
-        } catch (Exception e) { return false; }
+            return ReceiptVerification.signed(p.getOriginalJson(),
+                    Base64.decode(p.getSignature(), Base64.DEFAULT),
+                    Base64.decode(BuildConfig.SYNC3D_BILLING_PUBLIC_KEY, Base64.DEFAULT));
+        } catch (Exception ignored) { return false; }
     }
     private void reconcile(long generation, BillingResult r, List<Purchase> purchases) {
         if (r.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) {
@@ -134,7 +130,8 @@ public final class PlayLicense {
         Purchase confirmed = null;
         boolean pending = false, verificationFailed = false;
         for (Purchase p : purchases) {
-            if (!p.getProducts().contains(PRODUCT)) continue;
+            if (p == null || !p.getProducts().contains(PRODUCT)) continue;
+            if (!identity(p)) { verificationFailed = true; continue; }
             if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) { pending = true; continue; }
             if (!valid(p)) { verificationFailed = true; continue; }
             if (p.isAcknowledged()) { confirmed = p; break; }
