@@ -1,0 +1,70 @@
+{
+  "package": "com.sync30.sync3d",
+  "commit": "2f2e51a6e49a1b6cd0581deeb65d9547d30dea33",
+  "variant": "debug x86_64 Android emulator",
+  "fixture": "synthetic vase; no personal data",
+  "success": true,
+  "images": [
+    {
+      "file": "01-sync-photo-input.png",
+      "activity": "Offline3DActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "6bf3362f53dd147bb4b03b600c550a0c8b9aeee068e489ad9ba0eab2c2819fa6"
+    },
+    {
+      "file": "02-sync-photo-resultat.png",
+      "activity": "Offline3DActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "eff1cd4073bc78142a9003919aacd7083fab8aaa7f20fe0582ae896ba7b69250"
+    },
+    {
+      "file": "03-sync-photo-glb.png",
+      "activity": "CloudModelViewerActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "60bd7b544ede68127cc44e667079b31cc95a8aacebd07aef71f7249fddb1b8c2"
+    }
+  ],
+  "fixture_sha256": "1d1ff6bdb82395977fbe6428b4316e1bc69d107b26bd1f916aed17fcabcdca2d",
+  "offline_before_ui": {
+    "airplane_mode_on": "1",
+    "active_default_network": "none",
+    "wifi_on": "0",
+    "mobile_data": "0"
+  },
+  "offline_before_compute": {
+    "airplane_mode_on": "1",
+    "active_default_network": "none",
+    "wifi_on": "0",
+    "mobile_data": "0"
+  },
+  "generation_seconds": 74.28,
+  "offline_after_compute": {
+    "airplane_mode_on": "1",
+    "active_default_network": "none",
+    "wifi_on": "0",
+    "mobile_data": "0"
+  },
+  "triangles": 238648,
+  "glb_bytes": 7694300,
+  "glb_sha256": "bf4b3d601aee0fec73742d50c4c1e2e96ac9b7245e34f19ae7e56cc5e6082f6c",
+  "provenance": {
+    "engine": "TripoSR",
+    "reconstructionMode": "single-image",
+    "localOnly": true,
+    "inputViews": 1,
+    "effectiveQuality": 0,
+    "textureWidth": 1536,
+    "textureHeight": 1024,
+    "method": "TripoSR IA 3D · 1 image · grille centrée 81 × 81 × 128 · maillage 81 × 128 × 81 · budget 240000 triangles · détail intégral · CPU local · lissage léger borné · 1 partie(s) séparée(s) · 0 bord(s) ouverts · profondeur de texture interpolée · photo 100 % sur surfaces visibles + couleurs IA cachées · atlas continu 1536 × 1024",
+    "preExportMs": 64229
+  },
+  "offline_after_viewer": {
+    "airplane_mode_on": "1",
+    "active_default_network": "none",
+    "wifi_on": "0",
+    "mobile_data": "0"
+  }
+}
