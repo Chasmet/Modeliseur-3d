@@ -49,19 +49,19 @@ $$;
 RESET ROLE;
 SET LOCAL ROLE sync3d_report_operator;
 DO $$
-DECLARE id constant uuid := '12345678-1234-4234-8234-123456789abc';
+DECLARE fixture_id constant uuid := '12345678-1234-4234-8234-123456789abc';
 BEGIN
   IF has_table_privilege('sync3d_reporting.reports','SELECT') OR
      has_table_privilege('sync3d_reporting.reports','UPDATE') OR
      has_table_privilege('sync3d_reporting.reports','DELETE') OR
      has_function_privilege('sync3d_reporting.accept_report(uuid,text,text,text,text,text)','EXECUTE')
   THEN RAISE EXCEPTION 'operator has excessive privileges'; END IF;
-  IF NOT sync3d_reporting.review_report(id,'action_required','fixture escalation') OR
-     (SELECT p.id FROM sync3d_reporting.pending_reports() p LIMIT 1) <> id OR
-     NOT sync3d_reporting.review_report(id,'reviewed','fixture closed') OR
-     sync3d_reporting.review_report(id,'dismissed','must not overwrite') OR
-     (SELECT count(*) FROM sync3d_reporting.review_history(id)) <> 2 OR
-     EXISTS (SELECT 1 FROM sync3d_reporting.pending_reports() p WHERE p.id=id)
+  IF NOT sync3d_reporting.review_report(fixture_id,'action_required','fixture escalation') OR
+     (SELECT p.id FROM sync3d_reporting.pending_reports() p LIMIT 1) <> fixture_id OR
+     NOT sync3d_reporting.review_report(fixture_id,'reviewed','fixture closed') OR
+     sync3d_reporting.review_report(fixture_id,'dismissed','must not overwrite') OR
+     (SELECT count(*) FROM sync3d_reporting.review_history(fixture_id)) <> 2 OR
+     EXISTS (SELECT 1 FROM sync3d_reporting.pending_reports() p WHERE p.id=fixture_id)
   THEN RAISE EXCEPTION 'operator escalation/history policy failed'; END IF;
 END;
 $$;
