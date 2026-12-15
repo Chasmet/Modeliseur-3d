@@ -46,6 +46,10 @@ public final class PlayApplication extends Application implements Application.Ac
         if (foreground == activity) { foreground = null; ui.removeCallbacks(checkpoint); }
     }
     @Override public void onActivityCreated(Activity a, Bundle b) {}
+    @Override public void onActivityPostCreated(Activity a, Bundle b) {
+        // setContentView has completed. Only the public Play application uses this class.
+        com.chasmet.modeliseur3d.PublicWindowInsets.apply(a);
+    }
     @Override public void onActivityStarted(Activity a) {}
     @Override public void onActivityStopped(Activity a) {}
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}

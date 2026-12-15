@@ -241,12 +241,18 @@ def main():
         tap(resource="tabOpenAssetsButton")
         capture(args.out, records, "05-sync-collection", "Asset3DActivity",
                 expected_resource="assetStatusText", expected_text="259 assets libres")
+        # Actually open the first locally bundled asset through the catalog and
+        # wait for the viewer to report rendered geometry, not only its title.
+        tap(resource="assetDownloadButton", text="Ouvrir le GLB local")
+        capture(args.out, records, "06-sync-vue-modele-local", "CloudModelViewerActivity",
+                expected_text="triangles · Pince pour zoomer")
+        go_back("Asset3DActivity")
         go_back("HomeActivity")
         go_back("StudioHubActivity")
         tap(resource="hubAnimate")
         # A screenshot of the actual WebView, not proof of animation or model export.
-        capture(args.out, records, "06-sync-motion", "AnimationStudioActivity", expected_text="Sync Motion")
-        if len(records) != 6:
+        capture(args.out, records, "07-sync-motion", "AnimationStudioActivity", expected_text="Sync Motion")
+        if len(records) != 7:
             raise RuntimeError("Incomplete screenshot set")
     except Exception as exc:
         error = str(exc)
@@ -254,7 +260,7 @@ def main():
         raise
     finally:
         metadata = {"package": PACKAGE, "commit": args.commit, "variant": "debug x86_64 emulator",
-                    "locale": "fr", "complete": error is None and len(records) == 6,
+                    "locale": "fr", "complete": error is None and len(records) == 7,
                     "capture_error": error, "images": records}
         (args.out / "capture-manifest.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2)+"\n",
                                                        encoding="utf-8")
