@@ -55,12 +55,38 @@ def picker_wait(labels, exact=True, timeout=30):
     return wait_until(lambda: (n,) if (n := picker_node(labels, exact)) is not None else None,
                       timeout=timeout)[0]
 
+def fixture_node():
+    # Android 35 DocumentsUI grid exposes the actual file's accessible name as
+    # "filename, size, date", not a bare filename. Match the precise leading
+    # name and separator, never the separate "Preview the file ..." icon.
+    _, tree = ui()
+    target = normalized_text(FILE)
+    candidates=[]
+    for n in tree.iter("node"):
+        if n.get("package") not in PICKER_PACKAGES or n.get("enabled") != "true":
+            continue
+        if n.get("resource-id","").endswith(":id/preview_icon"):
+            continue
+        text=normalized_text(n.get("text",""))
+        desc=normalized_text(n.get("content-desc",""))
+        if text == target or desc == target or desc.startswith(target+","):
+            candidates.append(n)
+    if len(candidates) != 1:
+        return None
+    return candidates[0]
+
+
+def wait_fixture(timeout=55):
+    return wait_until(lambda: (n,) if (n := fixture_node()) is not None else None,
+                      timeout=timeout)[0]
+
+
 def select_photo():
     # Use the real Android Storage Access Framework. No injected activity result,
     # no bypass of the app permissions, no test-only app modification.
     tap(text="Choisir la photo")
     wait_until(lambda: any(n.get("package") in PICKER_PACKAGES for n in ui()[1].iter("node")), timeout=60)
-    direct = picker_node([FILE])
+    direct = fixture_node()
     if direct is not None:
         tap_node(direct)
     else:
@@ -69,7 +95,7 @@ def select_photo():
         tap_node(roots)
         downloads = picker_wait(["Downloads", "Téléchargements"], exact=True)
         tap_node(downloads)
-        tap_node(picker_wait([FILE], timeout=50))
+        tap_node(wait_fixture(timeout=60))
     wait_until(lambda: resumed("Offline3DActivity"), timeout=90)
     find_node(text="1 / 1 image prête")
 
