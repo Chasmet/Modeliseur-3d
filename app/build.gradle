@@ -176,6 +176,17 @@ android {
     }
 
     buildTypes {
+        // Offline internal test candidate. Signing is a separate, private operation.
+        if (providers.gradleProperty('sync3dInternalCandidate').isPresent()) {
+            if (sync3dCaptureDebug || providers.gradleProperty('tripoSourceCheckOnly').isPresent())
+                throw new GradleException('Internal test requires full ARM64 assets')
+            internalTest {
+                debuggable false
+                minifyEnabled false
+                signingConfig null
+                matchingFallbacks = ['release']
+            }
+        }
         debug {
             if (hasCiDebugKeystore) {
                 signingConfig signingConfigs.ciDebug
