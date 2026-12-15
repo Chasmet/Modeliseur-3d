@@ -1,0 +1,88 @@
+name: Sync3D - Isolated reporting database candidate
+on:
+  push:
+    branches: [work/sync3d-reporting-postgres]
+    paths:
+      - 'tools/sync3d-reporting/postgres/**'
+      - '.github/workflows/sync3d-reporting-postgres.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-db:
+    if: github.ref == 'refs/heads/work/sync3d-reporting-postgres'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-only-ci-fixture
+          POSTGRES_DB: sync3d_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sync3d_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: local-only-ci-fixture
+      PGDATABASE: sync3d_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare disposable roles (no production access)
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE sync3d_report_owner NOLOGIN;
+          CREATE ROLE sync3d_report_intake NOLOGIN;
+          CREATE ROLE sync3d_report_operator NOLOGIN;
+          CREATE ROLE sync3d_report_unrelated NOLOGIN;
+          CREATE TABLE public.unrelated_private (id int);
+          REVOKE ALL ON public.unrelated_private FROM PUBLIC;
+          SQL
+          psql -v ON_ERROR_STOP=1 -f tools/sync3d-reporting/postgres/isolated_schema.sql
+      - name: Test transaction contract and role isolation
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f tools/sync3d-reporting/postgres/test_isolation.sql
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF has_schema_privilege('sync3d_report_unrelated','sync3d_reporting','USAGE') OR
+               has_function_privilege('sync3d_report_unrelated','sync3d_reporting.accept_report(uuid,text,text,text,text,text)','EXECUTE') OR
+               has_table_privilege('sync3d_report_intake','public.unrelated_private','SELECT') OR
+               has_table_privilege('sync3d_report_operator','public.unrelated_private','SELECT') OR
+               has_table_privilege('sync3d_report_owner','public.unrelated_private','SELECT')
+            THEN RAISE EXCEPTION 'cross-application access or public grants'; END IF;
+          END $$;
+          SQL
+      - name: Test concurrent independent database connections
+        run: |
+          set -euo pipefail
+          export RESULT_DIR="$(mktemp -d)"
+          for i in $(seq 1 16); do
+            (
+              psql -qAt -v ON_ERROR_STOP=1 -c "SET ROLE sync3d_report_intake; SELECT sync3d_reporting.accept_report(gen_random_uuid(),'other','photo','concurrent fixture','6.19.0',repeat('c',64));" > "$RESULT_DIR/$i.txt"
+            ) &
+          done
+          wait
+          python3 - "$RESULT_DIR" <<'PY'
+          import collections, pathlib, sys
+          files = list(pathlib.Path(sys.argv[1]).glob('*.txt'))
+          assert len(files) == 16
+          counts = collections.Counter(f.read_text().strip() for f in files)
+          assert counts == {'201':10,'429':6}, counts
+          print('16 real concurrent SQL connections:', dict(counts))
+          PY
+          test "$(psql -qAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM sync3d_reporting.reports')" = 10
+          test "$(psql -qAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM sync3d_reporting.rate')" = 10
+          rm -rf "$RESULT_DIR"
