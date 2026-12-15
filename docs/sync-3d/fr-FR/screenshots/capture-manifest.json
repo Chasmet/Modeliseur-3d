@@ -1,0 +1,59 @@
+{
+  "package": "com.sync30.sync3d",
+  "commit": "50dd5b241492cb0a65f15872f520d965923e6220",
+  "variant": "debug x86_64 emulator",
+  "locale": "fr",
+  "complete": true,
+  "capture_error": null,
+  "images": [
+    {
+      "file": "01-atelier-motion-accueil.png",
+      "activity": "StudioHubActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "1ec1a6123ae2bb354e3278920b57848239721b42e239e5b29de05eb482721e28"
+    },
+    {
+      "file": "02-atelier-creation.png",
+      "activity": "HomeActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "fe679e6cc7aa848f941ddbe857c7c8f9b903331f0c7db984c0d75aa01b5e66d1"
+    },
+    {
+      "file": "03-sync-photo.png",
+      "activity": "Offline3DActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "31d8a1701550d6d5eddea017393c9e9ba54c0cbf06a768a00f7fc885856a586d"
+    },
+    {
+      "file": "04-sync-fusion.png",
+      "activity": "Offline3DActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "eff2fa4ed976661451772729f898b79debb2d33af7b5b2eba2207605c4f49ba1"
+    },
+    {
+      "file": "05-sync-collection.png",
+      "activity": "Asset3DActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "c1c6c412e4e37e95687b7052aa0ae8d0bf29f221bee234c0a4f2a2f83b195287"
+    },
+    {
+      "file": "06-sync-vue-modele-local.png",
+      "activity": "CloudModelViewerActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "3920d9678466b9b514beb704a6c4a30c0fac0532425a792ce715ec4685616100"
+    },
+    {
+      "file": "07-sync-motion.png",
+      "activity": "AnimationStudioActivity",
+      "width": 1080,
+      "height": 1920,
+      "sha256": "fe7f904db77850bbc25328029abb4a0efc500cee7ff02d1fe930898253dff53f"
+    }
+  ]
+}
