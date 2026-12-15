@@ -1,0 +1,29 @@
+name: Sync3D - Test réel du proxy TLS de signalement (local)
+on:
+  push:
+    branches: [work/sync3d-play]
+    paths:
+      - '.github/workflows/sync3d-report-proxy.yml'
+      - 'tools/sync3d-reporting/proxy/**'
+      - 'tools/sync3d-reporting/receiver.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proxy-integration:
+    if: github.ref == 'refs/heads/work/sync3d-play'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nginx on disposable runner only
+        run: |
+          set -euo pipefail
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends nginx
+            sudo systemctl stop nginx || true
+          fi
+          nginx -v
+      - name: Real TLS reverse proxy and private inbox integration (no deployment)
+        run: python3 tools/sync3d-reporting/proxy/test_nginx_proxy.py
