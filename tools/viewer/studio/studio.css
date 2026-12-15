@@ -238,3 +238,13 @@ footer .soft{min-height:48px;padding:0 13px}
  #work header{padding:2px 0 4px}
  .syncBrand strong{font-size:13px}
 }
+
+/* Compact portrait: reserve the export footer before allocating the movement list.
+   The panel can scroll if larger fonts or a notice exhaust the available height. */
+@media (max-width:624px) and (max-height:746px){
+ #work:not(.recover),#work.manual:not(.recover){min-height:0}
+ #work.manual #stage{height:clamp(128px,23vh,280px);height:clamp(128px,23dvh,280px)}
+ #work.manual #scroll{min-height:76px}
+ #panel{overflow-y:auto;overscroll-behavior:contain}
+ #panel>footer{position:sticky;bottom:0;z-index:2;flex-shrink:0;background:var(--bg)}
+}
