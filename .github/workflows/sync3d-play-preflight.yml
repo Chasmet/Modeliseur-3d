@@ -34,6 +34,8 @@ jobs:
           ! grep -Fq 'REQUEST_INSTALL_PACKAGES' app/src/main/AndroidManifest.xml
       - name: Test private reporting receiver locally (not production)
         run: cd tools/sync3d-reporting && python3 -m unittest -v
+      - name: Test public purchase verifier contract and private ledger (no Google transaction)
+        run: cd tools/sync3d-billing-verification && python3 -m unittest -v
       - name: Test studio and build offline WebView assets
         run: |
           npm ci --prefix tools/viewer --ignore-scripts
