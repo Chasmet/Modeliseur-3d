@@ -52,6 +52,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/sync3d-badging.txt"
           grep -F "package: name='com.sync30.sync3d'" "$RUNNER_TEMP/sync3d-badging.txt"
           grep -F "native-code: 'x86_64'" "$RUNNER_TEMP/sync3d-badging.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$APK" > "$RUNNER_TEMP/sync3d-permissions.txt"
+          if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/sync3d-permissions.txt"; then
+            echo "Unexpected INTERNET permission in the public generation test APK."
+            exit 1
+          fi
       - name: Détecter l'accélération disponible sur le runner jetable
         run: |
           set -euo pipefail
@@ -74,6 +79,7 @@ jobs:
           test "$SYNC3D_EMULATOR_ACCEL" = on # Native inference requires the disposable runner acceleration.
           mkdir -p captures
           cp "$RUNNER_TEMP/sync3d-badging.txt" captures/apk-badging.txt
+          cp "$RUNNER_TEMP/sync3d-permissions.txt" captures/apk-permissions.txt
           sha256sum app/build/outputs/apk/debug/app-debug.apk > captures/apk-sha256.txt
           # Both tools must share the same explicit disposable AVD directory.
           export ANDROID_USER_HOME="$RUNNER_TEMP/sync3d-android-user"

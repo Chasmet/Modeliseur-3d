@@ -73,6 +73,30 @@ def select_photo():
     wait_until(lambda: resumed("Offline3DActivity"), timeout=90)
     find_node(text="1 / 1 image prête")
 
+def confirm_offline(out, phase):
+    # Settings flags alone are not authoritative (Wi-Fi has airplane-specific
+    # states; mobile_data may use subscription-specific keys). Android's real
+    # ConnectivityService must have no active default network. Preserve the
+    # observed state even when the proof fails; never continue on a guess.
+    def inspect():
+        mode = adb("shell", "settings", "get", "global", "airplane_mode_on").strip()
+        dump = adb("shell", "dumpsys", "connectivity", timeout=30)
+        status = re.search(r"^\s*Active default network:\s*(\S+)\s*$", dump, re.M)
+        observed = {
+            "airplane_mode_on": mode,
+            "active_default_network": status.group(1) if status else None,
+            "wifi_on": adb("shell", "settings", "get", "global", "wifi_on").strip(),
+            "mobile_data": adb("shell", "settings", "get", "global", "mobile_data").strip(),
+        }
+        (out / ("network-" + phase + ".json")).write_text(
+            json.dumps(observed, indent=2) + "\n", encoding="utf-8")
+        (out / ("connectivity-" + phase + ".txt")).write_text(dump, encoding="utf-8")
+        if mode == "1" and status and status.group(1).lower() == "none":
+            return observed
+        return None
+    return wait_until(inspect, timeout=90, pause=3)
+
+
 def run_as(*args, binary=False, timeout=40):
     return adb("exec-out", "run-as", PACKAGE, *args, timeout=timeout, binary=binary)
 
@@ -155,12 +179,12 @@ def main():
         if "Success" not in adb("install",str(args.apk.resolve()),timeout=180):
             raise RuntimeError("Installation failed")
         adb("shell","cmd","locale","set-app-locales",PACKAGE,"--user","0","--locales","fr")
-        # No network for the actual generation; the app also has no INTERNET permission.
+        # No network for actual generation; fail closed if airplane mode and
+        # absence of a default network cannot be verified. No personal device.
+        adb("shell","cmd","connectivity","airplane-mode","enable")
         adb("shell","svc","wifi","disable")
         adb("shell","svc","data","disable")
-        if adb("shell","settings","get","global","wifi_on").strip()!="0" or adb("shell","settings","get","global","mobile_data").strip()!="0":
-            raise RuntimeError("Offline radio state not confirmed")
-        state["offline_radios_confirmed"]=True
+        state["offline_before_ui"]=confirm_offline(args.out, "before-ui")
         adb("shell","mkdir","-p","/sdcard/Download")
         adb("push",str(pic.resolve()),"/sdcard/Download/"+FILE)
         adb("shell","am","start","-W","-n",PACKAGE+"/"+PREFIX+"StudioHubActivity")
@@ -178,13 +202,16 @@ def main():
         tap(text="Équilibré · conseillé")
         tap(text="Rapide · aperçu")
         capture(args.out,state["images"],"01-sync-photo-input","Offline3DActivity",expected_text="1 / 1 image prête")
+        state["offline_before_compute"]=confirm_offline(args.out,"before-compute")
         started=time.monotonic()
         tap(text="Générer sur ce téléphone")
         # Wait for the actual atomically persisted result; do not make a fake GLB.
         model=wait_until(find_completed_model,timeout=1200,pause=8)
         state["generation_seconds"]=round(time.monotonic()-started,2)
         raw=run_as("cat","files/cloud_models/"+model+".glb",binary=True,timeout=120)
-        sidecar=json.loads(run_as("cat","files/cloud_models/"+model+".glb.json"))
+        sidecar=wait_until(lambda: json.loads(run_as("cat","files/cloud_models/"+model+".glb.json")),
+                           timeout=40,pause=1)
+        state["offline_after_compute"]=confirm_offline(args.out,"after-compute")
         state["triangles"]=validate_glb(raw,sidecar)
         state["glb_bytes"]=len(raw)
         state["glb_sha256"]=hashlib.sha256(raw).hexdigest()
@@ -194,6 +221,7 @@ def main():
         capture(args.out,state["images"],"02-sync-photo-resultat","Offline3DActivity",expected_text="Modèle prêt")
         tap(text="Sync Vue")
         capture(args.out,state["images"],"03-sync-photo-glb","CloudModelViewerActivity",expected_text="triangles · Pince pour zoomer")
+        state["offline_after_viewer"]=confirm_offline(args.out,"after-viewer")
         state["success"]=True
     except Exception as exc:
         state["error"]=str(exc)
