@@ -78,6 +78,8 @@ def reviewCodeHash = System.getenv('SYNC3D_REVIEW_CODE_SHA256') ?: ''
 if (!reviewCodeHash.matches('(?:[a-f0-9]{64})?')) {
     throw new GradleException('SYNC3D_REVIEW_CODE_SHA256 must be a SHA-256 hex digest')
 }
+// Only for real screenshots on an isolated x86_64 Android emulator.
+def sync3dCaptureDebug = providers.gradleProperty('sync3dCaptureDebug').isPresent()
 def playBillingPublicKey = System.getenv('SYNC3D_BILLING_PUBLIC_KEY') ?: ''
 if (!playBillingPublicKey.matches('[A-Za-z0-9+/=]*')) {
     throw new GradleException('SYNC3D_BILLING_PUBLIC_KEY invalide (Base64 attendu)')
@@ -176,7 +178,7 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
         ndk {
-            abiFilters 'arm64-v8a'
+            abiFilters(sync3dCaptureDebug ? 'x86_64' : 'arm64-v8a')
         }
     }
 
@@ -331,6 +333,9 @@ if (providers.gradleProperty('offlineSmoke').isPresent() || providers.gradleProp
 // purchase entitlement, Play signing and the asset/license audit are complete.
 // Remove this explicit guard only after those prerequisites are implemented/tested.
 gradle.taskGraph.whenReady { graph ->
+    if (sync3dCaptureDebug && graph.allTasks.any { it.path.startsWith(':app:') && it.name.toLowerCase(java.util.Locale.ROOT).contains('release') }) {
+        throw new GradleException('Screenshot-only ABI cannot be used for release tasks.')
+    }
     if (graph.allTasks.any { it.path == ':app:bundleRelease' || it.path == ':app:assembleRelease' }) {
         throw new GradleException('Sync3D Play preflight: release blocked pending billing, signing and compliance validation.')
     }
