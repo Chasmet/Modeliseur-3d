@@ -38,8 +38,32 @@ jobs:
         run: |
           npm ci --prefix tools/viewer --ignore-scripts
           npm run studio --prefix tools/viewer
-      - name: Compile sources and run trial tests (no model payload, no release)
-        run: ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest
+      - name: Compile sources and run unit tests including real loopback TLS (no release)
+        run: |
+          set -euo pipefail
+          FIXTURE=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Sync3D disposable TLS fixture' -addext 'subjectAltName=IP:127.0.0.1' -keyout "$FIXTURE/key.pem" -out "$FIXTURE/cert.pem" > /dev/null 2>&1
+          python3 tools/sync3d-reporting/tls_fixture.py --db "$FIXTURE/inbox.sqlite" --cert "$FIXTURE/cert.pem" --key "$FIXTURE/key.pem" --port-file "$FIXTURE/port" &
+          FIXTURE_PID=$!
+          trap 'kill "$FIXTURE_PID" 2>/dev/null || true; rm -rf "$FIXTURE"' EXIT
+          for i in $(seq 1 50); do
+            test ! -s "$FIXTURE/port" || break
+            sleep 0.2
+          done
+          test -s "$FIXTURE/port"
+          export SYNC3D_TEST_REPORT_TLS_PORT="$(cat "$FIXTURE/port")"
+          export SYNC3D_TEST_REPORT_TLS_CERT="$FIXTURE/cert.pem"
+          ./gradlew --no-daemon -PtripoSourceCheckOnly :app:testDebugUnitTest
+          python3 - "$FIXTURE/inbox.sqlite" <<'PY'
+          import sqlite3, sys, xml.etree.ElementTree as ET
+          path = 'app/build/test-results/testDebugUnitTest/TEST-com.chasmet.modeliseur3d.reporting.ReportClientTlsTest.xml'
+          suite = ET.parse(path).getroot()
+          assert suite.get('tests') == '1' and suite.get('failures') == '0' and suite.get('errors') == '0' and suite.get('skipped') == '0', suite.attrib
+          with sqlite3.connect(sys.argv[1]) as db:
+              rows = db.execute('SELECT category,surface,comment,app_version,status FROM reports').fetchall()
+              assert rows == [('other','photo','CI TLS integration fixture','6.19.0','pending')], rows
+          print('Verified actual HTTPS transport, untrusted certificate rejection, idempotent retry, conflicting retry rejection and exactly one durable SQLite report.')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

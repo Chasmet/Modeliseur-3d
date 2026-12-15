@@ -56,6 +56,13 @@ final class ReportClient {
     static boolean submit(String endpoint, String id, byte[] bytes) throws Exception {
         if (!validEndpoint(endpoint) || bytes.length > MAX_BYTES) throw new IllegalArgumentException("Invalid endpoint or payload");
         HttpsURLConnection conn = (HttpsURLConnection) new URI(endpoint).toURL().openConnection();
+        return sendOnConnection(conn, id, bytes);
+    }
+
+    // Shared transport path. Production creates the connection only after validEndpoint.
+    // Tests use this method with an ephemeral loopback TLS certificate and standard hostname checks.
+    static boolean sendOnConnection(HttpsURLConnection conn, String id, byte[] bytes) throws Exception {
+        if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("Invalid payload");
         try {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(12000);
