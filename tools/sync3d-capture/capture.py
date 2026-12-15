@@ -11,6 +11,7 @@ import re
 import struct
 import subprocess
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -52,12 +53,16 @@ def ui():
     return xml, ET.fromstring(xml)
 
 
+def normalized_text(value):
+    return unicodedata.normalize("NFKC", value).replace("’", "'").casefold()
+
+
 def node_matches(n, resource=None, text=None):
     if n.get("package") != PACKAGE:
         return False
     if resource and n.get("resource-id", "").rsplit(":id/", 1)[-1] != resource:
         return False
-    if text and text.casefold() not in (n.get("text", "") + " " + n.get("content-desc", "")).casefold():
+    if text and normalized_text(text) not in normalized_text(n.get("text", "") + " " + n.get("content-desc", "")):
         return False
     return True
 
@@ -71,8 +76,7 @@ def find_node(resource=None, text=None):
     return wait_until(lambda: (n,) if (n := find()) is not None else None, timeout=150)[0]
 
 
-def tap(resource=None, text=None):
-    node = find_node(resource, text)
+def tap_node(node):
     m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
     if not m:
         raise RuntimeError("No visible bounds for requested control")
@@ -80,6 +84,56 @@ def tap(resource=None, text=None):
     if x2 <= x1 or y2 <= y1 or x2 > 1080 or y2 > 1920:
         raise RuntimeError("Control is outside capture viewport")
     adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+
+
+def tap(resource=None, text=None):
+    tap_node(find_node(resource, text))
+
+
+def enter_trial():
+    # The license is a ScrollView, and the trial button may be below the fold
+    # at this density. Find it from the real hierarchy; never tap a guessed button.
+    for attempt in range(5):
+        if not resumed("billing.LicenseActivity"):
+            raise RuntimeError("License activity no longer in foreground")
+        _, tree = ui()
+        nodes = list(tree.iter("node"))
+        button = next((n for n in nodes if node_matches(n, text="Continuer l’essai")
+                       and n.get("enabled") == "true"), None)
+        if button is not None:
+            tap_node(button)
+            return
+        scroll = next((n for n in nodes if n.get("package")==PACKAGE
+                       and n.get("scrollable")=="true"), None)
+        if scroll is None:
+            time.sleep(2)
+            continue
+        bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", scroll.get("bounds",""))
+        if bounds is None:
+            break
+        x1,y1,x2,y2 = map(int,bounds.groups())
+        if not (0 <= x1 < x2 <= 1080 and 0 <= y1 < y2 <= 1920 and y2-y1 > 120):
+            break
+        x=(x1+x2)//2
+        adb("shell","input","swipe",str(x),str(y1+int((y2-y1)*0.82)),
+            str(x),str(y1+int((y2-y1)*0.23)),"450")
+        time.sleep(1)
+    raise RuntimeError("French trial button not reachable in verified license hierarchy")
+
+
+def save_diagnostics(out):
+    # Diagnostic material, never accepted as listing PNGs or part of the manifest.
+    for name, supplier in (
+            ("diagnostic-window.txt",lambda: adb("shell","dumpsys","window","windows")),
+            ("diagnostic-activities.txt",lambda: adb("shell","dumpsys","activity","activities")),
+            ("diagnostic-ui.xml",lambda: ui()[0]),
+            ("diagnostic-screen.png",lambda: adb("exec-out","screencap","-p",binary=True))):
+        try:
+            value=supplier()
+            if isinstance(value,bytes): (out/name).write_bytes(value)
+            else: (out/name).write_text(value,encoding="utf-8")
+        except Exception as exc:
+            print(f"Diagnostic {name} unavailable: {type(exc).__name__}",flush=True)
 
 
 def go_back(activity):
@@ -154,7 +208,7 @@ def main():
             raise RuntimeError("French app locale not confirmed")
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + PREFIX + "StudioHubActivity")
         wait_until(lambda: resumed("billing.LicenseActivity"), timeout=90)
-        tap(text="Continuer l’essai")
+        enter_trial()
         capture(args.out, records, "01-atelier-motion-accueil", "StudioHubActivity",
                 expected_resource="hubCreate")
         find_node(text="Sync Atelier")
@@ -179,6 +233,7 @@ def main():
             raise RuntimeError("Incomplete screenshot set")
     except Exception as exc:
         error = str(exc)
+        save_diagnostics(args.out)
         raise
     finally:
         metadata = {"package": PACKAGE, "commit": args.commit, "variant": "debug x86_64 emulator",
