@@ -29,7 +29,31 @@ for config in cfg.values():
 lock=Path("tools/viewer/package-lock.json")
 lockdata=json.loads(lock.read_text())
 assert lockdata["packages"]["node_modules/three"]["version"]=="0.180.0"
+# Search only app-owned Java source that the public Gradle source set includes.
+# A name match (or its absence) is not dynamic proof of an SDK's behavior.
+patterns={
+    "google_location_api":r"com\.google\.android\.gms\.location|FusedLocationProviderClient|LocationServices\.get|GeofencingClient",
+    "android_location_api":r"android\.location\.|LocationManager\.get|ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION",
+    "datatransport_direct":r"com\.google\.android\.datatransport|TransportRuntime\.",
+    "firebase_analytics_direct":r"com\.google\.firebase\.analytics|FirebaseAnalytics\.",
+}
+root=Path("app/src/main/java/com/chasmet/modeliseur3d")
+matches={k:[] for k in patterns}
+source_count=0
+for path in sorted(root.rglob("*.java")):
+    rel=path.relative_to(root)
+    if rel.parts[0] in {"mcp","cloud"} or rel.as_posix() in {"Cloud3DActivity.java","update/UpdateWorker.java"}:
+        continue
+    source_count+=1
+    for i,line in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
+        for kind,pattern in patterns.items():
+            if re.search(pattern,line):
+                matches[kind].append({"source":rel.as_posix(),"line":i})
+relevant=[e for e in release["edges"] if re.search(r"com\.google\.android\.datatransport:|play-services-location:|play-services-places-placereport:|firebase-encoders",e["selected"])]
 summary={
+    "public_java_files_scanned":source_count,
+    "direct_source_api_name_matches":matches,
+    "resolved_transport_location_encoder_edges":relevant,
     "runtime_resolved_modules":len(release["components"]),
     "runtime_actual_artifacts":len(release["artifacts"]),
     "debug_release_identical":True,
