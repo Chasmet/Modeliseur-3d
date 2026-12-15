@@ -1,15 +1,17 @@
-# Sync3D — Politique de confidentialité (PROJET À VALIDER, non publiée)
-Date de préparation : 13 décembre 2026.
+# Sync3D — Politique de confidentialité : document de travail et addendum conditionnel
+Préparation initiale : 13 décembre 2026. État de reprise : 15 décembre 2026.
+
+**La politique de l'architecture publique hors ligne est déjà publiée et a été relue (HTTP 200). Ce fichier de travail n'est pas cette publication : l'addendum signalement/contrôle serveur reste non publié, car les services ne sont pas actifs.**
 Périmètre : com.sync30.sync3d, édition Google Play uniquement. Ce document ne couvre pas l'APK personnelle.
 
 ## Responsable
 Sync 30 Numérique, entreprise individuelle. Contact professionnel : skypieachannel@gmail.com. Site : https://sync30.onrender.com/numerique/.
-Adresse de la politique publique prévue : https://sync30.onrender.com/numerique/sync3d/confidentialite.html (non publiée à ce jour).
+Adresse de la politique publique déjà vérifiée : https://sync30.onrender.com/numerique/sync3d/confidentialite.html (état hors ligne, HTTP 200 vérifié via CHK Browser Local 3 dans la nuit du 14 au 15 décembre).
 
 ## Traitements identifiés dans le code
 - Photos choisies, textures, modèles GLB et animations : calcul et sauvegarde sur l'appareil, pour fournir les fonctions de création. Le logiciel n'effectue pas de reconnaissance d'identité ; la reconstruction faciale vise la géométrie. Le contenu peut néanmoins représenter des personnes identifiables. Utiliser uniquement des images que l'on est autorisé à traiter.
 - Catalogue : 247 modèles générés localement et 12 modèles tiers intégrés à la compilation. Aucun téléchargement de modèle à l'exécution. Les liens de provenance ouverts volontairement dans le navigateur relèvent des fournisseurs concernés.
-- Licence : Google Play traite l'achat. L'app reçoit identifiants de produit, état d'achat, reçu signé et jeton ; elle vérifie et acquitte la transaction. L'app ne saisit pas le numéro de carte bancaire. La licence en cache permet l'utilisation hors ligne. Le futur contrôle serveur des révocations n'est pas encore implémenté.
+- Licence : Google Play traite l'achat. L'app reçoit identifiants de produit, état d'achat, reçu signé et jeton ; elle vérifie et acquitte la transaction. L'app ne saisit pas le numéro de carte bancaire. La licence en cache permet l'utilisation hors ligne. Un module serveur candidat de vérification ProductPurchaseV2 et un registre privé HMAC ont depuis été préparés et testés localement. Non intégrés au client, non déployés et sans requête Google réelle ; aucun effet sur la licence actuelle.
 - Essai : durée de découverte de 24 h à compter du premier lancement, compteur local. Ne pas promettre un essai unique par compte tant qu'il n'est pas effectivement lié à un compte.
 - Aucun connecteur MCP, serveur réseau, liaison ChatGPT ni relais de calcul dans l'édition publique. Les composants de l'APK personnelle sont exclus du build Google Play. Le retrait de la permission Internet est vérifié sur l'APK produit avant publication.
 - Diagnostics : journal local, copie volontaire. Aucun envoi automatique de journaux à l'éditeur n'est revendiqué par ce code. Exclusion des journaux et reçus de la sauvegarde Android ; les autres données peuvent être sauvegardées selon les réglages Android.
@@ -25,13 +27,13 @@ Exécution du service demandé (création/export/licence), consentement lorsque 
 Destinataires potentiels selon usage : Google Play, applications ou fournisseurs de documents choisis par l'utilisateur, navigateur lors de l'ouverture volontaire d'un lien, service d'assistance. Aucun nouveau destinataire de contrôle serveur/signalement ne doit être ajouté sans mettre à jour ce document.
 
 ## Verrous avant publication
-Confirmer les flux réels sur l'APK final ; définir durées de conservation du futur serveur de signalement et de licence, compléter les droits et coordonnées, vérifier les obligations relatives aux contenus générés, tester suppression, restauration des achats et accès examinateur. Publier sur l'URL professionnelle accessible sans connexion, puis ajouter son lien dans l'application. Déclarer Data Safety à partir du fonctionnement final, sans inventer des traitements ou cocher « aucune collecte » par défaut. Ne pas utiliser ce projet comme attestation définitive.
+Confirmer les flux réels sur l'APK final ; définir durées de conservation du futur serveur de signalement et de licence, compléter les droits et coordonnées, vérifier les obligations relatives aux contenus générés, tester suppression, restauration des achats et accès examinateur. Recontrôler l'URL professionnelle déjà publiée et son lien dans l'application ; publier toute version mise à jour uniquement après vérification des nouveaux flux effectivement actifs. Déclarer Data Safety à partir du fonctionnement final, sans inventer des traitements ou cocher « aucune collecte » par défaut. Ne pas utiliser ce projet comme attestation définitive.
 
 ## Modification demandée par l'éditeur le 13 décembre 2026
 Sync3D Google Play est une édition locale, sans serveur MCP. Achat et restauration passent par le service Google Play. Le contenu importé via un fournisseur de documents, les exports, les sauvegardes Android ou les liens ouverts volontairement peuvent impliquer un service externe choisi par l'utilisateur. Le contrôle final de la licence, du parcours hors ligne et du mécanisme de signalement IA reste nécessaire. Ce document est un brouillon non publié.
 
 ## Mise à jour de la reprise du 15 décembre 2026 — dissocier l'état public et le projet
-Le texte ci-dessus demeure un document de travail historique du 13 décembre. La politique de la variante actuellement hors ligne a été effectivement publiée à l'URL professionnelle ci-dessus (HTTP 200 déjà vérifié, relue via CHK Browser Local 3 lors de la nuit du 14 au 15). Ne pas la remplacer par les paragraphes ci-dessous avant activation constatée et audit final.
+Le texte ci-dessus reste un document de travail, mis à jour pour distinguer l'architecture hors ligne déjà déclarée de tout flux futur. La politique de la variante actuellement hors ligne a été effectivement publiée à l'URL professionnelle ci-dessus (HTTP 200 déjà vérifié, relue via CHK Browser Local 3 lors de la nuit du 14 au 15). Ne pas la remplacer par les paragraphes ci-dessous avant activation constatée et audit final.
 
 ### Addendum signalement IA — projet conditionné au déploiement, non publié
 Si le futur service de signalement est activé, chaque utilisateur pourra signaler depuis les écrans de l'application une catégorie de contenu et la fonction concernée. L'envoi volontaire comprendra un identifiant aléatoire du signalement, la catégorie, la fonction, la version de Sync3D et un commentaire facultatif (500 caractères au plus). Le code ne joint ni photo, GLB, fichier local, identité de compte, identifiant d'appareil ni jeton d'achat. Le texte libre peut néanmoins contenir des informations personnelles, malgré la consigne de ne pas en saisir.

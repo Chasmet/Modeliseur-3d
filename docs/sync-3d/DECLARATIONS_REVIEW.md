@@ -1,9 +1,9 @@
-# Sync3D — Attestations Google Play : état vérifié du 13 décembre 2026
+# Sync3D — Attestations Google Play : preuves historiques et état du 15 décembre 2026
 
 ## Périmètre
 Version publique com.sync30.sync3d, v6.19.0 code 83, application de création 3D artistique à partir de photos, moteurs locaux, catalogue local (259 modèles), animations, GLB. Pas de compte Sync3D, pas de serveur de génération, aucun MCP. L'APK personnelle et son serveur restent inchangés. Essai local 24 h, achat unique Google Play sync3d_lifetime/lifetime, 15,99 EUR France.
 
-## Éléments acquis
+## Éléments acquis au 13 décembre (preuves historiques ; voir état de reprise ci-dessous)
 - Audit debug 49155951429 : manifeste et DEX sans MCP, ni permissions Internet/Network State ; tous les modèles embarqués contrôlés ; taille maximale de téléchargement 488860158 octets ; alignements ELF/ZIP 16 Kio vérifiés.
 - Confidentialité : https://sync30.onrender.com/numerique/sync3d/confidentialite.html ; déploiement Render dep-dcffksk0916s73at8c5g live, HTTP 200 vérifié. Aucun nouveau serveur. Lien dans réglages traduit en cinq langues.
 - Fiche : nom et package disponible confirmés, français, App, Free. Cinq fiches intégrales prêtes, non saisies.
@@ -24,7 +24,7 @@ Question préparée pour un conseiller BIS :
 Aucune consultation BIS envoyée, aucun classement officiel reçu.
 
 ## Décision de publication
-Les deux cases de création de fiche ne sont pas cochées. Ne pas confondre contrôle de code réussi et déclaration réglementaire définitive. Avant publication : résoudre la portée IA et mettre en place les safeguards nécessaires, finaliser classification/destinations, vérifier Data Safety selon les flux réels y compris Billing, accès examinateur actif, signature publique dans un coffre sécurisé, tests achat/restauration/révocation et parcours hors ligne sur appareil. Aucun AAB production signé, aucun achat réel ni publication. Le verrou release reste actif.
+Aucun nouveau formulaire réglementaire n'a été validé pendant cette reprise. La fiche de l'application a depuis été créée en Console (voir état ci-dessous), sans preuve de soumission. Ne pas confondre contrôle de code réussi et déclaration réglementaire définitive. Avant publication : résoudre la portée IA et mettre en place les safeguards nécessaires, finaliser classification/destinations, vérifier Data Safety selon les flux réels y compris Billing, accès examinateur actif, signature publique dans un coffre sécurisé, tests achat/restauration/révocation et parcours hors ligne sur appareil. Aucun AAB production signé, aucun achat réel ni publication. Le verrou release reste actif.
 
 ## État de reprise du 15 décembre 2026 — éléments à réviser avant toute attestation
 La création dans la console a depuis abouti : compte organisation 6943961586606925576, application 4974135336550533686, tableau de bord Sync3D affichant 0/12 formalités. Aucun envoi en examen constaté. La session CHK Android en arrière-plan ne permet pas de renseigner les champs avec preuve. Les descriptions multilingues restent brouillons de fiche à saisir.
@@ -33,8 +33,14 @@ Le candidat public actuel (debug, audit 49425409505) reste sans INTERNET et ACCE
 | Flux | État prouvé | Conséquence à vérifier pour la version distribuée |
 | --- | --- | --- |
 | Photos, maillages, visages, textures, GLB | Calcul local ; aucun envoi à un serveur de génération ; export et fournisseur de documents à l'initiative de l'utilisateur | Ne pas déclarer comme transmission propre à Sync3D sans preuve d'un flux ; vérifier sauvegardes Android, partage explicitement demandé, fournisseur choisi |
-| Achats intégrés | Billing 8.3.0, requêtes inventaire/produit, état et reçu signé en cache local, acquittement ; pas de saisie de carte par Sync3D | Examiner historiques d'achats et autres données des SDK/services Google Play, distinction collecte/partage et exclusions applicables. Pas de test transaction réel ni de serveur de vérification encore. |
+| Achats intégrés | Billing 8.3.0, requêtes inventaire/produit, état et reçu signé en cache local, acquittement ; pas de saisie de carte par Sync3D | Examiner historiques d'achats et autres données des SDK/services Google Play, distinction collecte/partage et exclusions applicables. Pas de test transaction réel. Module serveur de vérification candidat testé sur réponses fixtures, non intégré/déployé et sans requête Google réelle. |
 | Journaux | Local, copie volontaire, exclusion de la sauvegarde auditée | Vérifier bundle final, aucun envoi automatique revendiqué |
 | Signalement IA | Client et récepteur testés localement, pas d'endpoint de production, permission supprimée | Si activé : contenu libre facultatif, catégorie, fonction, identifiant aléatoire, version, métadonnées réseau/quota ; collecte non éphémère puisque SQLite persistante ; vérifier types exacts, finalités, partage avec prestataire, suppression, chiffrement et rétention avant toute déclaration |
 | Contrôle de licence serveur futur | Non déployé | Cartographier jetons, identifiants, produit, état, révocation, hébergeur et conservation seulement après mise en place |
 Source officielle à relire lors de la saisie : https://support.google.com/googleplay/android-developer/answer/10787469 et https://developer.android.com/privacy-and-security/declare-data-use. Les bibliothèques et SDK doivent être inclus dans l'analyse des flux hors appareil ; le stockage purement local n'est pas équivalent à une collecte réseau. Aucune sélection Data Safety définitive préparée sans preuve du binaire signé final et des services activés.
+
+### Contrôle de reprise à 04 h — 15 décembre
+- Audit debug arm64 [49452040292](https://github.com/Chasmet/Modeliseur-3d/actions/runs/49452040292) réussi : AAB debug 489 181 737 octets, téléchargement Bundletool 488 823 158–488 874 480 octets, contrôles 16 Kio et composants/permissions interdites absents. Aucune signature d'upload finale.
+- Fiche française alignée sur le JSON source et contrôlée (24 / 68 / 1649 caractères), sept vraies captures Android debug françaises, originaux et manifest dans `fr-FR/screenshots/`. Non téléversées et à confirmer contre la release finale.
+- Le candidat de filtrage local a exécuté de vraies inférences bénignes sur Linux et Android x86_64 [49452040313](https://github.com/Chasmet/Modeliseur-3d/actions/runs/49452040313), sans intégration au binaire public, seuil ni efficacité multi-catégories validés. Ce test n'autorise aucune attestation de sécurité IA. 
+- Les contrôles techniques du service de signalement et du vérificateur de contrat achat ont réussi localement ; absence de service en production, d'opérateur réel et de transaction Play. Aucune nouvelle sélection déclarative. L'accès Console CHK reste en arrière-plan.
