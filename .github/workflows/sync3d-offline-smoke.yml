@@ -36,6 +36,25 @@ jobs:
           # Public synthetic fixture: only the debug simulation below, never a production credential.
           export SYNC3D_REVIEW_CODE_SHA256="$(printf '%s' SyntheticReviewFixture123456789012345 | sha256sum | cut -d' ' -f1)"
           ./gradlew --no-daemon -PtripoSourceCheckOnly -Psync3dOfflineSmoke :app:testDebugUnitTest --tests '*PublicOfflineSmokeTest' --tests '*ReviewAccessScreenSmokeTest'
+      - name: Verify configured reviewer digest in generated debug BuildConfig
+        env:
+          SYNC3D_REVIEW_CODE_SHA256: ${{ secrets.SYNC3D_REVIEW_CODE_SHA256 }}
+        run: |
+          set -euo pipefail
+          # Only the digest enters the build. The reusable plaintext code stays in Play Console.
+          python3 - <<'PY'
+          import os, re
+          assert re.fullmatch(r'[a-f0-9]{64}', os.environ.get('SYNC3D_REVIEW_CODE_SHA256', '')), 'Reviewer digest not configured'
+          PY
+          ./gradlew --no-daemon -PtripoSourceCheckOnly :app:generateDebugBuildConfig
+          python3 - <<'PY'
+          import os, pathlib, re, hmac
+          files = list(pathlib.Path('app/build/generated/source/buildConfig/debug').rglob('BuildConfig.java'))
+          assert len(files) == 1, 'Expected one generated debug BuildConfig'
+          field = re.search(r'SYNC3D_REVIEW_CODE_SHA256\s*=\s*"([a-f0-9]{64})"', files[0].read_text())
+          assert field and hmac.compare_digest(field.group(1), os.environ['SYNC3D_REVIEW_CODE_SHA256']), 'Reviewer digest was not embedded'
+          print('Configured reviewer digest verified in generated debug BuildConfig (no release or credential output).')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
