@@ -152,6 +152,8 @@ def validate_glb(raw, sidecar):
         raise RuntimeError("Wrong glTF asset version")
     if sidecar.get("engine") != "TripoSR" or sidecar.get("reconstructionMode") != "single-image" or sidecar.get("inputViews") != 1 or sidecar.get("localOnly") is not True:
         raise RuntimeError("Actual generation did not attest the requested local TripoSR route")
+    if sidecar.get("requestedQuality") != 0 or sidecar.get("effectiveQuality") != 0:
+        raise RuntimeError("The actual provenance did not confirm the requested preview quality")
     idx = 20+jsonlen
     if idx+8 > len(raw):
         raise RuntimeError("Missing embedded binary chunk")
@@ -223,10 +225,13 @@ def main():
         tap(resource="quickSingle")
         wait_until(lambda:resumed("Offline3DActivity"))
         find_node(text="Sync Photo · 1 image")
-        select_photo()
-        # Real UI choice, faster preview quality for an emulator; not a claim about a phone.
+        # Select quality while the empty form actually shows its spinner.
+        # After import, rotation/mirror controls expand the scroll content and
+        # hide the same spinner below the fold. Verify the selected label.
         tap(text="Équilibré · conseillé")
         tap(text="Rapide · aperçu")
+        find_node(text="Rapide · aperçu")
+        select_photo()
         capture(args.out,state["images"],"01-sync-photo-input","Offline3DActivity",expected_text="1 / 1 image prête")
         state["offline_before_compute"]=confirm_offline(args.out,"before-compute")
         started=time.monotonic()
