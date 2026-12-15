@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_title">الإبلاغ عن محتوى الذكاء الاصطناعي</string>
+    <string name="report_notice">اختر فئة والميزة المعنية. تُرسل هذه الخيارات فقط مع تعليقك الاختياري وإصدار التطبيق ومعرّف عشوائي للبلاغ. لا تُدخل بيانات شخصية؛ لن تُرفق أي صورة أو نموذج ثلاثي الأبعاد.</string>
+    <string name="report_category">الفئة</string>
+    <string name="report_surface">الميزة المعنية</string>
+    <string name="report_comment">تعليق اختياري (500 حرف كحد أقصى)</string>
+    <string name="report_send">إرسال البلاغ</string>
+    <string name="report_sending">جارٍ الإرسال…</string>
+    <string name="report_received">تم استلام البلاغ. المرجع: %1$s</string>
+    <string name="report_failed">لم يتم تأكيد الاستلام. أعد المحاولة دون تعديل النموذج للاحتفاظ بالمرجع نفسه.</string>
+    <string name="report_invalid">تحقق من التعليق والخيارات.</string>
+    <string-array name="report_categories">
+        <item>سلامة الأطفال</item>
+        <item>محتوى جنسي</item>
+        <item>عنف</item>
+        <item>خداع أو تلاعب</item>
+        <item>كراهية</item>
+        <item>أخرى</item>
+    </string-array>
+    <string-array name="report_surfaces">
+        <item>صورة</item>
+        <item>دمج</item>
+        <item>تضاريس</item>
+        <item>ملفات جانبية</item>
+        <item>تنقيح</item>
+        <item>أخرى</item>
+    </string-array>
+</resources>

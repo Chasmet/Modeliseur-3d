@@ -38,6 +38,7 @@ public final class PlayLicense {
     private boolean connecting;
     private final PurchaseReconciliation reconciliation = new PurchaseReconciliation();
     private boolean purchasePending;
+    private boolean purchaseQueryReady;
     private volatile boolean owned;
     private ProductDetails product;
     private ProductDetails.OneTimePurchaseOfferDetails offer;
@@ -66,7 +67,7 @@ public final class PlayLicense {
     public String price() { return offer == null ? "" : offer.getFormattedPrice(); }
     public String status() { return app.getString(status); }
     public int statusResource() { return status; }
-    public boolean canBuy() { return !owned && !purchasePending && product != null && offer != null && billing.isReady() && !BuildConfig.SYNC3D_BILLING_PUBLIC_KEY.isEmpty(); }
+    public boolean canBuy() { return purchaseQueryReady && !owned && !purchasePending && product != null && offer != null && billing.isReady() && !BuildConfig.SYNC3D_BILLING_PUBLIC_KEY.isEmpty(); }
     public void connect() {
         if (billing.isReady()) { refresh(); return; }
         if (connecting) return;
@@ -80,12 +81,14 @@ public final class PlayLicense {
                 });
             }
             @Override public void onBillingServiceDisconnected() {
-                main.post(() -> { connecting = false; status = R.string.billing_disconnected; });
+                main.post(() -> { connecting = false; purchaseQueryReady = false; status = R.string.billing_disconnected; });
             }
         });
     }
     public void refresh() {
         if (!billing.isReady()) { connect(); return; }
+        purchaseQueryReady = false;
+        product = null; offer = null;
         final long generation = reconciliation.begin();
         billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
                 (r, purchases) -> main.post(() -> {
@@ -149,6 +152,7 @@ public final class PlayLicense {
         }
         PurchaseReconciliation.Outcome outcome = PurchaseReconciliation.evaluate(
                 true, confirmed != null, pending, verificationFailed);
+        purchaseQueryReady = outcome == PurchaseReconciliation.Outcome.ABSENT;
         owned = outcome.ownedAfter(owned);
         purchasePending = outcome.pendingAfter(purchasePending);
         if (outcome.mustClearReceipt()) cache.edit().clear().commit();

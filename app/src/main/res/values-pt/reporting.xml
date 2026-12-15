@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_title">Denunciar conteúdo de IA</string>
+    <string name="report_notice">Escolha uma categoria e a função afetada. Apenas essas opções, seu comentário opcional, a versão do aplicativo e um identificador aleatório da denúncia são enviados. Não insira dados pessoais; nenhuma imagem ou modelo 3D será anexado.</string>
+    <string name="report_category">Categoria</string>
+    <string name="report_surface">Função afetada</string>
+    <string name="report_comment">Comentário opcional (até 500 caracteres)</string>
+    <string name="report_send">Enviar denúncia</string>
+    <string name="report_sending">Enviando…</string>
+    <string name="report_received">Denúncia recebida. Referência: %1$s</string>
+    <string name="report_failed">Recebimento não confirmado. Tente novamente sem alterar o formulário para manter a mesma referência.</string>
+    <string name="report_invalid">Confira o comentário e as opções.</string>
+    <string-array name="report_categories">
+        <item>Segurança infantil</item>
+        <item>Conteúdo sexual</item>
+        <item>Violência</item>
+        <item>Engano ou manipulação</item>
+        <item>Ódio</item>
+        <item>Outro</item>
+    </string-array>
+    <string-array name="report_surfaces">
+        <item>Foto</item>
+        <item>Fusão</item>
+        <item>Relevo</item>
+        <item>Perfis</item>
+        <item>Retoque</item>
+        <item>Outro</item>
+    </string-array>
+</resources>

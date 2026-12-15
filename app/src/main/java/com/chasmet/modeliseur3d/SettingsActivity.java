@@ -46,6 +46,7 @@ public final class SettingsActivity extends AppCompatActivity {
             try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://sync30.onrender.com/numerique/sync3d/confidentialite.html")));}
             catch(ActivityNotFoundException e){Toast.makeText(this,getString(R.string.settings_privacy_url),Toast.LENGTH_LONG).show();}
         });
+        com.chasmet.modeliseur3d.reporting.ReportDialog.add(this,layout,"other");
         TextView diagnosticTitle=new TextView(this);diagnosticTitle.setText(getString(R.string.settings_diagnostic));diagnosticTitle.setTextSize(21);SyncUi.icon(diagnosticTitle,R.drawable.sync_diagnostic,false);diagnosticTitle.setPadding(0,p,0,p/3);layout.addView(diagnosticTitle);
         refreshLogs=new Button(this);refreshLogs.setText(getString(R.string.settings_refresh));refreshLogs.setAllCaps(false);layout.addView(refreshLogs);refreshLogs.setOnClickListener(v->refreshDiagnostics(false));
         verifyModels=new Button(this);verifyModels.setText(getString(R.string.settings_verify_models));verifyModels.setAllCaps(false);layout.addView(verifyModels);verifyModels.setOnClickListener(v->refreshDiagnostics(true));

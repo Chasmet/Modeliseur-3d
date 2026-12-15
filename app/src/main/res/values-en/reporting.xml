@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_title">Report AI content</string>
+    <string name="report_notice">Choose a category and the affected feature. Only these choices, your optional comment, the app version and a random report ID are sent. Do not enter personal information; no image or 3D model will be attached.</string>
+    <string name="report_category">Category</string>
+    <string name="report_surface">Affected feature</string>
+    <string name="report_comment">Optional comment (up to 500 characters)</string>
+    <string name="report_send">Send report</string>
+    <string name="report_sending">Sending…</string>
+    <string name="report_received">Report received. Reference: %1$s</string>
+    <string name="report_failed">Receipt not confirmed. Retry without changing the form to keep the same reference.</string>
+    <string name="report_invalid">Check your comment and selections.</string>
+    <string-array name="report_categories">
+        <item>Child safety</item>
+        <item>Sexual content</item>
+        <item>Violence</item>
+        <item>Deception or manipulation</item>
+        <item>Hate</item>
+        <item>Other</item>
+    </string-array>
+    <string-array name="report_surfaces">
+        <item>Photo</item>
+        <item>Fusion</item>
+        <item>Relief</item>
+        <item>Profiles</item>
+        <item>Retouch</item>
+        <item>Other</item>
+    </string-array>
+</resources>

@@ -147,6 +147,7 @@ public final class LicenseActivity extends AppCompatActivity {
                     }).show();
             });
         }
+        com.chasmet.modeliseur3d.reporting.ReportDialog.add(this,content,"other");
         Button export = new Button(this);
         export.setAllCaps(false); export.setText(getString(R.string.license_export));
         export.setOnClickListener(v -> exportSavedModels()); content.addView(export);

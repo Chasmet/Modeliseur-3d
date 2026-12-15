@@ -129,6 +129,7 @@ public final class Manual3DActivity extends AppCompatActivity {
         reset = findViewById(R.id.reset3dButton);
         rotation = findViewById(R.id.rotation3dButton);
         export = findViewById(R.id.export3dButton);
+        com.chasmet.modeliseur3d.reporting.ReportDialog.addAfter(this,export,"profiles");
 
         rightRotateLeft = findViewById(R.id.rightRotateLeftButton);
         rightRotateRight = findViewById(R.id.rightRotateRightButton);

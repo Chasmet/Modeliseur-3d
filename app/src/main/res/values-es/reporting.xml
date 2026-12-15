@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_title">Informar sobre contenido de IA</string>
+    <string name="report_notice">Elige una categoría y la función afectada. Solo se envían estas opciones, tu comentario opcional, la versión de la aplicación y un identificador aleatorio del informe. No escribas datos personales; no se adjuntará ninguna imagen ni modelo 3D.</string>
+    <string name="report_category">Categoría</string>
+    <string name="report_surface">Función afectada</string>
+    <string name="report_comment">Comentario opcional (máximo 500 caracteres)</string>
+    <string name="report_send">Enviar informe</string>
+    <string name="report_sending">Enviando…</string>
+    <string name="report_received">Informe recibido. Referencia: %1$s</string>
+    <string name="report_failed">Recepción no confirmada. Reintenta sin modificar el formulario para mantener la misma referencia.</string>
+    <string name="report_invalid">Revisa el comentario y las opciones.</string>
+    <string-array name="report_categories">
+        <item>Seguridad infantil</item>
+        <item>Contenido sexual</item>
+        <item>Violencia</item>
+        <item>Engaño o manipulación</item>
+        <item>Odio</item>
+        <item>Otro</item>
+    </string-array>
+    <string-array name="report_surfaces">
+        <item>Foto</item>
+        <item>Fusión</item>
+        <item>Relieve</item>
+        <item>Perfiles</item>
+        <item>Retoque</item>
+        <item>Otro</item>
+    </string-array>
+</resources>

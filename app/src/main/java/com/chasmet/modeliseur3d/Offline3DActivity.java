@@ -296,6 +296,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         retouchGlb=button(p,"Sync Retouche · Modifier une copie",this::chooseRetouch);
         retouchGlb.setVisibility(View.VISIBLE);
         gallery=button(p,"Sync Galerie · Mes modèles",this::gallery);
+        com.chasmet.modeliseur3d.reporting.ReportDialog.add(this,p,fusion360?"fusion":"photo");
         Button cacheButton=button(advanced,"Sync Cache · Libérer les calculs",this::clearDerivedCaches);
         Button settingsButton=button(advanced,"Sync Réglages · Diagnostic et journaux",()->startActivity(new Intent(this,SettingsActivity.class)));
         SyncUi.icon(selectDetail, R.drawable.sync_zoom, false);

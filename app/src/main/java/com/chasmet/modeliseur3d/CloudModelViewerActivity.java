@@ -52,7 +52,13 @@ public final class CloudModelViewerActivity extends AppCompatActivity {
         }
 
         view = new WebView(this);
-        setContentView(view);
+        if (com.chasmet.modeliseur3d.reporting.ReportDialog.available(this)) {
+            android.widget.LinearLayout panel = new android.widget.LinearLayout(this);
+            panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+            panel.addView(view,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+            com.chasmet.modeliseur3d.reporting.ReportDialog.add(this,panel,"other");
+            setContentView(panel);
+        } else setContentView(view);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(false);

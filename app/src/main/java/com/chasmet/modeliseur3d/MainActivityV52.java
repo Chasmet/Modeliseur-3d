@@ -90,6 +90,7 @@ public final class MainActivityV52 extends AppCompatActivity {
         videoButton = findViewById(R.id.selectVideoButton);
         rotationButton = findViewById(R.id.rotationButton);
         exportButton = findViewById(R.id.exportButton);
+        com.chasmet.modeliseur3d.reporting.ReportDialog.addAfter(this,exportButton,"relief");
         Button resetButton = findViewById(R.id.resetButton);
 
         frontButton.setOnClickListener(view -> chooseImage(REQUEST_FRONT_IMAGE));

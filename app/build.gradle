@@ -83,6 +83,20 @@ if (!playBillingPublicKey.matches('[A-Za-z0-9+/=]*')) {
     throw new GradleException('SYNC3D_BILLING_PUBLIC_KEY invalide (Base64 attendu)')
 }
 
+// A public HTTPS URL, not a credential. INTERNET remains disabled until deployment and data audit.
+def reportEndpoint = System.getenv('SYNC3D_REPORT_ENDPOINT') ?: ''
+if (!reportEndpoint.isEmpty()) {
+    def uri
+    try { uri = new URI(reportEndpoint) } catch (Exception ignored) {
+        throw new GradleException('Invalid Sync3D report endpoint.')
+    }
+    if (uri.scheme != 'https' || !uri.host || uri.rawUserInfo != null || uri.rawQuery != null ||
+            uri.rawFragment != null || uri.rawPath != '/v1/sync3d/reports' ||
+            !(uri.port in [-1, 443])) {
+        throw new GradleException('Invalid Sync3D report endpoint.')
+    }
+}
+
 // Dedicated public upload key. No personal/debug key may be used for a release.
 // Values are supplied only in a protected signing environment, never in the repository.
 def sync3dUploadPath = System.getenv('SYNC3D_KEYSTORE_PATH') ?: ''
@@ -158,6 +172,7 @@ android {
 
         buildConfigField 'String', 'SYNC3D_REVIEW_CODE_SHA256', '"' + reviewCodeHash + '"'
         buildConfigField 'String', 'SYNC3D_BILLING_PUBLIC_KEY', '"' + playBillingPublicKey + '"'
+        buildConfigField 'String', 'SYNC3D_REPORT_ENDPOINT', '"' + reportEndpoint + '"'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
         ndk {
