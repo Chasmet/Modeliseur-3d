@@ -6,6 +6,7 @@ Expose behind a dedicated TLS reverse proxy, never expose the SQLite file.
 import argparse
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import sqlite3
@@ -134,7 +135,14 @@ class Inbox:
             return db.execute('DELETE FROM rate WHERE received<?',(before,)).rowcount
 
 
-def handler(inbox, rate_secret):
+def handler(inbox, rate_secret, proxy_secret=None):
+    if proxy_secret is not None and (len(proxy_secret)<32 or proxy_secret==rate_secret):
+        raise ValueError('Configure an independent proxy secret of at least 32 bytes')
+    def normalized_ip(raw):
+        if not raw or '%' in raw:
+            raise ValueError('invalid IP')
+        addr=ipaddress.ip_address(raw)
+        return str(addr.ipv4_mapped or addr) if isinstance(addr,ipaddress.IPv6Address) else str(addr)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass  # do not log source IP/report content to stdout
@@ -149,9 +157,23 @@ def handler(inbox, rate_secret):
             self.wfile.write(encoded)
         def do_GET(self):
             self.reply(404,{'error':'not_found'})
+        def client_ip(self):
+            peer=normalized_ip(self.client_address[0])
+            if proxy_secret is None:
+                return peer  # Never trust a client-supplied forwarding header in direct mode.
+            auth=self.headers.get_all('X-Sync3D-Proxy-Auth',[])
+            ips=self.headers.get_all('X-Sync3D-Client-IP',[])
+            if (not ipaddress.ip_address(peer).is_loopback or len(auth)!=1 or len(ips)!=1
+                    or not hmac.compare_digest(auth[0].encode('latin-1'),proxy_secret)):
+                raise ValueError('untrusted proxy')
+            return normalized_ip(ips[0])
         def do_POST(self):
             if self.path != '/v1/sync3d/reports':
                 return self.reply(404,{'error':'not_found'})
+            try:
+                client_ip=self.client_ip()
+            except ValueError:
+                return self.reply(403,{'error':'untrusted_proxy'})
             if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
                 return self.reply(415,{'error':'unsupported_content_type'})
             try:
@@ -169,9 +191,8 @@ def handler(inbox, rate_secret):
             except (InvalidReport, TimeoutError) as exc:
                 return self.reply(400,{'error':str(exc) if isinstance(exc,InvalidReport) else 'timeout'})
             now=int(time.time())
-            # Only trust socket peer (not arbitrary X-Forwarded-For). TLS proxy
-            # must implement its own per-IP rate limit before reaching this app.
-            bucket=hmac.new(rate_secret, (str(now//86400)+':'+self.client_address[0]).encode(),hashlib.sha256).hexdigest()
+            # The raw address is not stored; rotate the pseudonymous bucket every UTC day.
+            bucket=hmac.new(rate_secret, (str(now//86400)+':'+client_ip).encode(),hashlib.sha256).hexdigest()
             try:
                 status=inbox.accept(report,bucket,now)
             except sqlite3.Error:
@@ -187,6 +208,7 @@ def main():
     parser.add_argument('--db',required=True)
     sub=parser.add_subparsers(dest='command',required=True)
     serve=sub.add_parser('serve'); serve.add_argument('--port',type=int,default=8091)
+    serve.add_argument('--behind-proxy',action='store_true',help='Require authenticated loopback proxy headers')
     sub.add_parser('pending')
     resolve=sub.add_parser('resolve'); resolve.add_argument('report_id'); resolve.add_argument('status')
     resolve.add_argument('--note-file',help='Private text file; otherwise read the decision from stdin')
@@ -197,7 +219,12 @@ def main():
     if args.command=='serve':
         secret=os.environ.get('SYNC3D_REPORT_RATE_SECRET','').encode()
         if len(secret)<32: raise SystemExit('Configure a private rate secret of at least 32 bytes')
-        ThreadingHTTPServer(('127.0.0.1',args.port),handler(inbox,secret)).serve_forever()
+        proxy_secret=os.environ.get('SYNC3D_REPORT_PROXY_SECRET','').encode() if args.behind_proxy else None
+        try:
+            server_handler=handler(inbox,secret,proxy_secret)
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        ThreadingHTTPServer(('127.0.0.1',args.port),server_handler).serve_forever()
     elif args.command=='pending':
         print(json.dumps(inbox.list_pending(),ensure_ascii=False,indent=2))
     elif args.command=='resolve':

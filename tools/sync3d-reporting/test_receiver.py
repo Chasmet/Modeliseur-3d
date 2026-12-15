@@ -25,8 +25,8 @@ class IntakeTests(unittest.TestCase):
         self.url=f'http://127.0.0.1:{self.server.server_port}/v1/sync3d/reports'
     def tearDown(self):
         self.server.shutdown(); self.server.server_close(); self.worker.join(); self.tmp.cleanup()
-    def send(self,p):
-        req=urllib.request.Request(self.url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json'})
+    def send(self,p,headers=None):
+        req=urllib.request.Request(self.url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json'} | (headers or {}))
         try: response=urllib.request.urlopen(req,timeout=3)
         except urllib.error.HTTPError as err: response=err
         with response: return response.status,json.load(response)
@@ -51,6 +51,10 @@ class IntakeTests(unittest.TestCase):
         for _ in range(10): self.assertEqual(self.send(payload())[0],201)
         self.assertEqual(self.send(payload())[0],429)
         self.assertEqual(len(self.inbox.list_pending()),10)
+    def test_direct_ignores_forged_forwarded_ip(self):
+        for i in range(10):
+            self.assertEqual(self.send(payload(),{'X-Forwarded-For':f'198.51.100.{i+1}','X-Sync3D-Client-IP':f'198.51.100.{i+1}'})[0],201)
+        self.assertEqual(self.send(payload(),{'X-Forwarded-For':'198.51.100.99','X-Sync3D-Client-IP':'198.51.100.99'})[0],429)
     def test_no_public_read(self):
         with self.assertRaises(urllib.error.HTTPError) as caught: urllib.request.urlopen(self.url,timeout=3)
         self.assertEqual(caught.exception.code,404)
@@ -93,5 +97,51 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(migrated.purge(9999999999),0)
         with sqlite3.connect(path) as db:
             self.assertEqual(db.execute('SELECT status,resolved_at FROM reports').fetchone(),('reviewed',None))
+
+class ProxyTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.path=Path(self.tmp.name)/'inbox.sqlite'
+        self.inbox=Inbox(self.path)
+        self.secret=b'fixture-only-proxy-auth-not-production'
+        self.server=ThreadingHTTPServer(('127.0.0.1',0),handler(self.inbox,b'fixture-only-rate-secret',self.secret))
+        self.worker=threading.Thread(target=self.server.serve_forever,daemon=True); self.worker.start()
+        self.url=f'http://127.0.0.1:{self.server.server_port}/v1/sync3d/reports'
+    tearDown=IntakeTests.tearDown
+    send=IntakeTests.send
+    def headers(self,ip):
+        return {'X-Sync3D-Proxy-Auth':self.secret.decode(),'X-Sync3D-Client-IP':ip}
+    def test_proxy_requires_authentication_and_single_valid_ip(self):
+        for headers in ({}, self.headers('198.51.100.1') | {'X-Sync3D-Proxy-Auth':'incorrect'},
+                        self.headers('198.51.100.1, 198.51.100.2'), self.headers('fe80::1%eth0'),
+                        self.headers('not-an-ip')):
+            self.assertEqual(self.send(payload(),headers)[0],403)
+        from http.client import HTTPConnection
+        conn=HTTPConnection('127.0.0.1',self.server.server_port,timeout=3)
+        body=json.dumps(payload()).encode()
+        try:
+            conn.putrequest('POST','/v1/sync3d/reports')
+            conn.putheader('Content-Type','application/json')
+            conn.putheader('Content-Length',str(len(body)))
+            conn.putheader('X-Sync3D-Proxy-Auth',self.secret.decode())
+            conn.putheader('X-Sync3D-Client-IP','198.51.100.1')
+            conn.putheader('X-Sync3D-Client-IP','198.51.100.2')
+            conn.endheaders(body)
+            response=conn.getresponse()
+            self.assertEqual(response.status,403); response.read()
+        finally: conn.close()
+        self.assertEqual(self.inbox.list_pending(),[])
+    def test_proxy_independent_buckets_ipv4_mapped_and_no_raw_ip(self):
+        for _ in range(10): self.assertEqual(self.send(payload(),self.headers('198.51.100.1'))[0],201)
+        self.assertEqual(self.send(payload(),self.headers('::ffff:198.51.100.1'))[0],429)
+        self.assertEqual(self.send(payload(),self.headers('198.51.100.2'))[0],201)
+        self.assertEqual(len(self.inbox.list_pending()),11)
+        with sqlite3.connect(self.path) as db:
+            fields=db.execute('SELECT * FROM rate').fetchall()
+            self.assertEqual(len(fields),11)
+            self.assertNotIn('198.51.100.',str(fields))
+    def test_proxy_secret_required_independent(self):
+        for secret in (b'short',b'x'*32):
+            with self.assertRaises(ValueError): handler(self.inbox,b'x'*32,secret)
 
 if __name__=='__main__': unittest.main()
