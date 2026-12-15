@@ -1,0 +1,118 @@
+name: Sync3D - Full debug package audit
+on:
+  push:
+    branches: [work/sync3d-play]
+    paths:
+      - '.github/workflows/sync3d-full-package-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package-audit:
+    if: github.ref == 'refs/heads/work/sync3d-play'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SYNC3D_CI_CENTRAL_ENDPOINT: repo1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/offline-models/requirements.txt
+      - name: Install pinned conversion tools
+        run: python -m pip install --disable-pip-version-check -r tools/offline-models/requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/assets/models/triposr_encoder_int4.onnx
+            app/src/main/assets/models/triposr_encoder_int4.onnx.data
+            app/src/main/assets/models/triposr_decoder.onnx
+            app/src/main/assets/models/triposr_decoder.onnx.data
+          key: modeliseur-triposr-int4-sha76dab0-fd5be2-2026
+      - uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/assets/models/isnet_anime_fp32.onnx
+            app/src/main/assets/models/depth_anything_v2_small_fp32.onnx
+          key: sync3d-full-vision-models-f15622d8-afb6a5c2
+      - name: Install Android 36 SDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          chmod +x gradlew
+      - name: Build full ARM64 debug APK and debug bundle (no release)
+        run: |
+          set -euo pipefail
+          # Public synthetic fixture only. Never use a private reviewer credential,
+          # upload key, production reporting URL or Billing configuration in artifacts.
+          export SYNC3D_REVIEW_CODE_SHA256="$(printf '%s' SyntheticReviewFixture123456789012345 | sha256sum | cut -d' ' -f1)"
+          ./gradlew --no-daemon :app:assembleDebug :app:bundleDebug
+      - name: Verify actual APK identity, signature and bundled AI assets
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/sync3d-badging.txt"
+          grep -F "package: name='com.sync30.sync3d'" "$RUNNER_TEMP/sync3d-badging.txt"
+          grep -F "versionCode='83'" "$RUNNER_TEMP/sync3d-badging.txt"
+          grep -F "versionName='6.19.0'" "$RUNNER_TEMP/sync3d-badging.txt"
+          grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/sync3d-badging.txt"
+          grep -F "arm64-v8a" "$RUNNER_TEMP/sync3d-badging.txt"
+          ! grep -F "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/sync3d-badging.txt"
+          ! grep -F "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'" "$RUNNER_TEMP/sync3d-badging.txt"
+          python tools/offline-models/check_apk.py "$APK"
+      - name: Measure actual packaged size (ZIP proxy, not Play download estimate)
+        run: |
+          set -euo pipefail
+          mkdir -p build/sync3d-package-audit
+          python - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          apk = pathlib.Path('app/build/outputs/apk/debug/app-debug.apk')
+          bundle = pathlib.Path('app/build/outputs/bundle/debug/app-debug.aab')
+          def measure(path, prefix):
+              with zipfile.ZipFile(path) as z:
+                  members = [i for i in z.infolist() if not i.is_dir()]
+                  base = [i for i in members if i.filename.startswith(prefix)] if prefix else members
+                  models = [i for i in base if '/assets/models/' in '/' + i.filename]
+                  assert models, 'Complete model assets not found'
+                  def size(entries, attr):
+                      return sum(getattr(i, attr) for i in entries)
+                  h = hashlib.sha256()
+                  with path.open('rb') as f:
+                      for chunk in iter(lambda: f.read(1024 * 1024), b''):
+                          h.update(chunk)
+                  return dict(file_bytes=path.stat().st_size, sha256=h.hexdigest(),
+                      base_zip_entry_compressed_bytes=size(base, 'compress_size'),
+                      base_uncompressed_bytes=size(base, 'file_size'),
+                      model_zip_entry_compressed_bytes=size(models, 'compress_size'),
+                      model_uncompressed_bytes=size(models, 'file_size'),
+                      model_asset_count=len(models))
+          result = {'package': 'com.sync30.sync3d', 'version': '6.19.0', 'version_code': 83,
+                    'build_type': 'debug', 'commit': os.environ['GITHUB_SHA'],
+                    'size_method': 'ZIP entry sums only; not Google Play compressed download size',
+                    'apk': measure(apk, ''), 'debug_aab': measure(bundle, 'base/')}
+          pathlib.Path('build/sync3d-package-audit/size.json').write_text(json.dumps(result, indent=2)+'\n')
+          print(json.dumps(result, indent=2))
+          if result['debug_aab']['base_zip_entry_compressed_bytes'] >= 450_000_000:
+              print('::warning::Base compressed ZIP proxy >=450 MB; measure with bundletool and assess Play module size before any release.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sync3D-debug-package-audit
+          path: |
+            build/sync3d-package-audit/size.json
+            app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
