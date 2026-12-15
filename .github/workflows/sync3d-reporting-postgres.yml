@@ -4,6 +4,7 @@ on:
     branches: [work/sync3d-reporting-postgres]
     paths:
       - 'tools/sync3d-reporting/postgres/**'
+      - 'tools/sync3d-reporting/http/**'
       - '.github/workflows/sync3d-reporting-postgres.yml'
   workflow_dispatch:
 permissions:
@@ -86,3 +87,19 @@ jobs:
           test "$(psql -qAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM sync3d_reporting.reports')" = 10
           test "$(psql -qAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM sync3d_reporting.rate')" = 10
           rm -rf "$RESULT_DIR"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test HTTP validation and request handling
+        run: node --test tools/sync3d-reporting/http/intake.test.mjs
+      - name: Test real HTTP to disposable least-privilege PostgreSQL connection
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -c "CREATE ROLE sync3d_intake_fixture LOGIN PASSWORD 'local-only-ci-intake-fixture' IN ROLE sync3d_report_intake"
+          mkdir -p "$RUNNER_TEMP/sync3d-node"
+          npm install --prefix "$RUNNER_TEMP/sync3d-node" --no-save --ignore-scripts --no-audit --no-fund pg@8.16.3
+          export SYNC3D_PG_MODULE="$RUNNER_TEMP/sync3d-node/node_modules/pg"
+          export SYNC3D_FIXTURE_ONLY=1
+          node tools/sync3d-reporting/http/postgres.integration.mjs
+          test "$(psql -qAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM sync3d_reporting.reports')" = 11
+          test "$(psql -qAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM sync3d_reporting.rate')" = 11
