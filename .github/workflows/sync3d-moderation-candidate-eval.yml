@@ -1,0 +1,32 @@
+name: Sync3D - Evaluation candidat prévention IA (hors application)
+on:
+  push:
+    branches: [work/sync3d-play]
+    paths:
+      - '.github/workflows/sync3d-moderation-candidate-eval.yml'
+      - 'tools/sync3d-moderation-eval/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  technical-evaluation:
+    if: github.ref == 'refs/heads/work/sync3d-play'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/sync3d-moderation-eval/requirements.txt
+      - run: python -m pip install -r tools/sync3d-moderation-eval/requirements.txt
+      - name: Exécuter le vrai modèle vérifié sur exemples bénins
+        run: python tools/sync3d-moderation-eval/evaluate_candidate.py --out evaluation/candidate.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sync3d-moderation-candidate-technical-evaluation
+          path: evaluation/
+          if-no-files-found: warn
+          retention-days: 14
