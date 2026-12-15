@@ -33,3 +33,14 @@ Le mode direct ignore tous les en-têtes de provenance. Le mode explicite `serve
 Pour le futur proxy dédié : exiger TLS public valide, déterminer l'adresse client à partir de la chaîne d'intermédiaires de confiance configurée (pas d'en-tête fourni par l'utilisateur), remplacer **systématiquement** ces deux en-têtes à l'entrée, limiter le débit et les corps à 4 Kio, refuser les autres routes et garder le port du récepteur inaccessible publiquement. Générer `SYNC3D_REPORT_PROXY_SECRET` dans le coffre de déploiement, ASCII aléatoire, distinct de `SYNC3D_REPORT_RATE_SECRET`. Ne transmettre ces secrets ni au client Android, ni au dépôt, ni aux logs. Désactiver les logs de contenu et IP sur le proxy ou les documenter et borner effectivement. Vérifier la configuration et les en-têtes du proxy réel avant de déployer. Aucun secret ou proxy réel configuré ici.
 
 Les tests HTTP locaux vérifient que l'IP forgée en mode direct ne contourne pas le quota, que les en-têtes non authentifiés/invalides/en double sont refusés, que deux IP documentaires ont des compteurs distincts, que la représentation IPv4-mappée ne contourne pas le quota et qu'aucune IP brute ne figure dans les lignes SQLite. Ils ne valident pas un proxy réseau réel.
+
+## Sauvegarde privée et restauration sans écrasement — candidat, 15 décembre
+
+`private_backup.py` utilise l'API SQLite online backup, contrôle le schéma exact de la boîte Sync3D, l'intégrité et les clés étrangères avant et après copie ; permissions 0600 / répertoires 0700, fichier temporaire privé et lien atomique qui refuse tout écrasement. Une restauration requiert le SHA256 attendu du fichier de sauvegarde (à conserver séparément dans un registre privé fiable) et crée **un nouveau** fichier ; elle ne remplace jamais une base active et ne change aucun service.
+
+Exemples pour un opérateur **uniquement dans un environnement Sync3D isolé et autorisé** :
+```
+python3 private_backup.py backup --source /private-sync3d/inbox.sqlite --new-file /private-sync3d/backup-new.sqlite
+python3 private_backup.py restore --source /private-sync3d/backup-new.sqlite --new-file /private-sync3d/restore-new.sqlite --expected-sha256 EMPREINTE_SHA256_EFFECTIVE
+```
+Ne pas exécuter sur une base d'une autre application. Une sauvegarde contient les commentaires, métadonnées et décisions privées : pas une anonymisation ; stockage/chiffrement, contrôle d'accès, rotation/rétention, destruction des copies et procédure de bascule appropriés restent à décider et valider sur l'hébergement réel. Aucune sauvegarde de données personnelles ou de production créée ou programmée ici. Tests sur base jetable : copie cohérente, évolution réelle de la source, reprise de l'escalade et historique, refus d'écrasement, empreinte incorrecte, mauvais schéma, corruption, permissions publiques et liens symboliques. Le proxy TLS candidat loopback est documenté dans `proxy/README.md`, aucune exposition publique.
