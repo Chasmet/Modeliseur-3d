@@ -1,0 +1,93 @@
+{
+  "public_java_files_scanned": 150,
+  "direct_source_api_name_matches": {
+    "google_location_api": [],
+    "android_location_api": [],
+    "datatransport_direct": [],
+    "firebase_analytics_direct": []
+  },
+  "resolved_transport_location_encoder_edges": [
+    {
+      "from": "com.android.billingclient:billing:8.3.0",
+      "requested": "com.google.android.datatransport:transport-api:3.0.0",
+      "selected": "com.google.android.datatransport:transport-api:3.0.0"
+    },
+    {
+      "from": "com.android.billingclient:billing:8.3.0",
+      "requested": "com.google.android.datatransport:transport-backend-cct:3.1.8",
+      "selected": "com.google.android.datatransport:transport-backend-cct:3.1.8"
+    },
+    {
+      "from": "com.android.billingclient:billing:8.3.0",
+      "requested": "com.google.android.datatransport:transport-runtime:3.1.8",
+      "selected": "com.google.android.datatransport:transport-runtime:3.1.8"
+    },
+    {
+      "from": "com.android.billingclient:billing:8.3.0",
+      "requested": "com.google.android.gms:play-services-location:19.0.0",
+      "selected": "com.google.android.gms:play-services-location:19.0.0"
+    },
+    {
+      "from": "com.google.android.datatransport:transport-backend-cct:3.1.8",
+      "requested": "com.google.android.datatransport:transport-api:3.0.0",
+      "selected": "com.google.android.datatransport:transport-api:3.0.0"
+    },
+    {
+      "from": "com.google.android.datatransport:transport-backend-cct:3.1.8",
+      "requested": "com.google.android.datatransport:transport-runtime:3.1.8",
+      "selected": "com.google.android.datatransport:transport-runtime:3.1.8"
+    },
+    {
+      "from": "com.google.android.datatransport:transport-backend-cct:3.1.8",
+      "requested": "com.google.firebase:firebase-encoders-json:18.0.0",
+      "selected": "com.google.firebase:firebase-encoders-json:18.0.0"
+    },
+    {
+      "from": "com.google.android.datatransport:transport-backend-cct:3.1.8",
+      "requested": "com.google.firebase:firebase-encoders:17.0.0",
+      "selected": "com.google.firebase:firebase-encoders:17.0.0"
+    },
+    {
+      "from": "com.google.android.datatransport:transport-runtime:3.1.8",
+      "requested": "com.google.android.datatransport:transport-api:3.0.0",
+      "selected": "com.google.android.datatransport:transport-api:3.0.0"
+    },
+    {
+      "from": "com.google.android.datatransport:transport-runtime:3.1.8",
+      "requested": "com.google.firebase:firebase-encoders-proto:16.0.0",
+      "selected": "com.google.firebase:firebase-encoders-proto:16.0.0"
+    },
+    {
+      "from": "com.google.android.datatransport:transport-runtime:3.1.8",
+      "requested": "com.google.firebase:firebase-encoders:17.0.0",
+      "selected": "com.google.firebase:firebase-encoders:17.0.0"
+    },
+    {
+      "from": "com.google.android.gms:play-services-location:19.0.0",
+      "requested": "com.google.android.gms:play-services-places-placereport:17.0.0",
+      "selected": "com.google.android.gms:play-services-places-placereport:17.0.0"
+    },
+    {
+      "from": "com.google.firebase:firebase-encoders-json:18.0.0",
+      "requested": "com.google.firebase:firebase-encoders:17.0.0",
+      "selected": "com.google.firebase:firebase-encoders:17.0.0"
+    },
+    {
+      "from": "com.google.firebase:firebase-encoders-proto:16.0.0",
+      "requested": "com.google.firebase:firebase-encoders:17.0.0",
+      "selected": "com.google.firebase:firebase-encoders:17.0.0"
+    }
+  ],
+  "runtime_resolved_modules": 60,
+  "runtime_actual_artifacts": 61,
+  "debug_release_identical": true,
+  "three_webview_bundled_version": "0.180.0",
+  "viewer_lock_sha256": "41fe6be3505e503190da7fad95bd6ff1f0139628b35ee687fa39389ec339af8e",
+  "permissions_declared_by_libraries_not_merged": [
+    "${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.INTERNET",
+    "com.android.vending.BILLING"
+  ],
+  "limitations": "Runtime dependency resolution and library manifests only. Not a signed APK/AAB, not a dynamic traffic test, and not a Data Safety or no-tracking certification. Audit final merged package and actual service flows."
+}
