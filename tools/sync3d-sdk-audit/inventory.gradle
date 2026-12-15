@@ -1,0 +1,97 @@
+// Runtime artifact inventory only. No package build, release/signing task,
+// keystore, credential, app data or personal APK is involved.
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import javax.xml.parsers.DocumentBuilderFactory
+
+def hash = { File f ->
+    MessageDigest md = MessageDigest.getInstance('SHA-256')
+    f.withInputStream { input ->
+        byte[] buffer = new byte[128 * 1024]
+        int n
+        while ((n = input.read(buffer)) != -1) md.update(buffer, 0, n)
+    }
+    md.digest().collect { String.format('%02x', it & 255) }.join()
+}
+
+def aarManifest = { File f ->
+    if (!f.name.toLowerCase(Locale.ROOT).endsWith('.aar')) return null
+    def zip = new ZipFile(f)
+    try {
+        def entry = zip.getEntry('AndroidManifest.xml')
+        if (entry == null) return [state:'absent']
+        // Inspect only the declared library manifest (not the merged app one).
+        def factory = DocumentBuilderFactory.newInstance()
+        factory.setNamespaceAware(true)
+        factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+        factory.setFeature('http://xml.org/sax/features/external-general-entities', false)
+        factory.setFeature('http://xml.org/sax/features/external-parameter-entities', false)
+        factory.setXIncludeAware(false)
+        factory.setExpandEntityReferences(false)
+        def doc
+        try {
+            zip.getInputStream(entry).withCloseable { input -> doc = factory.newDocumentBuilder().parse(input) }
+        } catch (org.xml.sax.SAXException invalid) {
+            return [state:'unparsed']
+        }
+        def ns = 'http://schemas.android.com/apk/res/android'
+        def permissions = []
+        def components = []
+        ['uses-permission','uses-permission-sdk-23','permission'].each { tag ->
+            def nodes = doc.getElementsByTagName(tag)
+            for (int i=0;i<nodes.length;i++) {
+                def e=nodes.item(i)
+                permissions << [tag:tag,name:e.getAttributeNS(ns,'name')]
+            }
+        }
+        ['activity','activity-alias','service','receiver','provider'].each { tag ->
+            def nodes = doc.getElementsByTagName(tag)
+            for (int i=0;i<nodes.length;i++) {
+                def e=nodes.item(i)
+                components << [tag:tag,name:e.getAttributeNS(ns,'name'),
+                              exported:e.hasAttributeNS(ns,'exported') ? e.getAttributeNS(ns,'exported') : 'unspecified']
+            }
+        }
+        return [state:'parsed',permissions:permissions,components:components]
+    } finally { zip.close() }
+}
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.findProject(':app')
+    if (app == null) throw new GradleException('App missing')
+    app.tasks.register('sync3dSdkInventory') {
+        group='verification'
+        description='Resolve only runtime classpaths and inventory SDK artifacts, not a build'
+        doLast {
+            if (app.android.defaultConfig.applicationId != 'com.sync30.sync3d')
+                throw new GradleException('Refusing non-Sync3D public package')
+            def result=[applicationId:'com.sync30.sync3d',variant:'dependency-only evidence, no signed release',
+                        configurations:[:]]
+            ['debugRuntimeClasspath','releaseRuntimeClasspath','coreLibraryDesugaring'].each { name ->
+                def cfg=app.configurations.getByName(name)
+                if (!cfg.canBeResolved) throw new GradleException('Inventory configuration not resolvable: '+name)
+                def components=cfg.incoming.resolutionResult.allComponents
+                    .collect { it.id }.findAll { it instanceof ModuleComponentIdentifier }
+                    .collect { "${it.group}:${it.module}:${it.version}".toString() }.unique().sort()
+                def artifacts=[]
+                cfg.incoming.artifacts.artifacts.each { entry ->
+                    def id=entry.id.componentIdentifier
+                    if (!(id instanceof ModuleComponentIdentifier))
+                        throw new GradleException('Unexpected local/project runtime artifact: '+id.displayName)
+                    def file=entry.file
+                    if (!file.isFile()) throw new GradleException('Missing runtime artifact')
+                    artifacts << [coordinate:"${id.group}:${id.module}:${id.version}".toString(), filename:file.name,
+                                  bytes:file.length(),sha256:hash(file),libraryManifest:aarManifest(file)]
+                }
+                artifacts.sort { a,b -> a.coordinate <=> b.coordinate ?: a.filename <=> b.filename }
+                result.configurations[name]=[components:components,artifacts:artifacts]
+            }
+            def out=gradle.rootProject.file('sdk-inventory')
+            out.mkdirs()
+            new File(out,'android-runtime.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(result))+'\n','UTF-8')
+            println 'Resolved public runtime dependency metadata and hashed actual artifacts; no AAB/APK produced.'
+        }
+    }
+}
