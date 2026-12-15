@@ -28,7 +28,11 @@ jobs:
       - name: Fetch pinned catalogue and build local WebView assets
         run: ./gradlew --no-daemon -PtripoSourceCheckOnly :app:prepareOfflineCatalogue :app:buildMobileViewer :app:buildMobileStudio
       - name: Android simulation with real catalogue files (not physical device)
-        run: ./gradlew --no-daemon -PtripoSourceCheckOnly -Psync3dOfflineSmoke :app:testDebugUnitTest --tests '*PublicOfflineSmokeTest'
+        run: |
+          set -euo pipefail
+          # Public synthetic fixture: only the debug simulation below, never a production credential.
+          export SYNC3D_REVIEW_CODE_SHA256="$(printf '%s' SyntheticReviewFixture123456789012345 | sha256sum | cut -d' ' -f1)"
+          ./gradlew --no-daemon -PtripoSourceCheckOnly -Psync3dOfflineSmoke :app:testDebugUnitTest --tests '*PublicOfflineSmokeTest' --tests '*ReviewAccessScreenSmokeTest'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
