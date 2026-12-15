@@ -58,7 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SYNC3D_REVIEW_CODE_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          if [[ -z "$SYNC3D_BILLING_PUBLIC_KEY" ]]; then echo "::warning::Billing verification key missing. Purchase disabled."; fi
+          if [[ -z "$SYNC3D_BILLING_PUBLIC_KEY" ]]; then echo "::error::Billing verification key missing. Refusing unusable purchase candidate."; exit 1; fi
+          printf '%s' "$SYNC3D_BILLING_PUBLIC_KEY" | base64 --decode | openssl pkey -pubin -inform DER -noout
           ./gradlew --no-daemon -Psync3dInternalCandidate :app:bundleInternalTest
       - name: Validate unsigned candidate
         env:
@@ -94,7 +95,7 @@ jobs:
           import sys,xml.etree.ElementTree as ET,zipfile
           root=ET.parse(sys.argv[2]).getroot()
           a='{http://schemas.android.com/apk/res/android}'
-          assert root.get('package')=='com.sync30.sync3d' and root.get(a+'versionCode')=='83'
+          assert root.get('package')=='com.sync30.sync3d' and root.get(a+'versionCode')=='84' and root.get(a+'versionName')=='6.19.1'
           assert root.find('application').get(a+'debuggable','false')=='false'
           perms={p.get(a+'name') for p in root.findall('uses-permission')}
           assert 'com.android.vending.BILLING' in perms
@@ -105,12 +106,12 @@ jobs:
               assert sum(i.file_size for i in z.infolist() if i.filename.startswith('base/assets/models/')) > 100000000
           PY
           mkdir -p candidate
-          cp "$BUNDLE" candidate/Sync3D-83-unsigned.aab
+          cp "$BUNDLE" candidate/Sync3D-84-unsigned.aab
           cd candidate
           sha256sum *.aab | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Sync3D-83-unsigned-internal
+          name: Sync3D-84-unsigned-internal
           path: candidate/
           retention-days: 3
           compression-level: 0

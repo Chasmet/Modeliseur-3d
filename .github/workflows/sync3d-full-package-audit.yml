@@ -66,8 +66,8 @@ jobs:
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/sync3d-badging.txt"
           grep -F "package: name='com.sync30.sync3d'" "$RUNNER_TEMP/sync3d-badging.txt"
-          grep -F "versionCode='83'" "$RUNNER_TEMP/sync3d-badging.txt"
-          grep -F "versionName='6.19.0'" "$RUNNER_TEMP/sync3d-badging.txt"
+          grep -F "versionCode='84'" "$RUNNER_TEMP/sync3d-badging.txt"
+          grep -F "versionName='6.19.1'" "$RUNNER_TEMP/sync3d-badging.txt"
           grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/sync3d-badging.txt"
           grep -F "arm64-v8a" "$RUNNER_TEMP/sync3d-badging.txt"
           ! grep -F "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/sync3d-badging.txt"
@@ -99,7 +99,7 @@ jobs:
                       model_zip_entry_compressed_bytes=size(models, 'compress_size'),
                       model_uncompressed_bytes=size(models, 'file_size'),
                       model_asset_count=len(models))
-          result = {'package': 'com.sync30.sync3d', 'version': '6.19.0', 'version_code': 83,
+          result = {'package': 'com.sync30.sync3d', 'version': '6.19.1', 'version_code': 84,
                     'build_type': 'debug', 'commit': os.environ['GITHUB_SHA'],
                     'size_method': 'ZIP entry sums only; not Google Play compressed download size',
                     'apk': measure(apk, ''), 'debug_aab': measure(bundle, 'base/')}

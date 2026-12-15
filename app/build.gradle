@@ -162,8 +162,8 @@ android {
         applicationId 'com.sync30.sync3d'
         minSdk 24
         targetSdk 36
-        versionCode 83
-        versionName '6.19.0'
+        versionCode 84
+        versionName '6.19.1'
 
         buildConfigField 'String', 'SYNC3D_REVIEW_CODE_SHA256', '"' + reviewCodeHash + '"'
         buildConfigField 'String', 'SYNC3D_BILLING_PUBLIC_KEY', '"' + playBillingPublicKey + '"'
