@@ -90,6 +90,22 @@ def tap(resource=None, text=None):
     tap_node(find_node(resource, text))
 
 
+def ensure_french_license():
+    # A successful locale command is not sufficient: confirm the actual text.
+    _, tree = ui()
+    nodes = list(tree.iter("node"))
+    if any(node_matches(n,text="Sync3D · Licence") for n in nodes):
+        return
+    language = next((n for n in nodes if node_matches(n,text="Language")
+                     and n.get("class")=="android.widget.Button" and n.get("enabled")=="true"),None)
+    if language is None:
+        raise RuntimeError("French license text absent; verified language button not found")
+    tap_node(language)
+    tap(text="Français")
+    wait_until(lambda: resumed("billing.LicenseActivity"))
+    find_node(text="Sync3D · Licence")
+
+
 def enter_trial():
     # The license is a ScrollView, and the trial button may be below the fold
     # at this density. Find it from the real hierarchy; never tap a guessed button.
@@ -208,6 +224,7 @@ def main():
             raise RuntimeError("French app locale not confirmed")
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + PREFIX + "StudioHubActivity")
         wait_until(lambda: resumed("billing.LicenseActivity"), timeout=90)
+        ensure_french_license()
         enter_trial()
         capture(args.out, records, "01-atelier-motion-accueil", "StudioHubActivity",
                 expected_resource="hubCreate")

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_title">Signaler un contenu IA</string>
+    <string name="report_notice">Choisis une catégorie et la fonction concernée. Seuls ces choix, ton commentaire éventuel, la version de l’application et un identifiant aléatoire du signalement sont transmis. Ne saisis aucune donnée personnelle ; aucune image ou modèle 3D ne sera joint.</string>
+    <string name="report_category">Catégorie</string>
+    <string name="report_surface">Fonction concernée</string>
+    <string name="report_comment">Commentaire facultatif (500 caractères au maximum)</string>
+    <string name="report_send">Envoyer le signalement</string>
+    <string name="report_sending">Envoi en cours…</string>
+    <string name="report_received">Le signalement a été reçu. Référence : %1$s</string>
+    <string name="report_failed">Réception non confirmée. Réessaie sans modifier le formulaire pour conserver la même référence.</string>
+    <string name="report_invalid">Vérifie le commentaire et les choix.</string>
+    <string-array name="report_categories">
+        <item>Sécurité des enfants</item>
+        <item>Contenu sexuel</item>
+        <item>Violence</item>
+        <item>Tromperie ou manipulation</item>
+        <item>Haine</item>
+        <item>Autre</item>
+    </string-array>
+    <string-array name="report_surfaces">
+        <item>Photo</item>
+        <item>Fusion</item>
+        <item>Relief</item>
+        <item>Profils</item>
+        <item>Retouche</item>
+        <item>Autre</item>
+    </string-array>
+</resources>
