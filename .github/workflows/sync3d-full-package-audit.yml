@@ -108,11 +108,63 @@ jobs:
           if result['debug_aab']['base_zip_entry_compressed_bytes'] >= 450_000_000:
               print('::warning::Base compressed ZIP proxy >=450 MB; measure with bundletool and assess Play module size before any release.')
           PY
+      - name: Validate debug bundle and estimate Play compressed base download with Bundletool
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=1.18.2
+          NAME="bundletool-all-${VERSION}.jar"
+          URL="https://github.com/google/bundletool/releases/download/${VERSION}/${NAME}"
+          gh api "repos/google/bundletool/releases/tags/$VERSION" > "$RUNNER_TEMP/bundletool-release.json"
+          # Fail closed unless the official, versioned GitHub release provides
+          # a SHA-256 digest for the exact expected asset.
+          DIGEST="$(python3 - "$RUNNER_TEMP/bundletool-release.json" "$VERSION" "$NAME" "$URL" <<'PY'
+          import json, re, sys
+          release = json.load(open(sys.argv[1]))
+          assert release['tag_name'] == sys.argv[2] and not release['draft']
+          assets = [a for a in release['assets'] if a['name'] == sys.argv[3] and a['browser_download_url'] == sys.argv[4]]
+          assert len(assets) == 1 and assets[0]['state'] == 'uploaded'
+          digest = assets[0].get('digest', '')
+          assert re.fullmatch(r'sha256:[a-f0-9]{64}', digest), 'Official release asset digest unavailable'
+          print(digest.split(':', 1)[1])
+          PY
+          )"
+          unset GH_TOKEN
+          JAR="$RUNNER_TEMP/$NAME"
+          curl --fail --location --retry 4 --retry-delay 2 --proto '=https' --proto-redir '=https' "$URL" -o "$JAR"
+          printf '%s  %s\n' "$DIGEST" "$JAR" | sha256sum --check
+          java -jar "$JAR" version
+          BUNDLE=app/build/outputs/bundle/debug/app-debug.aab
+          APKS="$RUNNER_TEMP/sync3d-debug.apks"
+          java -jar "$JAR" validate --bundle="$BUNDLE"
+          java -jar "$JAR" build-apks --bundle="$BUNDLE" --output="$APKS" --overwrite
+          java -jar "$JAR" get-size total --apks="$APKS" --modules=base | tee build/sync3d-package-audit/bundletool-base-size.csv
+          python3 - "$VERSION" "$DIGEST" <<'PY'
+          import csv, json, pathlib, sys
+          root = pathlib.Path('build/sync3d-package-audit')
+          csv_path = root / 'bundletool-base-size.csv'
+          rows = list(csv.DictReader(csv_path.read_text().splitlines()))
+          assert rows and all('MIN' in r and 'MAX' in r for r in rows), 'Unexpected Bundletool output'
+          lo, hi = min(int(r['MIN']) for r in rows), max(int(r['MAX']) for r in rows)
+          assert 0 < lo <= hi
+          result = dict(bundletool_version=sys.argv[1], bundletool_release_asset_sha256=sys.argv[2],
+                        base_min_compressed_download_bytes=lo, base_max_compressed_download_bytes=hi,
+                        threshold_bytes=500_000_000, estimate_under_threshold=hi < 500_000_000,
+                        scope='debug AAB base module; estimate only, final Play Console measurement required')
+          (root / 'bundletool-size.json').write_text(json.dumps(result, indent=2)+'\n')
+          print(json.dumps(result, indent=2))
+          if hi >= 500_000_000:
+              print('::warning::Debug base estimate reaches the 500 MB limit; optimize or split assets before release.')
+          elif hi >= 450_000_000:
+              print('::warning::Debug base estimate is near the 500 MB limit; measure final signed bundle before submission.')
+          PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Sync3D-debug-package-audit
           path: |
-            build/sync3d-package-audit/size.json
+            build/sync3d-package-audit/
             app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 3
