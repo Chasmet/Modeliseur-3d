@@ -134,6 +134,36 @@ class Inbox:
         with self.connect() as db:
             return db.execute('DELETE FROM rate WHERE received<?',(before,)).rowcount
 
+    def retention_plan(self, kind, before, expected_sha256=None):
+        """Preview an exact eligible set, or atomically apply a matching plan.
+        Administrative CLI only; never prints row IDs, IP buckets or comments.
+        A change in eligible rows invalidates the plan, even if count is equal.
+        """
+        if kind == 'reviewed':
+            where = "resolved_at<? AND status IN ('reviewed','dismissed')"
+            select = 'SELECT id,status,resolved_at FROM reports WHERE '+where+' ORDER BY id'
+            delete = 'DELETE FROM reports WHERE '+where
+        elif kind == 'rate':
+            where = 'received<?'
+            select = 'SELECT rowid,bucket,received FROM rate WHERE '+where+' ORDER BY rowid'
+            delete = 'DELETE FROM rate WHERE '+where
+        else:
+            raise ValueError('invalid retention kind')
+        with self.connect() as db:
+            # Snapshot and possible deletion occur under one write lock.
+            db.execute('BEGIN IMMEDIATE' if expected_sha256 is not None else 'BEGIN')
+            rows = db.execute(select,(before,)).fetchall()
+            digest = hashlib.sha256(json.dumps([kind,before,rows],separators=(',',':')).encode()).hexdigest()
+            result = {'kind':kind,'cutoff_epoch':before,'eligible':len(rows),'plan_sha256':digest,'applied':False}
+            if expected_sha256 is not None:
+                if not hmac.compare_digest(digest,expected_sha256):
+                    raise ValueError('Retention plan changed; preview again; nothing deleted')
+                removed = db.execute(delete,(before,)).rowcount
+                if removed != len(rows):
+                    raise RuntimeError('Retention row count changed; transaction rolled back')
+                result.update(applied=True,deleted=removed)
+            return result
+
 
 def handler(inbox, rate_secret, proxy_secret=None):
     if proxy_secret is not None and (len(proxy_secret)<32 or proxy_secret==rate_secret):
@@ -213,8 +243,13 @@ def main():
     resolve=sub.add_parser('resolve'); resolve.add_argument('report_id'); resolve.add_argument('status')
     resolve.add_argument('--note-file',help='Private text file; otherwise read the decision from stdin')
     history=sub.add_parser('history'); history.add_argument('report_id')
-    sub.add_parser('purge-rate')
-    purge=sub.add_parser('purge-reviewed'); purge.add_argument('--days',type=int,required=True)
+    purge_rate=sub.add_parser('purge-rate',help='Preview expired rate rows; apply only confirmed plan')
+    purge=sub.add_parser('purge-reviewed',help='Preview closed reports; apply only confirmed plan')
+    purge.add_argument('--days',type=int,required=True)
+    for command in (purge_rate,purge):
+        command.add_argument('--cutoff-epoch',type=int,help='Exact cutoff from preview')
+        command.add_argument('--apply',action='store_true',help='Explicitly apply confirmed plan')
+        command.add_argument('--expected-plan-sha256',help='Hash from same private preview')
     args=parser.parse_args(); inbox=Inbox(args.db)
     if args.command=='serve':
         secret=os.environ.get('SYNC3D_REPORT_RATE_SECRET','').encode()
@@ -236,11 +271,26 @@ def main():
         if not inbox.resolve(args.report_id,args.status,note.strip()): raise SystemExit('Report not found or already closed')
     elif args.command=='history':
         print(json.dumps(inbox.history(args.report_id),ensure_ascii=False,indent=2))
-    elif args.command=='purge-rate':
-        print(inbox.purge_rate(int(time.time())-3600))
     else:
-        if args.days<1: raise SystemExit('days must be positive')
-        print(inbox.purge(int(time.time())-args.days*86400))
+        import re
+        now=int(time.time())
+        if args.command=='purge-rate':
+            kind='rate'; latest=now-3600
+        else:
+            if args.days<1: raise SystemExit('days must be positive')
+            kind='reviewed'; latest=now-args.days*86400
+        before=latest if args.cutoff_epoch is None else args.cutoff_epoch
+        if before<0 or before>latest:
+            raise SystemExit('Cutoff must not bypass the chosen retention period')
+        if args.apply:
+            if args.cutoff_epoch is None or not re.fullmatch(r'[a-f0-9]{64}',args.expected_plan_sha256 or ''):
+                raise SystemExit('Apply requires exact cutoff and plan SHA256 from private preview')
+        elif args.expected_plan_sha256 is not None:
+            raise SystemExit('Expected plan is only used with explicit --apply')
+        try:
+            print(json.dumps(inbox.retention_plan(kind,before,args.expected_plan_sha256 if args.apply else None),sort_keys=True))
+        except ValueError as exc:
+            raise SystemExit(str(exc))
 
 if __name__=='__main__':
     main()
