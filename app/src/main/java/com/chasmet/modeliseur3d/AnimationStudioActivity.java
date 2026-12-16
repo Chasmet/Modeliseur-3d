@@ -21,8 +21,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.os.BundleCompat;
 
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -36,11 +36,15 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -49,7 +53,10 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private static final String ORIGIN = "https://modeliseur.local";
     private static final String PAGE = ORIGIN + "/studio/index.html";
     private static final String MIME = "model/gltf-binary";
-    private static final int LIMIT = 64 * 1024 * 1024;
+    private static final String SCENE_MIME = "application/octet-stream";
+    private static final int MAX_SELECTION = 32;
+    private static final int LIMIT = StudioDocument.GLB_LIMIT;
+    private enum Kind { STUDIO, LIVING, PROJECT }
     private static final int CHUNK = 128 * 1024;
     private static final String BAD_INPUT = "Ce fichier ne contient pas un GLB 2.0 complet. Choisis un fichier .glb.";
     private static final String CANCELLED = "Import annulé. Le personnage actuel est conservé.";
@@ -58,18 +65,23 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private WebView view;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Bridge bridge = new Bridge();
-    private volatile boolean closed, exporting;
-    private boolean ready, choosing;
+    private volatile boolean closed, exporting, choosing;
+    private boolean ready, choosingProject, choosingTerrain;
+    private Kind pendingKind = Kind.STUDIO;
+    private final ConcurrentHashMap<String, Source> living = new ConcurrentHashMap<>();
+    private final Set<Uri> originals = new LinkedHashSet<>();
     private volatile Source source;
     private File pending;
-    private String deferred;
+    private final ArrayList<String> deferred = new ArrayList<>();
 
     private static final class Source {
         final File file;
         final String name;
         final Uri original;
-        final String url = ORIGIN + "/model/" + UUID.randomUUID() + ".glb";
+        final String url;
         Source(File file, String name, Uri original) {
+            String suffix = file.getName().endsWith(StudioDocument.SCENE_SUFFIX) ? StudioDocument.SCENE_SUFFIX : ".glb";
+            this.url = ORIGIN + "/model/" + UUID.randomUUID() + suffix;
             this.file = file;
             this.name = name;
             this.original = original;
@@ -96,12 +108,45 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 load(null, uri);
             });
 
-    private final ActivityResultLauncher<String> saver = registerForActivityResult(
-            new ActivityResultContracts.CreateDocument(MIME) {
+    private final ActivityResultLauncher<Intent> livingPicker = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (closed) return;
+                Intent data = result.getData();
+                if (result.getResultCode() != RESULT_OK || data == null) {
+                    livingStopped("Import annulé. La scène est conservée.");
+                    return;
+                }
+                Set<Uri> files = new LinkedHashSet<>();
+                ClipData items = data.getClipData();
+                if (items != null && items.getItemCount() > MAX_SELECTION) {
+                    livingStopped("Sélectionne au plus " + MAX_SELECTION + " GLB par import.");
+                    return;
+                }
+                if (data.getData() != null) files.add(data.getData());
+                if (items != null) for (int i = 0; i < items.getItemCount(); i++)
+                    files.add(items.getItemAt(i).getUri());
+                if (files.isEmpty() || files.size() > MAX_SELECTION || ((choosingProject || choosingTerrain) && files.size() != 1)) {
+                    livingStopped(choosingProject ? "Choisis une seule scène .syncscene." : "Sélection GLB invalide.");
+                    return;
+                }
+                for (Uri uri : files) if (!document(uri)) {
+                    livingStopped("Choisis un document local depuis l’application Fichiers.");
+                    return;
+                }
+                originals.addAll(files);
+                loadLiving(files, choosingProject, choosingTerrain);
+            });
+
+    private final ActivityResultLauncher<String> saver = makeSaver(MIME);
+    private final ActivityResultLauncher<String> sceneSaver = makeSaver(SCENE_MIME);
+    private ActivityResultLauncher<String> makeSaver(String mime) {
+        return registerForActivityResult(
+            new ActivityResultContracts.CreateDocument(mime) {
                 @Override public Intent createIntent(Context context, String name) {
                     return super.createIntent(context, name).putExtra(Intent.EXTRA_LOCAL_ONLY, true);
                 }
             }, this::saveCopy);
+    }
 
     private static boolean document(Uri uri) {
         return uri != null && "content".equals(uri.getScheme()) && uri.getAuthority() != null
@@ -116,6 +161,12 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         if (state != null) {
             pending = restore(state.getString("pending"));
             exporting = pending != null;
+            choosingProject = state.getBoolean("choosingProject");
+            choosingTerrain = state.getBoolean("choosingTerrain");
+            if (state.getBoolean("pendingProject")) pendingKind = Kind.PROJECT;
+            else if (state.getBoolean("pendingLiving")) pendingKind = Kind.LIVING;
+            ArrayList<Uri> selected = BundleCompat.getParcelableArrayList(state, "livingOriginals", Uri.class);
+            if (selected != null) originals.addAll(selected);
             File input = restore(state.getString("source"));
             String original = state.getString("original");
             if (input != null) source = new Source(input, state.getString("name", "Personnage.glb"),
@@ -145,7 +196,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 if (source != null) notifySource();
                 else if (job != null && !choosing)
                     load(new File(getFilesDir(), "cloud_models/" + job + ".glb"), null);
-                if (deferred != null) { js(deferred); deferred = null; }
+                for (String code : deferred) js(code);
+                deferred.clear();
             }
         });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -174,7 +226,21 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             else if ((ORIGIN + "/studio/studio.css").equals(url)) type = "text/css";
             else {
                 Source active = source;
-                if (active == null || !active.url.equals(url)) return forbidden();
+                if (active == null || !active.url.equals(url)) {
+                    // One opaque, single-use capability per selected file. Opening
+                    // the next GLB never invalidates a fetch already in progress.
+                    Source selected = living.remove(url);
+                    if (selected == null) return forbidden();
+                    try {
+                        InputStream data = new FileInputStream(selected.file);
+                        String mime = url.endsWith(StudioDocument.SCENE_SUFFIX) ? SCENE_MIME : MIME;
+                        return new WebResourceResponse(mime, null, 200, "OK",
+                                Collections.singletonMap("Cache-Control", "no-store"), data);
+                    } finally {
+                        // Android keeps the open descriptor readable after unlink.
+                        discard(selected.file);
+                    }
+                }
                 return new WebResourceResponse(MIME, null, 200, "OK",
                         Collections.singletonMap("Cache-Control", "no-store"), new FileInputStream(active.file));
             }
@@ -190,7 +256,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private void js(String code) {
         if (closed || view == null || isFinishing()) return;
         if (ready) view.evaluateJavascript(code, null);
-        else deferred = code;
+        else deferred.add(code);
     }
 
     private void message(String text) {
@@ -255,6 +321,78 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         }
     }
 
+    private void pickLiving(boolean scene, boolean terrain, boolean fallback) {
+        if (closed || choosing || exporting || isFinishing()) return;
+        choosing = true;
+        choosingProject = scene;
+        choosingTerrain = terrain;
+        try {
+            // Local copies are embedded when saving a project, so no URI
+            // permission is needed after the working session.
+            livingPicker.launch(new Intent(fallback ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !scene && !terrain)
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (RuntimeException unavailable) {
+            choosing = false;
+            if (!fallback) pickLiving(scene, terrain, true);
+            else livingStopped("Active l’application Fichiers pour ouvrir tes modèles.");
+        }
+    }
+
+    private void livingStopped(String error) {
+        choosing = false;
+        js("(window.livingMessage || window.studioMessage)(" + JSONObject.quote(error) + ")");
+    }
+
+    private void loadLiving(Set<Uri> files, boolean scene, boolean terrain) {
+        choosing = true;
+        io.execute(() -> {
+            String issue = null;
+            int left = StudioDocument.PROJECT_LIMIT;
+            int added = 0;
+            for (Source entry : living.values()) left -= (int) entry.file.length();
+            for (Uri uri : files) {
+                if (closed) return;
+                File temp = null;
+                try {
+                    String suffix = scene ? StudioDocument.SCENE_SUFFIX : ".glb";
+                    temp = File.createTempFile("studio-", suffix, getCacheDir());
+                    try (InputStream input = getContentResolver().openInputStream(uri);
+                         FileOutputStream out = new FileOutputStream(temp)) {
+                        copy(input, out, scene ? left : Math.min(left, LIMIT));
+                    }
+                    if (scene) StudioDocument.verifyProject(temp);
+                    else StudioDocument.verifyGlb(temp, false, false);
+                    String name = documentName(uri);
+                    Source incoming = new Source(temp, scene && "Personnage.glb".equals(name)
+                            ? "Décor vivant.syncscene" : name, uri);
+                    left -= (int) temp.length();
+                    added++;
+                    runOnUiThread(() -> {
+                        if (closed || isFinishing()) { discard(incoming.file); return; }
+                        living.put(incoming.url, incoming);
+                        String callback = scene ? "livingProject" : terrain ? "livingTerrain" : "livingLoad";
+                        js("window." + callback + "(" + JSONObject.quote(incoming.url)
+                                + "," + JSONObject.quote(incoming.name) + ")");
+                    });
+                } catch (IOException | RuntimeException e) {
+                    discard(temp);
+                    issue = e instanceof InvalidInput ? e.getMessage()
+                            : scene ? "Projet .syncscene invalide ou inaccessible."
+                            : "Vérifie le format GLB et l’accès au fichier.";
+                }
+            }
+            final String result = issue == null ? null : files.size() == 1 ? issue :
+                    added + " fichier(s) sur " + files.size() + " transmis. " + issue;
+            runOnUiThread(() -> {
+                if (result != null) livingStopped(result);
+                else choosing = false;
+            });
+        });
+    }
+
     private static String safeName(String name) {
         if (name == null) return "";
         return name.substring(0, Math.min(96, name.length()))
@@ -297,9 +435,9 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 try (InputStream input = model == null ? getContentResolver().openInputStream(uri)
                         : new FileInputStream(model);
                      FileOutputStream out = new FileOutputStream(temp)) {
-                    copy(input, out);
+                    copy(input, out, LIMIT);
                 }
-                try { verify(temp, false); }
+                try { StudioDocument.verifyGlb(temp, false, false); }
                 catch (IOException invalid) { throw new InvalidInput(BAD_INPUT); }
                 Source incoming = new Source(temp, model == null ? documentName(uri) : project(model) + ".glb", uri);
                 runOnUiThread(() -> {
@@ -321,42 +459,21 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     }
 
     private static final class InvalidInput extends IOException {
+        private static final long serialVersionUID = 1L;
         InvalidInput(String reason) { super(reason); }
     }
 
-    private static void copy(InputStream input, OutputStream output) throws IOException {
+    private static void copy(InputStream input, OutputStream output, int limit) throws IOException {
         if (input == null || output == null) throw new IOException();
         int total = 0;
         byte[] buffer = new byte[65536];
         for (int n; (n = input.read(buffer)) != -1; ) {
             if (n <= 0 || Thread.currentThread().isInterrupted()) throw new IOException();
-            if ((total += n) > LIMIT) throw new InvalidInput("Ce fichier dépasse la limite de 64 Mio du studio.");
+            if ((total += n) > limit) throw new InvalidInput(limit == LIMIT
+                    ? "Ce GLB dépasse 96 Mio." : "La sélection dépasse les 256 Mio disponibles pour la scène.");
             output.write(buffer, 0, n);
         }
         output.flush();
-    }
-
-    private static void verify(File file, boolean exporting) throws IOException {
-        try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
-            if (file.length() > LIMIT || in.readInt() != 0x676c5446 || in.readInt() != 0x02000000
-                    || Integer.reverseBytes(in.readInt()) != file.length()) throw new IOException();
-            int size = Integer.reverseBytes(in.readInt());
-            if (size <= 0 || (size & 3) != 0 || size > file.length() - 28
-                    || in.readInt() != 0x4a534f4e) throw new IOException();
-            if (!exporting) return;
-            if (size > 4 * 1024 * 1024) throw new IOException();
-            byte[] data = new byte[size];
-            in.readFully(data);
-            JSONObject gltf = new JSONObject(new String(data, StandardCharsets.UTF_8));
-            JSONArray clips = gltf.getJSONArray("animations");
-            if (clips.length() == 0 || gltf.getJSONArray("skins").length() == 0)
-                throw new IOException();
-            for (int i = 0; i < clips.length(); i++)
-                if (clips.getJSONObject(i).getJSONArray("channels").length() == 0)
-                    throw new IOException();
-            if (Integer.reverseBytes(in.readInt()) != file.length() - 28 - size
-                    || in.readInt() != 0x42494e00) throw new IOException();
-        } catch (JSONException e) { throw new IOException(e); }
     }
 
     public final class Bridge {
@@ -364,6 +481,11 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         private FileOutputStream out;
         private int remaining;
         private String fileName;
+        private Kind kind = Kind.STUDIO;
+
+        @JavascriptInterface public void openLiving() { runOnUiThread(() -> pickLiving(false, false, false)); }
+        @JavascriptInterface public void openTerrain() { runOnUiThread(() -> pickLiving(false, true, false)); }
+        @JavascriptInterface public void openProject() { runOnUiThread(() -> pickLiving(true, false, false)); }
 
         @JavascriptInterface public void open() { runOnUiThread(() -> pick(false)); }
         @JavascriptInterface public void browse() { runOnUiThread(() -> pick(true)); }
@@ -371,12 +493,28 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         @JavascriptInterface public void back() { runOnUiThread(AnimationStudioActivity.this::finish); }
 
         @JavascriptInterface public synchronized boolean begin(String name, int bytes) {
-            if (closed || bytes < 28 || bytes > LIMIT || staging != null || exporting) return false;
-            fileName = safeName(name).replaceFirst("(?i)\\.glb$", "");
-            if (fileName.isEmpty()) fileName = "Personnage-anime";
-            fileName += ".glb";
+            return start(name, bytes, Kind.STUDIO);
+        }
+
+        @JavascriptInterface public synchronized boolean beginLiving(String name, int bytes) {
+            return start(name, bytes, Kind.LIVING);
+        }
+
+        @JavascriptInterface public synchronized boolean beginProject(String name, int bytes) {
+            return start(name, bytes, Kind.PROJECT);
+        }
+
+        private boolean start(String name, int bytes, Kind format) {
+            boolean scene = format == Kind.PROJECT;
+            if (closed || choosing || staging != null || exporting || bytes < (scene ? 13 : 28)
+                    || bytes > (scene ? StudioDocument.PROJECT_LIMIT : LIMIT)) return false;
+            kind = format;
+            String suffix = scene ? StudioDocument.SCENE_SUFFIX : ".glb";
+            fileName = safeName(name).replaceFirst("(?i)\\.(glb|syncscene)$", "");
+            if (fileName.isEmpty()) fileName = scene ? "Decor-vivant" : "Personnage-anime";
+            fileName += suffix;
             try {
-                staging = File.createTempFile("studio-", ".glb", getCacheDir());
+                staging = File.createTempFile("studio-", suffix, getCacheDir());
                 out = new FileOutputStream(staging);
                 remaining = bytes;
                 return true;
@@ -402,18 +540,22 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface public synchronized void finish() {
+            if (exporting || closed) return;
+            final Kind format = kind;
             try {
-                if (out == null || closed || remaining != 0) throw new IOException();
+                if (out == null || remaining != 0) throw new IOException();
                 out.close();
                 out = null;
-                verify(staging, true);
+                if (format == Kind.PROJECT) StudioDocument.verifyProject(staging);
+                else StudioDocument.verifyGlb(staging, true, format == Kind.STUDIO);
                 final File file = staging;
                 final String name = fileName;
                 staging = null;
-                runOnUiThread(() -> offer(file, name));
+                runOnUiThread(() -> offer(file, name, format));
             } catch (IOException | RuntimeException e) {
                 cancel();
-                runOnUiThread(() -> saved(false, "GLB animé incomplet. Export annulé."));
+                runOnUiThread(() -> saved(false, format == Kind.PROJECT
+                        ? "Projet incomplet. Export annulé." : "GLB animé incomplet. Export annulé.", format));
             }
         }
 
@@ -426,38 +568,53 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         }
     }
 
-    private void offer(File file, String name) {
+    private void offer(File file, String name, Kind format) {
         if (closed || isFinishing() || exporting) { discard(file); return; }
         pending = file;
+        pendingKind = format;
         exporting = true;
-        try { saver.launch(name); }
+        try { (format == Kind.PROJECT ? sceneSaver : saver).launch(name); }
         catch (RuntimeException e) { saveCopy(null); }
     }
 
     private void saveCopy(Uri target) {
         final File file = pending;
+        final Kind format = pendingKind;
+        final boolean scene = format == Kind.PROJECT;
         pending = null;
-        if (file == null || !document(target) || (source != null && target.equals(source.original))) {
+        if (file == null || !document(target) || originals.contains(target) || (source != null && target.equals(source.original))) {
             discard(file);
-            saved(false, target == null ? "Export annulé." : "Choisis une nouvelle copie du GLB.");
+            saved(false, target == null ? "Export annulé." : "Choisis un nouveau fichier pour la copie.", format);
             return;
         }
         io.execute(() -> {
             boolean ok = false;
-            try (InputStream in = new FileInputStream(file);
-                 OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
-                copy(in, out);
+            String failure = BAD_OUTPUT;
+            try {
+                try (InputStream in = new FileInputStream(file);
+                     OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                    copy(in, out, scene ? StudioDocument.PROJECT_LIMIT : LIMIT);
+                }
+                if (format != Kind.STUDIO) {
+                    failure = "Copie écrite, mais impossible de confirmer son contenu. Garde l’original.";
+                    try (InputStream copy = getContentResolver().openInputStream(target)) {
+                        StudioDocument.verifySaved(file, copy);
+                    }
+                }
                 ok = true;
             } catch (IOException | RuntimeException e) { ok = false; }
             finally { discard(file); }
             final boolean success = ok;
-            runOnUiThread(() -> saved(success, success ? "Copie animée enregistrée." : BAD_OUTPUT));
+            final String text = !ok ? failure : scene ? "Scène enregistrée et vérifiée."
+                    : format == Kind.LIVING ? "GLB enregistré et vérifié." : "Copie animée enregistrée.";
+            runOnUiThread(() -> saved(success, text, format));
         });
     }
 
-    private void saved(boolean ok, String result) {
+    private void saved(boolean ok, String result, Kind format) {
         exporting = false;
-        js("window.studioSaved(" + ok + "," + JSONObject.quote(result) + ")");
+        String callback = format == Kind.PROJECT ? "livingSaved" : "studioSaved";
+        js("window." + callback + "(" + ok + "," + JSONObject.quote(result) + ")");
     }
 
     private static void discard(File file) {
@@ -466,7 +623,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         }
     }
     private static boolean temporaryName(String name) {
-        return name != null && name.matches("studio-[0-9]+\\.glb");
+        return name != null && name.matches("studio-[0-9]+\\.(glb|syncscene)");
     }
     private File restore(String name) {
         if (!temporaryName(name)) return null;
@@ -481,7 +638,14 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             state.putString("name", source.name);
             if (source.original != null) state.putString("original", source.original.toString());
         }
-        if (pending != null) state.putString("pending", pending.getName());
+        state.putBoolean("choosingProject", choosingProject);
+        state.putBoolean("choosingTerrain", choosingTerrain);
+        state.putParcelableArrayList("livingOriginals", new ArrayList<>(originals));
+        if (pending != null) {
+            state.putString("pending", pending.getName());
+            state.putBoolean("pendingProject", pendingKind == Kind.PROJECT);
+            state.putBoolean("pendingLiving", pendingKind == Kind.LIVING);
+        }
     }
 
     @Override protected void onResume() {
@@ -503,6 +667,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     @Override protected void onDestroy() {
         closed = true;
         bridge.cancel();
+        for (Source entry : living.values()) discard(entry.file);
+        living.clear();
         if (!isChangingConfigurations()) {
             if (source != null) discard(source.file);
             discard(pending);

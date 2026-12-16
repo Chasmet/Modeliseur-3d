@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#112b3b">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; connect-src 'self' blob: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src blob: data:; connect-src 'self' blob: data:">
 <title>Sync Motion · Sync 3D</title>
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
+<div id="living" hidden></div>
 <main id="work">
   <header>
     <div class="syncBrand"><strong><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l14 9-14 9V3ZM2 6h2M1 12h3M2 18h2"/></svg>Sync Motion</strong><p id="fileName">Studio local</p></div>
@@ -21,6 +22,7 @@
     <button id="open" aria-label="Sync Import · Importer un GLB" class="dark"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/></svg>Importer</button>
     <button id="creations" class="soft" aria-label="Sync Galerie · Mes créations"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h7l3 3h10v11H2zM5 3h6l3 3h6"/></svg>Galerie</button>
     <button id="park" aria-label="Sync Parc · Modèles sur le terrain" class="soft" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zm6-3v15m8-12v15"/></svg>Parc<b id="parkCount"></b></button>
+    <button id="openLiving" aria-label="Décor vivant">Décor vivant</button>
     <input type="file" id="file" hidden>
   </div>
   <div id="notice" role="status" hidden></div>
@@ -58,11 +60,22 @@
       <input id="search" type="search" placeholder="Chercher un mouvement…" aria-label="Chercher un mouvement" hidden>
     </div>
     <div id="scroll" tabindex="0" aria-label="Mouvements à cocher">
+      <div id="styleTray" hidden>
+        <div class="row"><strong id="styleTitle"></strong><span id="styleIndex"></span></div>
+        <div class="row"><button id="stylePrev" class="soft" aria-label="Style précédent">‹</button>
+        <select id="styleName" aria-label="Style en aperçu"></select>
+        <button id="styleNext" class="soft" aria-label="Style suivant">›</button></div>
+        <label><input id="pinStyle" type="checkbox">Garder aussi ce style pour l’export</label>
+        <span id="styleCount"></span>
+        <div class="row"><button class="soft" id="cancelStyle">Annuler</button><button class="primary" id="applyStyle">Appliquer</button></div>
+      </div>
       <div id="selection"></div>
       <p class="sub" hidden id="noMatches">Aucun mouvement trouvé.</p>
     </div>
     <footer>
       <label id="keepRow" hidden><input type="checkbox" id="keep">Garder aussi les autres animations du fichier</label>
+      <label><input type="checkbox" id="lossless">Compresser la copie GLB sans perte (Meshopt)</label>
+      <p class="sub">Les textures, triangles, os et mouvements restent identiques. Désactive cette option pour un lecteur sans Meshopt.</p>
       <div class="row">
         <button id="sequence" class="soft" aria-pressed="false">Lire la liste</button>
         <button class="primary" id="choose" disabled>Exporter le GLB</button>
@@ -74,6 +87,7 @@
     <div class="row heading"><h2 class="grow">Sync Orientation · Pose</h2><button id="cancelRig" class="soft">Annuler</button></div>
     <button id="fitProfile" aria-haspopup="dialog"></button><p id="why"></p>
     <div class="row"><button id="upright" class="soft">Redresser</button><button id="flip" class="soft">Pivoter</button><button id="face" class="soft">Tourner</button></div>
+    <details id="jointMap" hidden><summary>Associer les articulations ou pièces</summary><div id="jointFields"></div><button id="bindJoints" class="soft">Utiliser ces associations</button></details>
     <button id="assisted" class="primary">Essayer un squelette assisté</button>
     <button id="retry" class="primary">Animer ce modèle</button>
   </section>
@@ -83,6 +97,7 @@
     <div class="row sheetTop"><h2 class="grow" id="sheetTitle"></h2><button class="soft" id="close" aria-label="Fermer">✕</button></div>
     <div id="profilePanel" hidden>
       <p class="sub" id="profileHint"></p>
+      <input type="search" id="profileFilter" placeholder="Rechercher une espèce ou un véhicule" aria-label="Rechercher un profil">
       <div id="families"></div>
       <button id="newDemo" class="soft">Essayer un modèle du studio</button>
     </div>
@@ -96,18 +111,19 @@
       <p class="sub">Pour essayer une monture, choisis un bipède puis <b>Sync Terrain · Tester</b>. Approche-toi ou touche la carte pour choisir un point de départ. Le décor reste indépendant du GLB exporté.</p>
     </div>
     <div id="helpPanel" hidden>
+      <p><b>Décor vivant</b> ouvre la berge ou ajoute le modèle courant à ta scène. Sélectionne un personnage pour modifier ses gestes, sa zone ou son groupe. Le bouton Trajet enregistre son déplacement. Utilise Projet pour sauvegarder toute la scène ou exporter le GLB sélectionné.</p>
       <p><b>Sync Motion</b> anime tes GLB. Avec Sync Auto, sélectionne les mouvements à exporter. Avec Sync Terrain, teste-les à la manette.</p>
       <p>Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.</p>
       <button id="browse" class="dark">Autre sélecteur de fichiers</button>
       <p>Tout est coché au départ. Touche <b>Aucun</b> pour repartir de zéro, puis coche tes mouvements. La flèche de lecture joue un aperçu sans changer la sélection.</p>
       <p>Avec <b>Sync Packs</b>, sélectionne plusieurs gestes en une seule fois. Avec <b>Sync Manuel</b>, règle la vitesse de chaque animation et vérifie le squelette.</p>
-      <p>Choisis le type de corps en haut. Présente le modèle de face, debout, pattes séparées et ailes ouvertes. Utilise un seul maillage triangulé et indexé, avec textures intégrées. Taille maximale de 64 Mio. Les ailes repliées et les membres collés peuvent se déformer.</p>
+      <p>Choisis le type de corps en haut. Présente le modèle de face, debout, pattes séparées et ailes ouvertes. Un ou plusieurs maillages sont acceptés, avec ou sans indices. Intègre les textures dans le GLB. Limites de 96 Mio, 512 pièces et un seul squelette partagé. Les ailes repliées et les membres collés peuvent se déformer.</p>
       <p>Avec Sync Coups, règle les poings et les pieds séparément. Pour les exporter, coche Série poings ou Série pieds dans Action. Le pack Séries de coups sélectionne les deux.</p>
       <p>À la manette, dirige le joystick du pouce gauche et maintiens <b>Sprint</b> à droite. Dans <b>Gestes → Touches</b>, permute les boutons, change le joystick de côté ou active le sprint par appui.</p>
       <p>Avec le singe, ouvre <b>Arbres</b> pour t’accrocher. Avance le long des branches ou choisis <b>Grimper</b>. Pour les oiseaux et les dragons, <b>Vol</b> lance le décollage et <b>Atterrir</b> lance la descente.</p>
       <p>Dans <b>Sync Parc</b>, ajoute un cheval, un dragon, un véhicule ou un visiteur. Sur le terrain, la carte donne accès aux ateliers. Avance vers la barrière et le petit vide pour les franchir automatiquement. Près d’une prise ou d’un véhicule, touche le bouton qui apparaît.</p>
       <p>Les profils marins démarrent dans le lac. En manette, utilise Plonger et Remonter. Les véhicules ont leurs propres commandes. Pour refaire un ancien squelette sur une copie, ouvre Sync Manuel puis Ajuster.</p>
-      <p>Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Le décor et les commandes restent dans la manette.</p>
+      <p>Enregistre une copie avant de changer de modèle. Les actions sélectionnées remplacent celles du même nom dans la copie. Si le squelette est compatible, les autres animations sont conservées par défaut. Le décor et les commandes restent dans la manette.</p>
       <p id="meta" class="sub"></p>
       <button id="demo" class="soft">Reprendre le robot d’essai</button>
     </div>
@@ -117,7 +133,7 @@
       <div id="sliders"></div>
       <label><input type="checkbox" id="lift" checked>Saut avec hauteur</label>
       <p class="sub">Désactive la hauteur si ton jeu gère déjà la trajectoire verticale. Le réglage agit sur la copie exportée et l’aperçu. La console conserve toujours un saut visible.</p>
-      <button id="rerig" class="soft" hidden>Créer une copie avec un nouveau squelette</button>
+      <button id="mapRig" class="soft">Associer les articulations ou pièces</button><button id="rerig" class="soft" hidden>Créer une copie avec un nouveau squelette</button>
       <button id="reorient" class="soft" hidden>Revoir la position du modèle</button>
       <button id="defaultRig" class="soft">Valeurs de départ</button>
     </div>

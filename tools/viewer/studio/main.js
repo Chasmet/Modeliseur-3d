@@ -1,10 +1,19 @@
 import * as T from 'three';
+import {choices,styled,studioCatalogue,initStyles} from './styles.js';
+import {openStyle,labelFor} from './style-picker.js';
+import {wild,specialBody} from './fauna.js';
+import {verifyExport} from './living/export.js';
+import {plain} from './catalog.js';
+import {startLiving} from './living/controller.js';
+let living;
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {sampleBody,make,measureSupport,attach,parkInstance} from './pipeline.js';
+import {mapPanel} from './joint-picker.js';
+import {sampleBody,measureSupport,attach,parkInstance} from './pipeline.js';
 import {parkMenu,slots} from './park.js';
 import {inspect,writeGLB,staticCopy} from './codec.js';
+import {compressGlb,expandGlb,MOTION_GLB_LIMIT} from '../lossless-glb.js';
 import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile,treeClips,isBiped,isMarine,isMechanical,groundDemo} from './profiles.js';
 import {buildPicker,orientationHint} from './picker.js';
 import {editSeries,readSeries} from './combat.js';
@@ -25,7 +34,8 @@ let controller=null,pending=0,mode='',url='',frozen=false;
 let selection=new Set(ids),queue=null,recovery=null;
 const buttons=new Map(),sections=[];
 const namesFor=s=>ids.filter(id=>s.has(id));
-const totalClips=()=>selection.size+($('keep').checked?project.m.animations.filter(n=>!selection.has(n)).length:0);
+const stylesFor=(p,id)=>[...new Set([p.styles[id]??0,...p.pins[id]??[]])];
+const totalClips=()=>namesFor(selection).reduce((sum,id)=>sum+(project?stylesFor(project,id).length:1),0)+($('keep').checked?project.m.animations.filter(n=>!selection.has(n)).length:0);
 const num=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
 function notice(text='',ok=false){
   $('notice').textContent=text;$('notice').hidden=!text;$('notice').className=ok?'good':'';
@@ -74,9 +84,10 @@ function rotate(profile){
   // Center the model above the console button.
   const animal=project&&!isBiped(project.profile),wide=hasWings(project?.profile)||isMechanical(project?.profile);
   const height=animal?project.height:1.8;
-  const range=animal?Math.max(wide?4.3:3.85,(wide?5.5:4.7)/camera.aspect):Math.max(4.05,3.8/camera.aspect);
+  const paws=isAnimal(project?.profile)&&!wide;
+  const range=animal?Math.max(wide?4.3:paws?4.25:3.85,(wide?5.5:4.7)/camera.aspect):Math.max(4.05,3.8/camera.aspect);
   const yaw=profile?Math.PI/2:wide?.47:animal?.9:.39;
-  const focal=height*(wide?.52:project?.profile==='ape'?.36:.43);
+  const focal=height*(wide?.52:project?.profile==='ape'?.36:paws?.36:.43);
   camera.position.set(range*Math.sin(yaw),focal+(animal?1.18:.57),range*Math.cos(yaw));
   orbit.target.set(0,focal,0);orbit.update();draw()
 }
@@ -163,7 +174,20 @@ function playList(){
   queue=namesFor(selection);press($('sequence'),true);$('sequence').textContent='Arrêter';
   select(queue.shift())
 }
-function buildList(){
+function previewStyle(id,n){
+ const p=project;
+ const clip=styled(p,id,n);
+ const tracks=clip.tracks.map(t=>{
+   const name=p.bindings.get(t.bone+'/'+t.path)??p.joints[t.bone].uuid+(t.path==='rotation'?'.quaternion':'.position');
+   const Track=t.path==='rotation'?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack;
+   return new Track(name,t.times,t.values)
+ });
+ pause();mixer.stopAllAction();mixer.uncacheClip(p.clips.get(id));
+ p.clips.set(id,new T.AnimationClip(id,-1,tracks));preview(id);
+ $('badge').textContent=titles[id]+' · '+choices(p.profile,id)[n]
+}
+function dismissStyle(){if(!$('styleTray').hidden)$('cancelStyle').click()}
+function projectForList(project){
   sections.length=0;buttons.clear();
   $('selection').replaceChildren();$('presets').replaceChildren();
   for(const [name,items] of Object.entries(groups)){
@@ -187,7 +211,16 @@ function buildList(){
       };
       playButton.dataset.id=id;playButton.innerHTML='<i aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15"><path fill="currentColor" d="M4 2.6Q4 1.6 5 2l9 5.3q1 .7 0 1.4L5 14q-1 .4-1-.6Z"/></svg></i>';
       playButton.onclick=()=>preview(id);
-      item.append(box,document.createTextNode(title));cell.append(item,playButton);$('selection').append(cell);
+      box.setAttribute('aria-label','Exporter '+title);
+      const variant=document.createElement('button'),sub=document.createElement('small');
+      variant.className='variant';variant.dataset.action=id;variant.setAttribute('aria-label',labelFor(title));
+      variant.append(document.createTextNode(title),sub);
+      const update=()=>sub.textContent=choices(project.profile,id)[project.styles[id]??0]+' ▾';
+      update();
+      variant.onclick=()=>openStyle(project,id,title,n=>previewStyle(id,n),(n,pins)=>{
+        project.styles[id]=n;project.pins[id]=pins;selection.add(id);update();change(selection)
+      });
+      item.append(box);cell.append(item,variant,playButton);$('selection').append(cell);
       buttons.set(id,{box,cell,preview:playButton})
     }
   }
@@ -254,7 +287,7 @@ function frameModel(p){
   const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3());
   const size=box.getSize(new T.Vector3());
   const scale=!isBiped(p.profile)
-    ? Math.min(1.7/Math.max(size.y,.00001),2.64/Math.max(.00001,size.x,size.z))
+    ? Math.min(1.7/Math.max(size.y,1e-12),2.64/Math.max(1e-12,size.x,size.z))
     : 1.8/Math.max(.00001,size.y);
   p.height=size.y*scale;
   pivot.add(model);pivot.scale.setScalar(scale);pivot.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
@@ -294,8 +327,8 @@ function placeRaw(){
   r.root.rotation.set(r.x*Math.PI/2,r.y*Math.PI/2,r.z*Math.PI/2,'YZX');
   r.root.position.set(0,0,0);r.root.scale.setScalar(1);
   const b=new T.Box3().setFromObject(r.root),size=b.getSize(new T.Vector3());
-  const s=Math.min(1.86/Math.max(size.y,.00001),2.02*camera.aspect/Math.max(size.x,.00001),
-    3.65/Math.max(size.z,.00001));
+  const s=Math.min(1.86/Math.max(size.y,1e-12),2.02*camera.aspect/Math.max(size.x,1e-12),
+    3.65/Math.max(size.z,1e-12));
   r.root.scale.setScalar(s);
   const c=b.getCenter(new T.Vector3());r.root.position.set(-c.x*s,-b.min.y*s,-c.z*s);
   camera.fov=36;camera.updateProjectionMatrix();
@@ -309,6 +342,7 @@ function showProfile(profile){
   $('profile').setAttribute('aria-label','Sync Morphologie · '+title);
   $('combat').hidden=!isBiped(profile)||!!recovery;$('park').hidden=!!recovery;
   if(recovery){
+    mapPanel(recovery.source,profile,m=>prepare(()=>null,recovery.name,null,{r:{...recovery,m},mapped:true},profile));
     $('fitProfile').textContent=title;
     $('why').textContent=orientationHint(profile,recovery.replace);
     $('retry').textContent=recovery.replace?'Créer une copie et animer':'Animer ce modèle';
@@ -317,7 +351,7 @@ function showProfile(profile){
 }
 let demoPicker=false;
 function openProfiles(demos=false){
-  demoPicker=demos;
+  dismissStyle();demoPicker=demos;$('profileFilter').value='';$('profileFilter').oninput();
   const profile=recovery?.profile??project?.profile??'human';
   for(const b of $('families').querySelectorAll('button'))press(b,b.dataset.profile===profile);
   $('profileHint').textContent=demos?'Choisis un modèle d’essai. Tu pourras ensuite importer ton propre GLB.':
@@ -336,13 +370,14 @@ function chooseProfile(profile){
   // Keep the imported source. Only demo models can switch mesh automatically.
   prepare(()=>null,project.name,null,null,profile,true)
 }
-async function recover(m,name,profile,key,replace=false){
+async function recover(m,name,profile,key,replace=false,source=null){
   const asset=await new GLTFLoader().parseAsync(m.bin.buffer,'');
   if(key!==pending){release(asset.scene);return}
   closeRecovery();const root=new T.Group();root.add(asset.scene);scene.add(root);
-  recovery={root,m,name,profile,replace,x:0,y:0,z:0};
+  recovery={root,m,name,profile,replace,source,x:0,y:0,z:0};
   $('work').classList.add('recover');$('panel').hidden=true;$('recovery').hidden=false;
-  $('fileName').textContent=name+' · GLB ouvert';$('badge').textContent='Orientation';
+  const pieces=m.doc.meshes.reduce((n,x)=>n+x.primitives.length,0);
+  $('fileName').textContent=name+' · '+(pieces>1?pieces+' pièces':'GLB ouvert');$('badge').textContent='Orientation';
   showProfile(profile);
   pivot.visible=false;if(helper)helper.visible=false;
   $('recovery').scrollTop=0;resize();placeRaw()
@@ -352,31 +387,34 @@ function retry(assisted){
   if(r)prepare(()=>null,r.name,null,{r,assisted},r.profile)
 }
 async function prepare(input,name,opts=null,retryPose=null,preferred=null,changeBody=false){
-  const key=++pending,demo=!input,redo=!!opts;
+  dismissStyle();const key=++pending,demo=!input,redo=!!opts;
   stopQueue();pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du modèle…',redo?'Sync Squelette':'Sync Import');
   try{
     await nextPaint();if(key!==pending)return;
     const r=retryPose?.r;
     let profile=preferred??project?.profile??'human';
     const fixture=demo?sampleBody(profile):null;
-    let m=r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
-      inspect(demo?fixture.buffer:await input());
+    let m=retryPose?.mapped?r.m:r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
+      inspect(demo?fixture.buffer:(await expandGlb(await input(),MOTION_GLB_LIMIT)).buffer);
+    if(r?.m.originalBuffer)m.originalBuffer=r.m.originalBuffer;
     if(key!==pending)return;
     if(!redo&&!demo&&!r){
       // A tagged GLB restores its actual body type. A static mesh always
       // gets an orientation preview before any vertex weights are assigned.
       const inferred=importedProfile(m);
-      if(!changeBody&&!inferred&&profile==='human')profile=suggestProfile(name,profile);
+      const hint=suggestProfile(name,profile);
+      if(!preferred&&!changeBody&&(!inferred||inferred==='quad')&&wild(hint))profile=hint;
+      else if(!changeBody&&!inferred&&profile==='human')profile=hint;
       if(!changeBody&&inferred){
-        profile=!m.doc.asset.extras?.sync30Profile&&fitsProfile(m.bones,profile)?profile:inferred
+        profile=(wild(profile)&&inferred==='quad'||!m.doc.asset.extras?.sync30Profile)&&fitsProfile(m.bones,profile)?profile:inferred
       }
       const replace=!!m.bones.length&&!fitsProfile(m.bones,profile);
       if(replace||(!m.bones.length&&!changeBody)){
-        await recover(replace?staticCopy(m):m,name,profile,key,replace);
+        await recover(replace?staticCopy(m):m,name,profile,key,replace||!!m.sourceAnimations?.length,replace?m:null);
         return
       }
     }
-    const cat=catalogue(profile);
+
     busy('Préparation des articulations…','Sync Squelette');await nextPaint();if(key!==pending)return;
     const adjust=opts?.adjust||{...initial};
     if(retryPose?.assisted||(redo&&project.rig?.assisted))adjust.assisted=true;
@@ -390,17 +428,25 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       return
     }
     const bones=rig?.bones??m.bones;
+    const cat=studioCatalogue(profile,bones);
     const support=measureSupport(m,rig,profile);
-    const similar=changeBody&&ids.join(' ')===cat.ids.join(' ');
-    const p={m,rig,bones,support,profile,adjust,combat:redo||similar?project.combat:readSeries(m.doc.animations),
+    const similar=changeBody&&profile===project.profile&&ids.join(' ')===cat.ids.join(' ');
+    const p={m,rig,bones,support,profile,adjust,styles:redo?project.styles:{},pins:redo?project.pins:{},combat:redo||similar?project.combat:readSeries(m.doc.animations),
       name,demo:redo?project.demo:demo,lift:opts?.lift??(similar?project.lift:true),
       show:!!(rig?.assisted||redo&&project.show),
       speed:redo||similar?project.speed:Object.fromEntries(cat.ids.map(k=>[k,1]))};
     busy('Préparation des '+cat.ids.length+' animations…');await nextPaint();if(key!==pending)return;
-    const all=[];
+    if(!redo&&!changeBody&&!demo&&m.doc.asset.extras?.sync30Styles){
+      // Studio metadata is optional. Only restore known actions and bounded indices.
+      for(const id of cat.ids){
+        const n=m.doc.asset.extras.sync30Styles[id];
+        if(m.animations.includes(id)&&Number.isInteger(n)&&n>=0&&n<choices(profile,id).length)p.styles[id]=n
+      }
+    }
+    initStyles(p);const all=[];
     let slice=performance.now();
     for(const id of cat.ids){
-      all.push(make(p,id));
+      all.push(styled(p,id,p.styles[id]??0));
       if(performance.now()-slice>80){
         busy('Mouvements · '+all.length+' / '+cat.ids.length);await nextPaint();
         if(key!==pending)return;
@@ -418,17 +464,24 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       src.tracks.forEach((tr,i)=>p.bindings.set(tr.bone+'/'+tr.path,loaded.tracks[i].name))
     }
     p.model=instance.scene;
+    p.model.traverse(o=>{if(o.skeleton&&!p.joints)p.joints=o.skeleton.bones});
     closeRecovery();
-    if(!redo){
+    if(redo){
+      selection=new Set([...selection].filter(k=>cat.ids.includes(k)));
+      if(!cat.ids.includes(active))active=groundDemo(profile);
+      ({groups,ids,titles,cyclic,packs,matches}=cat);
+      projectForList(p);filter()
+    }else{
       ({groups,ids,titles,cyclic,packs,matches}=cat);
       if(!similar){
         active=groundDemo(profile);side=false;
-        selection=new Set(ids);$('keep').checked=false;
+        selection=new Set(ids);$('keep').checked=!!m.animations.length;
       }
-      buildList();search(false);switchTab(!!rig?.assisted)
+      projectForList(p);search(false);switchTab(!!rig?.assisted)
     }
     forgetURL();frameModel(p);
-    if(rig?.warning)notice(rig.warning,true);
+    if(cat.missing.length)notice(cat.missing.join(' '),true);
+    else if(rig?.warning)notice(rig.warning,true);
     else if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Sync Manuel, puis Ajuster.',true)
   }catch(e){if(key===pending)error(e)}
   finally{if(key===pending)busy()}
@@ -440,7 +493,7 @@ function consoleClip(clip){
   const air=(hasWings(project.profile)||isMechanical(project.profile))&&['fly','hover','flap','glide','takeoff','touchdown','air_strike','talon_dive'].includes(c.name);
   const physics=air||project.profile==='heli'||c.name==='jump'||c.name==='vault';
   if(physics&&project.lift||!project.lift&&['jump_forward','attack_melee','ground_slam'].includes(c.name)){
-    const src=make(project,c.name,1,!physics);
+    const src=styled(project,c.name,project.styles[c.name]??0,1,!physics);
     for(const tr of src.tracks.filter(t=>t.path==='translation')){
       const dst=c.tracks.find(t=>t.name===project.bindings.get(tr.bone+'/'+tr.path));
       if(dst)dst.values=tr.values.slice()
@@ -453,9 +506,9 @@ function seriesClips(p,config){
   // Reuse the exact binding names resolved by GLTFLoader, including duplicate names.
   // The key combines the skin joint and glTF path, independent of track ordering.
   return ['combo','kick_combo'].map(id=>{
-    const clip=make(p,id,1,p.lift,config);
+    const clip=styled(p,id,p.styles[id]??0,1,p.lift,config);
     const tracks=clip.tracks.map(t=>{
-      const name=p.bindings.get(t.bone+'/'+t.path);
+      const name=p.bindings.get(t.bone+'/'+t.path)??p.joints[t.bone].uuid+(t.path==='rotation'?'.quaternion':'.position');
       if(!name)throw new Error('Articulation inconnue.');
       const Type=t.path==='translation'?T.VectorKeyframeTrack:T.QuaternionKeyframeTrack;
       return new Type(name,t.times,t.values)
@@ -499,19 +552,28 @@ function stopConsole(){
 }
 async function launch(){
   if(!project||controller)return;
-  stopQueue();pause();notice();busy('Ouverture du terrain…','Sync Terrain');await nextPaint();
+  dismissStyle();stopQueue();pause();notice();busy('Ouverture du terrain…','Sync Terrain');await nextPaint();
   try{
     // Build the control rig from the original bind pose, not from a frozen frame.
     mixer.stopAllAction();project.model.updateMatrixWorld(true);
     const model=clone(project.model);
     const clips=[...project.clips.values()].map(consoleClip);
+    if(wild(project.profile)){
+      const first=clips.find(c=>c.name===groundDemo(project.profile));
+      for(const id of ['walk','run','sprint','jump','swim','swim_idle','swim_dive','crouch']){
+        if(!clips.some(c=>c.name===id)){
+          const copy=(id==='swim_idle'||id==='crouch'?project.clips.get('idle'):first).clone();
+          copy.name=id;clips.push(copy)
+        }
+      }
+    }
     $('console').hidden=false;document.body.classList.add('locked');
     const load=async kind=>{
       if(isMechanical(project.profile)&&kind===project.profile)
         return {model:clone(project.model),clips,bones:project.bones,custom:!project.demo};
       return parkInstance(kind,slots.get(kind))
     };
-    controller=openConsole({load,host:$('console'),model,clips,profile:project.profile,labels:titles,loops:cyclic,bones:project.bones,onExit:stopConsole,combat:project.combat,onCombat:tuneCombat});
+    controller=openConsole({load,host:$('console'),model,clips,profile:wild(project.profile)&&!specialBody(project.profile)?'quad':project.profile,labels:titles,loops:cyclic,bones:project.bones,onExit:stopConsole,combat:project.combat,onCombat:tuneCombat});
     $('work').hidden=true
   }catch(e){
     $('console').hidden=true;document.body.classList.remove('locked');select(active);error(e)
@@ -522,7 +584,7 @@ function closeSheet(){
 }
 function openSheet(type){
   if(!project&&type!=='help'&&type!=='profile')return;
-  stopQueue();pause();mode=type;
+  dismissStyle();stopQueue();pause();mode=type;
   $('profilePanel').hidden=type!=='profile';$('parkPanel').hidden=type!=='park';
   if(type==='park')parkMenu(project,entry=>{
     closeSheet();prepare(()=>entry.buffer,entry.name,null,null,entry.profile)
@@ -555,6 +617,7 @@ function openSheet(type){
     const labels=isMarine(project.profile)?['Nageoires ou bras','Axe du corps','Queue ou extrémités','Envergure']:
       isMechanical(project.profile)?['Hauteur des commandes','Hauteur du siège','Avance du siège','Largeur de voie']:Object.values(sliders).map(a=>a[0]);
     Object.keys(sliders).forEach((key,i)=>$(key).parentElement.querySelector('label').firstChild.textContent=labels[i]);
+    $('mapRig').hidden=!project.m.bones.length;
     $('rerig').hidden=!project.m.bones.length;
     $('sliders').hidden=!manual;
     for(const k of Object.keys(sliders)){$(k).value=Math.round(project.adjust[k]*100);$(k).oninput()}
@@ -562,19 +625,40 @@ function openSheet(type){
   }
 }
 function exportBuffer(p){
-  const clips=namesFor(selection).map(id=>make(p,id,p.speed[id]));
-  const buffer=writeGLB(p.m,p.rig,clips,$('keep').checked,p.profile);
+  if(totalClips()>128)throw new Error('Maximum 128 clips par GLB. Réduis la sélection ou décoche les animations d’origine.');
+  const clips=namesFor(selection).flatMap(id=>stylesFor(p,id).map((n,i)=>{
+    const clip=styled(p,id,n,p.speed[id]);
+    if(i)clip.name=id+'_'+(n+1)+'_'+choices(p.profile,id)[n];
+    return clip
+  }));
+  const meta=JSON.parse(p.m.json);
+  meta.asset.extras={...meta.asset.extras,sync30Styles:Object.fromEntries(namesFor(selection).map(id=>[id,p.styles[id]??0]))};
+  const buffer=writeGLB({...p.m,json:JSON.stringify(meta)},p.rig,clips,$('keep').checked,p.profile);
   const check=inspect(buffer);
-  if(!check.bones.length||clips.some(({name})=>!check.animations.includes(name))||check.index.length!==p.m.index.length)
+  if(!check.bones.length||clips.some(({name})=>!check.animations.includes(name))||check.index.length!==p.m.index.length||check.pos.length!==p.m.pos.length||
+     check.doc.meshes.length!==p.m.doc.meshes.length||check.doc.meshes.some((mesh,i)=>mesh.primitives.length!==p.m.doc.meshes[i].primitives.length))
     throw new Error('Fichier incomplet. Export annulé.');
   return buffer
 }
+let compressionSummary='';
 async function generate(){
-  if(!project||!selection.size||recovery)return;
+  if(!project||!selection.size||recovery)return;dismissStyle();
   stopQueue();pause();notice();busy('Génération des mouvements…','Sync Export');await nextPaint();
   try{
-    const bytes=exportBuffer(project);
-    const file=project.name.replace(/[^a-zA-Z0-9._ -]/g,'-').slice(0,64)+'-anime.glb';
+    let bytes=exportBuffer(project);
+    busy('Relecture 3D des clips et textures…','Sync Export');await nextPaint();
+    const reviewed=await verifyExport(bytes,project.m);release(reviewed.asset.scene);
+    let file=project.name.replace(/[^a-zA-Z0-9._ -]/g,'-').slice(0,64)+'-anime.glb';
+    compressionSummary='';
+    if($('lossless').checked){
+      busy('Compression sans perte et vérification…','Sync Compression');await nextPaint();
+      const result=await compressGlb(bytes,undefined,{},MOTION_GLB_LIMIT);
+      if(result.bytes){
+        bytes=result.bytes;
+        file=file.replace(/\.glb$/i,'-compresse.glb');
+        compressionSummary=' · '+num(result.originalBytes/1e6)+' → '+num(result.compressedBytes/1e6)+' Mo, données vérifiées';
+      }else compressionSummary=' · '+result.reason+' GLB standard conservé.';
+    }
     forgetURL();
     if(native){
       busy('Préparation de la copie…','Sync Export');await nextPaint();
@@ -591,18 +675,42 @@ async function generate(){
     }else{
       const a=$('download');url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
       a.href=url;a.download=file;a.hidden=false;a.click();busy();
-      notice('Copie prête · '+file+' · '+num(bytes.byteLength/1e6)+' Mo',true)
+      notice('Copie prête · '+file+' · '+num(bytes.byteLength/1e6)+' Mo'+compressionSummary,true)
     }
   }catch(e){native?.cancel();busy();error(e)}
 }
 function startUI(){
   buildPicker($('families'),chooseProfile);
+  $('profileFilter').oninput=()=>{
+    const q=plain($('profileFilter').value);
+    let heading;
+    for(const node of $('families').children){
+      if(node.tagName==='H3'){heading=node;heading.hidden=true;continue}
+      node.hidden=!plain(node.textContent+' '+node.dataset.profile+' '+heading.textContent).includes(q);
+      if(!node.hidden)heading.hidden=false
+    }
+  };
   $('profile').onclick=()=>openProfiles(!recovery&&!!project?.demo);
   $('fitProfile').onclick=()=>openProfiles();
   $('newDemo').onclick=()=>openProfiles(true);
+  $('openLiving').onclick=()=>{
+    dismissStyle();stopQueue();pause();
+    try{
+      const host=$('living');
+      living??=startLiving(host,()=>{resize();draw();if(!recovery)resume()});
+      const loaded=recovery??(project&&!project.demo?project:null);
+      const input=loaded?{name:loaded.name,buffer:loaded.m.originalBuffer??loaded.m.bin.buffer}:null;
+      living.enter(input)
+    }catch(e){$('living').hidden=true;error(e)}
+  };
   $('park').onclick=()=>openSheet('park');
   $('parkDemo').onclick=()=>{closeSheet();openProfiles(true)};
   $('parkImport').onclick=()=>{closeSheet();$('open').click()};
+  $('mapRig').onclick=async()=>{
+    closeSheet();const p=project;
+    try{await recover(staticCopy(p.m),p.name,p.profile,++pending,true,p.m);$('jointMap').open=true}
+    catch(e){error(e)}
+  };
   $('rerig').onclick=()=>{
     const p=project;
     closeSheet();
@@ -639,7 +747,7 @@ function startUI(){
   $('open').onclick=()=>native?native.open():$('file').click();
   $('file').onchange=e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
-    if(f.size>64*1024*1024){notice('Fichier supérieur à 64 Mio.');return}
+    if(f.size>MOTION_GLB_LIMIT){notice('Fichier supérieur à 96 Mio.');return}
     prepare(()=>f.arrayBuffer(),f.name.replace(/\.glb$/i,''))
   };
   $('play').onclick=()=>{stopQueue();if(play)pause();else resume()};
@@ -674,11 +782,13 @@ function startUI(){
   document.addEventListener('visibilitychange',()=>document.hidden?window.studioPause():window.studioResume());
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();window.studioBack()}})
 }
-window.studioPause=()=>{frozen=true;stopQueue();pause();controller?.pause()};
-window.studioResume=()=>{frozen=false;controller?.resume();draw()};
-window.studioSaved=(ok,text)=>{busy();notice(text,ok)};
+window.studioPause=()=>{living?.pause();frozen=true;stopQueue();pause();controller?.pause()};
+window.studioResume=()=>{frozen=false;living?.resume();controller?.resume();draw()};
+window.studioSaved=(ok,text)=>{if(living?.visible){living.saved(ok,text);return}busy();notice(text+(ok?compressionSummary:''),ok);compressionSummary=''};
 window.studioMessage=message=>{busy();notice(message)};
 window.studioBack=()=>{
+  if(living?.visible){living.leave();return true}
+  if(!$('styleTray').hidden){dismissStyle();return true}
   if(cancelSeries){cancelSeries();return true}
   if(controller){if(!controller.dismiss())stopConsole();return true}
   if(mode){closeSheet();return true}
