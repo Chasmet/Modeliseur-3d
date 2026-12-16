@@ -120,7 +120,8 @@ export function createWorld(scene,renderer){
   let seed=127;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
   const obstacles=[],trees=[],shelter={x:-4.5,z:4.5};
-  const beach=shore(root,random,obstacles,trees,shelter);
+  const coast=new T.Group();root.add(coast);
+  const beach=shore(coast,random,obstacles,trees,shelter);
   const air=sky(scene,root,random),dust=trails(root,random),contacts=contactShadows(root);
   const defaults=defaultWeather(),rules={},initialSeed=seed;
   let time=0,first=true,dead=false;
@@ -150,6 +151,7 @@ export function createWorld(scene,renderer){
     first=false;
     if(renderer?.shadowMap)renderer.shadowMap.enabled=!lightMode;
     const brightness=air.update(t,time,rules,amount,lightMode);
+    if(!coast.visible){scene.fog.density*=.28;return}
     beach(time,rules,amount,brightness,lightMode);
     contacts(agents,lightMode);dust.update(t,agents,amount,lightMode)
   }
@@ -165,6 +167,10 @@ export function createWorld(scene,renderer){
     scene.background=prev.background;scene.fog=prev.fog;
     if(renderer?.shadowMap)renderer.shadowMap.enabled=prev.shadow
   }
-  return {height,water:(x,z)=>z<0,level:0,bounds:9,obstacles,shelter,trees,
+  function showShore(visible){
+    coast.visible=visible;
+    for(const n of root.children)if(['Ombres légères','Sillage','Gouttes et sable'].includes(n.name))n.visible=visible
+  }
+  return {showShore,height,water:(x,z)=>z<0,level:0,bounds:9,obstacles,shelter,trees,
     rain:(x,z)=>amount('rain',x,z),update,reset,dispose}
 }

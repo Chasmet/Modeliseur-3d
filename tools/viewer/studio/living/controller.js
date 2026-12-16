@@ -9,6 +9,7 @@ import {actor,sizes,setup,pose,disposeActor,disposeObject,restart,recognize} fro
 import {verifyExport,withTrajectory} from './export.js';
 import {openFiles,saveCopy} from './io.js';
 import {expandGlb,MOTION_GLB_LIMIT} from '../../lossless-glb.js';
+import {loadEnvironment} from './environment.js';
 import {inspect} from '../codec.js';
 
 const waitPaint=()=>new Promise(resolve=>setTimeout(resolve,24));
@@ -29,7 +30,8 @@ export function startLiving(host,exit){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.04,110);
   const orbit=new OrbitControls(camera,canvas);
   orbit.minDistance=1.6;orbit.maxDistance=27;orbit.maxPolarAngle=1.51;
-  const world=createWorld(scene,renderer);
+  const shore=createWorld(scene,renderer);
+  let world=shore,terrain=null;
   const state={actors:[],selected:null,weather:defaultWeather(),playing:true,rate:1,recording:false,light:false};
   const current=()=>state.actors.find(a=>a.id===state.selected);
   const refresh=()=>ui.refresh(state);
@@ -39,6 +41,12 @@ export function startLiving(host,exit){
   circle.rotation.x=-Math.PI/2;scene.add(circle);
   const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0);
   function frameCamera(){
+    if(terrain){
+      const size=terrain.extent,angle=T.MathUtils.degToRad(camera.fov/2);
+      const d=Math.min(65,.56*size.length()/Math.sin(Math.atan(Math.tan(angle)*Math.min(camera.aspect,1))));
+      orbit.target.set(0,size.y*.40,0);
+      camera.position.set(0,d*.46,d*.89).add(orbit.target);orbit.update();return
+    }
     const d=Math.max(9.8,12.5/camera.aspect);
     camera.position.set(0,.52*d,.89*d+.4);orbit.target.set(0,.45,.5);orbit.update()
   }
@@ -82,35 +90,50 @@ export function startLiving(host,exit){
     world.update(dt,state.actors,state.weather,state.light);
     const a=current();circle.visible=!!a;
     if(a){
-      circle.position.set(a.x,Math.max(world.height(a.x,a.z),0)+.03,a.z);
+      circle.position.set(a.x,Math.max(world.height(a.x,a.z),world.levelAt?.(a.x,a.z)??0)+.03,a.z);
       circle.scale.setScalar(Math.max(a.radius*1.25,.39))
     }
     if(preview)preview.update(seconds);else renderer.render(scene,camera);
     if(now-refreshAt>360){refreshAt=now;refresh()}
   }
-  function checkBudget(list){
+  function checkBudget(list,ground=terrain,env=state.environment,apply=true){
     if(list.length>MAX_ACTORS)throw new Error('16 modèles maximum par scène.');
-    let memory=0,faces=0;
+    let memory=env?.source.byteLength??0,faces=ground?.faces??0;
     for(const a of list){
       memory+=a.source?.byteLength??0;
       faces+=(a.runtime?.m.index.length??0)/3
     }
     if(memory>228*MiB||faces>1900000)throw new Error('Charge cumulée trop élevée. Retire une copie ou allège un modèle.');
-    if(list.length>6||faces>250000||memory>48*MiB){state.light=true;resize()}
+    if(apply&&(list.length>6||faces>250000||memory>48*MiB)){state.light=true;resize()}
   }
-  async function replace(next){
+  async function replace(next,confirm=false){
     const list=next.actors;
+    let incoming=null;
+    next.environment??=null;
+    const check=()=>checkBudget(list,incoming,next.environment,false);
     try{
-      checkBudget(list);
-      for(const a of list){await setup(a);checkBudget(list);await waitPaint()}
-    }catch(error){list.forEach(disposeActor);throw error}
-    stopCapture(true);state.actors.forEach(disposeActor);world.reset();
+      check();
+      if(next.environment)incoming=await loadEnvironment(next.environment);
+      check();
+      for(const a of list){await setup(a);check();await waitPaint()}
+    }catch(error){list.forEach(disposeActor);if(incoming)disposeObject(incoming.root);throw error}
+    if(confirm&&(terrain||state.actors.length)&&!await ui.confirmTerrain(next.environment.name)){
+      disposeObject(incoming.root);status('Scène conservée.');return false
+    }
+    stopCapture(true);state.actors.forEach(disposeActor);shore.reset();
+    placing=false;danger=0;delete shore.danger;
+    if(terrain)disposeObject(terrain.root);
+    terrain=incoming;
+    world=terrain?{...shore,...terrain}:shore;
+    shore.showShore(!terrain);
+    orbit.maxDistance=terrain?65:27;
+    if(terrain)scene.add(terrain.root);
     Object.assign(state,next,{recording:false});
     checkBudget(state.actors);state.actors.forEach(attach);resize();
     if(next.camera){
       camera.position.fromArray(next.camera.position);orbit.target.fromArray(next.camera.target);orbit.update()
     }else frameCamera();
-    refresh()
+    refresh();return true
   }
   async function demo(){
     status('Préparation de la berge…');
@@ -122,6 +145,7 @@ export function startLiving(host,exit){
     const list=[...state.actors,a];
     checkBudget(list);
     try{await setup(a,m);checkBudget(list)}catch(error){disposeActor(a);throw error}
+    if(terrain)a.y=world.height(a.x,a.z);
     state.actors.push(a);attach(a);state.selected=a.id;
     if(a.missing.length)status('Certains gestes demandent une association. Ouvre Gestes pour vérifier les os.',true);
     else if(a.originalClips.length)status('Gestes contient les animations d’origine. Pour les exporter telles quelles, sélectionne une piste du GLB.');
@@ -143,10 +167,16 @@ export function startLiving(host,exit){
     catch(e){console.warn(e);status(e.message?.slice(0,210)||'Impossible de terminer cette opération.',true)}
     finally{loading=false;refresh()}
   }
-  async function receive(buffer,filename,project){
+  async function receive(buffer,filename,project,asTerrain=false){
     while(loading)await waitPaint();
     await run(async()=>{
-      if(project){
+      if(asTerrain){
+        status('Vérification du décor…');await waitPaint();
+        const source=(await expandGlb(buffer,MOTION_GLB_LIMIT)).buffer;
+        if(!await replace({actors:[],selected:null,environment:{name:nameFor(filename),source},
+          weather:defaultWeather(),playing:true,light:state.light,rate:1},true))return;
+        status('Décor ouvert seul. Utilise Ajouter un modèle pour le peupler.')
+      }else if(project){
         status('Vérification de la scène…');await waitPaint();
         await replace(readProject(buffer));status('Scène restaurée · '+state.actors.length+' modèles.')
       }else await importGLB(buffer,filename)
@@ -259,7 +289,8 @@ export function startLiving(host,exit){
       stopCapture(true);world.reset();delete world.danger;danger=0;
       for(const b of state.actors){resetAgent(b);restart(b);if(b.clip)b.action=b.clip;pose(b,0,world)}
       frameCamera()
-    }else if(key==='add'||key==='load'){if(!loading)open(key==='load')}
+    }else if(key==='menu')ui.showMenu();
+    else if(key==='add'||key==='load'||key==='terrain'){if(!loading)open(key==='load',key==='terrain')}
     else if(key==='demo')run(demo);
     else if(key==='sample'){
       const species=value,water=profileFor(species)==='water';
@@ -303,13 +334,13 @@ export function startLiving(host,exit){
     ray.setFromCamera(new T.Vector2((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height),camera);
     const a=current();
     if(placing&&a){
-      const p=ray.ray.intersectPlane(plane,new T.Vector3());
+      const p=terrain?ray.intersectObjects(terrain.ground,false)[0]?.point:ray.ray.intersectPlane(plane,new T.Vector3());
       if(!p||Math.max(Math.abs(p.x),Math.abs(p.z))>world.bounds-a.radius){status('Choisis un point dans le décor.',true);return}
       if(world.obstacles.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<o.r+a.radius)||
         state.actors.some(b=>b!==a&&Math.hypot(b.x-p.x,b.z-p.z)<b.radius+a.radius)){
         status('Cet emplacement est occupé.',true);return
       }
-      a.demo=false;a.origin={x:p.x,y:Math.max(0,world.height(p.x,p.z)),z:p.z,yaw:a.yaw};
+      a.demo=false;a.origin={x:p.x,y:Math.max(world.levelAt?.(p.x,p.z)??0,world.height(p.x,p.z)),z:p.z,yaw:a.yaw};
       a.zone={x:p.x,z:p.z,r:a.zone.r};resetAgent(a);restart(a);pose(a,0,world);
       placing=false;status('Point de départ mis à jour.');refresh();return
     }
@@ -325,16 +356,17 @@ export function startLiving(host,exit){
   function pause(){cancelAnimationFrame(frame);frame=0;last=0}
   function resume(){if(active&&!frame){last=0;frame=requestAnimationFrame(draw)}}
   function leave(){
+    if(ui.closeMenu())return;
     if(preview){closePreview();return}
     if(loading){status('Fin de la préparation en cours…');return}
     stopCapture(true);pause();active=false;host.hidden=true;exit()
   }
   function enter(input){
     active=true;host.hidden=false;resize();refresh();resume();
-    if(!state.actors.length)frameCamera();
+    if(!state.actors.length&&!terrain)frameCamera();
     if(input&&sourceRef!==input.buffer){
       run(async()=>{await importGLB(input.buffer,input.name);sourceRef=input.buffer})
-    }else if(!state.actors.length)run(demo)
+    }else if(!state.actors.length&&!terrain)run(demo)
   }
   return {enter,leave,pause,resume,get visible(){return active},saved:(ok,msg)=>status(msg,!ok)}
 }

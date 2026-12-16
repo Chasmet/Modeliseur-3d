@@ -66,7 +66,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Bridge bridge = new Bridge();
     private volatile boolean closed, exporting, choosing;
-    private boolean ready, choosingProject;
+    private boolean ready, choosingProject, choosingTerrain;
     private Kind pendingKind = Kind.STUDIO;
     private final ConcurrentHashMap<String, Source> living = new ConcurrentHashMap<>();
     private final Set<Uri> originals = new LinkedHashSet<>();
@@ -125,7 +125,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 if (data.getData() != null) files.add(data.getData());
                 if (items != null) for (int i = 0; i < items.getItemCount(); i++)
                     files.add(items.getItemAt(i).getUri());
-                if (files.isEmpty() || files.size() > MAX_SELECTION || (choosingProject && files.size() != 1)) {
+                if (files.isEmpty() || files.size() > MAX_SELECTION || ((choosingProject || choosingTerrain) && files.size() != 1)) {
                     livingStopped(choosingProject ? "Choisis une seule scène .syncscene." : "Sélection GLB invalide.");
                     return;
                 }
@@ -134,7 +134,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                     return;
                 }
                 originals.addAll(files);
-                loadLiving(files, choosingProject);
+                loadLiving(files, choosingProject, choosingTerrain);
             });
 
     private final ActivityResultLauncher<String> saver = makeSaver(MIME);
@@ -162,6 +162,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             pending = restore(state.getString("pending"));
             exporting = pending != null;
             choosingProject = state.getBoolean("choosingProject");
+            choosingTerrain = state.getBoolean("choosingTerrain");
             if (state.getBoolean("pendingProject")) pendingKind = Kind.PROJECT;
             else if (state.getBoolean("pendingLiving")) pendingKind = Kind.LIVING;
             ArrayList<Uri> selected = BundleCompat.getParcelableArrayList(state, "livingOriginals", Uri.class);
@@ -320,21 +321,22 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         }
     }
 
-    private void pickLiving(boolean scene, boolean fallback) {
+    private void pickLiving(boolean scene, boolean terrain, boolean fallback) {
         if (closed || choosing || exporting || isFinishing()) return;
         choosing = true;
         choosingProject = scene;
+        choosingTerrain = terrain;
         try {
             // Local copies are embedded when saving a project, so no URI
             // permission is needed after the working session.
             livingPicker.launch(new Intent(fallback ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !scene)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, !scene && !terrain)
                     .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         } catch (RuntimeException unavailable) {
             choosing = false;
-            if (!fallback) pickLiving(scene, true);
+            if (!fallback) pickLiving(scene, terrain, true);
             else livingStopped("Active l’application Fichiers pour ouvrir tes modèles.");
         }
     }
@@ -344,7 +346,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         js("(window.livingMessage || window.studioMessage)(" + JSONObject.quote(error) + ")");
     }
 
-    private void loadLiving(Set<Uri> files, boolean scene) {
+    private void loadLiving(Set<Uri> files, boolean scene, boolean terrain) {
         choosing = true;
         io.execute(() -> {
             String issue = null;
@@ -371,7 +373,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         if (closed || isFinishing()) { discard(incoming.file); return; }
                         living.put(incoming.url, incoming);
-                        String callback = scene ? "livingProject" : "livingLoad";
+                        String callback = scene ? "livingProject" : terrain ? "livingTerrain" : "livingLoad";
                         js("window." + callback + "(" + JSONObject.quote(incoming.url)
                                 + "," + JSONObject.quote(incoming.name) + ")");
                     });
@@ -481,8 +483,9 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         private String fileName;
         private Kind kind = Kind.STUDIO;
 
-        @JavascriptInterface public void openLiving() { runOnUiThread(() -> pickLiving(false, false)); }
-        @JavascriptInterface public void openProject() { runOnUiThread(() -> pickLiving(true, false)); }
+        @JavascriptInterface public void openLiving() { runOnUiThread(() -> pickLiving(false, false, false)); }
+        @JavascriptInterface public void openTerrain() { runOnUiThread(() -> pickLiving(false, true, false)); }
+        @JavascriptInterface public void openProject() { runOnUiThread(() -> pickLiving(true, false, false)); }
 
         @JavascriptInterface public void open() { runOnUiThread(() -> pick(false)); }
         @JavascriptInterface public void browse() { runOnUiThread(() -> pick(true)); }
@@ -636,6 +639,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             if (source.original != null) state.putString("original", source.original.toString());
         }
         state.putBoolean("choosingProject", choosingProject);
+        state.putBoolean("choosingTerrain", choosingTerrain);
         state.putParcelableArrayList("livingOriginals", new ArrayList<>(originals));
         if (pending != null) {
             state.putString("pending", pending.getName());

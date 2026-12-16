@@ -32,35 +32,36 @@ export function openFiles(host,receive,message){
   const picker=document.createElement('input');
   picker.type='file';picker.hidden=true;host.append(picker);
   let chain=Promise.resolve();
-  function queue(get,name,project){
+  function queue(get,name,project,terrain=false){
     chain=chain.then(async()=>{
       const buffer=await get();
       if(buffer.byteLength>(project?PROJECT_LIMIT:MOTION_GLB_LIMIT))throw new Error(project?'Projet supérieur à 256 Mio.':'GLB supérieur à 96 Mio.');
-      await receive(buffer,name,project)
+      await receive(buffer,name,project,terrain)
     }).catch(e=>message(e.message,true))
   }
   picker.onchange=()=>{
     for(const f of picker.files){
-      const project=!picker.multiple;
+      const project=picker.accept==='.syncscene';
       if(f.size>(project?PROJECT_LIMIT:MOTION_GLB_LIMIT)){message(f.name+' dépasse la capacité de cet atelier.',true);continue}
-      queue(()=>f.arrayBuffer(),f.name,project)
+      queue(()=>f.arrayBuffer(),f.name,project,!project&&!picker.multiple)
     }
     picker.value=''
   };
-  function local(url,name,project){
+  function local(url,name,project,terrain=false){
     if(!/^https:\/\/modeliseur\.local\/model\/[a-f0-9-]+\.(glb|syncscene)$/.test(url))return;
     queue(async()=>{
       const response=await fetch(url);
       if(!response.ok)throw new Error('Accès au fichier expiré. Sélectionne à nouveau le document.');
       return response.arrayBuffer()
-    },String(name),project)
+    },String(name),project,terrain)
   }
+  window.livingTerrain=(url,name)=>local(url,name,false,true);
   window.livingLoad=(url,name)=>local(url,name,false);
   window.livingProject=(url,name)=>local(url,name,true);
   window.livingSaved=(ok,text)=>message(text,!ok);
   window.livingMessage=text=>message(text,true);
-  return project=>{
-    if(native){if(project)native.openProject();else native.openLiving();return}
-    picker.multiple=!project;picker.accept=project?'.syncscene':'.glb';picker.click()
+  return (project,terrain=false)=>{
+    if(native){if(project)native.openProject();else if(terrain)native.openTerrain();else native.openLiving();return}
+    picker.multiple=!project&&!terrain;picker.accept=project?'.syncscene':'.glb';picker.click()
   }
 }

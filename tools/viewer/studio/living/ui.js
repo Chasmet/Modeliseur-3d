@@ -87,7 +87,7 @@ export function createUI(host,callbacks){
     full.setAttribute('aria-label',full.title)
   },'icon',true);
   const top=el('div','top',cmd('exit','Retour à Sync Motion','back','icon',true),
-    el('h2','','Décor vivant'),cmd('add','Importer','add','main'),full);
+    el('h2','','Décor vivant'),cmd('menu','Importer','add','main'),full);
   const canvas=el('canvas'),badge=el('span','badge'),light=button('light','Léger',()=>on('light',!state.light),'light');
   canvas.setAttribute('aria-label','Aperçu de la scène en 3D');
   const info=el('span'),message=el('div','message',info,button('close','Fermer',()=>{message.hidden=true},'icon',true));
@@ -109,8 +109,36 @@ export function createUI(host,callbacks){
   const focus=el('div','focus',pick,pauseOne,cmd('place','Placer'));
   const panel=el('div','panel');
   const inspector=el('div','inspector',nav,focus,panel);
-  host.replaceChildren(top,stage,transport,inspector);
+  const menu=el('div','imports');
+  menu.hidden=true;
+  const choice=(key,label,glyph,cls='')=>button(glyph,label,()=>{menu.hidden=true;on(key)},cls);
+  menu.append(el('div','sheet',el('h3','','Importer un GLB'),
+    choice('terrain','Ouvrir comme décor','demo','main'),
+    help('Remplace la scène et ses modèles si le GLB est valide. Pour la garder, sauvegarde-la d’abord dans Projet.'),
+    choice('add','Ajouter un modèle','add'),
+    help('Garde le décor actuel et ajoute un personnage ou un objet.'),
+    button('close','Annuler',()=>{menu.hidden=true})));
+  menu.onclick=e=>{if(e.target===menu)menu.hidden=true};
+  host.replaceChildren(top,stage,transport,inspector,menu);
 
+  let cancel=null;
+  function closeMenu(){
+    if(cancel){cancel();return true}
+    if(menu.hidden)return false;
+    menu.hidden=true;return true
+  }
+  function confirmTerrain(name){
+    return new Promise(resolve=>{
+      const dialog=el('div','imports');
+      function finish(result){dialog.remove();cancel=null;resolve(result)}
+      cancel=()=>finish(false);
+      dialog.append(el('div','sheet',el('h3','','Ouvrir « '+name+' » seul ?'),
+        help('Ce décor remplacera la scène actuelle et ses modèles. Les modifications non sauvegardées seront perdues.'),
+        button('demo','Remplacer la scène',()=>finish(true),'main'),
+        button('close','Annuler et garder ma scène',cancel)));
+      host.append(dialog)
+    })
+  }
   function status(text,isError=false){
     clearTimeout(timeout);
     info.textContent=text;message.hidden=!text;
@@ -279,7 +307,7 @@ export function createUI(host,callbacks){
       panel.replaceChildren();
       if(tab==='project')project();
       else if(tab==='weather')weather();
-      else if(!actor)panel.append(help('Ajoute un ou plusieurs GLB pour commencer.'),cmd('demo','Essayer la scène de la berge'));
+      else if(!actor)panel.append(help('Aucun modèle ajouté. Le décor reste indépendant.'),cmd('add','Ajouter un modèle','add','main'));
       else if(tab==='actors')models();
       else motions();
       panel.scrollTop=scroll
@@ -291,7 +319,7 @@ export function createUI(host,callbacks){
       pauseOne.setAttribute('aria-label',pauseOne.title);pressed(pauseOne,actor.paused)
     }
     for(const bind of bindings)bind();
-    const caption=actor?actor.name+(actor.paused?' · En pause':actor.clip||actor.action?' · '+actionName(actor.clip||actor.action):''):'Scène vide';
+    const caption=actor?actor.name+(actor.paused?' · En pause':actor.clip||actor.action?' · '+actionName(actor.clip||actor.action):''):(state.environment?.name||'Scène vide');
     if(badge.textContent!==caption)badge.textContent=caption;
     pressed(light,state.light);
     if(play.dataset.playing!==String(state.playing)){
@@ -305,7 +333,7 @@ export function createUI(host,callbacks){
       record.setAttribute('aria-label',state.recording?'Arrêter l’enregistrement':'Enregistrer le trajet du modèle')
     }
   }
-  return {canvas,refresh,status,dispose(){
+  return {canvas,refresh,status,showMenu:()=>{menu.hidden=false},closeMenu,confirmTerrain,dispose(){
     clearTimeout(timeout);host.replaceChildren();host.classList.remove('lv-wide');bindings=[]
   }}
 }

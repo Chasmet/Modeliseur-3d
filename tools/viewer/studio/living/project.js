@@ -128,6 +128,15 @@ export function saveProject(state){
     return row
   });
   const doc={...settings(state,actors),table};
+  if(state.environment){
+    const {name,source}=state.environment;
+    check(str(name)&&source instanceof ArrayBuffer&&source.byteLength<=LIMIT);
+    inspect(source);
+    const bytes=new Uint8Array(source),length=bytes.length;
+    total+=length;
+    doc.environment={name,source:table.length};
+    table.push({length,hash:fingerprint(bytes)});buffers.push(bytes)
+  }
   const json=new TextEncoder().encode(JSON.stringify(doc));
   const size=12+json.length+total;
   check(json.length<=META&&size<=PROJECT_LIMIT,'Le projet ou ses trajets dépassent la capacité du studio.');
@@ -165,7 +174,7 @@ export function readProject(buffer){
   check(length>0&&length<=META&&length<=buffer.byteLength-12);
   const doc=manifest(new Uint8Array(buffer,12,length));
   count(doc);
-  check(Array.isArray(doc.table)&&doc.table.length<=doc.actors.length&&object(doc.weather));
+  check(Array.isArray(doc.table)&&doc.table.length<=doc.actors.length+(doc.environment?1:0)&&object(doc.weather));
   let cursor=12+length;
   const offsets=doc.table.map(entry=>{
     check(object(entry)&&Number.isInteger(entry.length)&&entry.length>=28&&entry.length<=LIMIT);
@@ -186,6 +195,11 @@ export function readProject(buffer){
     }
     return agent
   });
+  if(doc.environment!=null){
+    const e=doc.environment;
+    check(object(e)&&str(e.name)&&Number.isInteger(e.source)&&e.source===doc.table.length-1&&e.source>=0&&!used.has(e.source));
+    used.add(e.source)
+  }
   check(used.size===doc.table.length);
   const result=settings(doc,actors);
   const sources=doc.table.map(({length,hash},i)=>{
@@ -195,6 +209,7 @@ export function readProject(buffer){
     const originalClips=inspect(source).sourceAnimations??[];
     return {source,originalClips}
   });
+  if(doc.environment)result.environment={name:doc.environment.name,source:sources[doc.environment.source].source};
   actors.forEach((a,i)=>{
     const data=sources[doc.actors[i].source];
     a.source=data?.source??null;

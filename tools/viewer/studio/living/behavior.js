@@ -116,7 +116,7 @@ function clears(a,x,z,b,r){
 }
 function domain(a,x,z,env){
   const b=finite(env.bounds,9)-a.radius;
-  if(abs(x)>b||abs(z)>b||hypot(x-a.zone.x,z-a.zone.z)>a.zone.r)return false;
+  if((env.contains&&!env.contains(x,z))||abs(x)>b||abs(z)>b||hypot(x-a.zone.x,z-a.zone.z)>a.zone.r)return false;
   if(!env.water||amphibian(a)||a.profile==='custom'||(a.profile==='air'&&a.altitude>.2))return true;
   return wet(env,x,z)===marine(a)
 }
@@ -148,7 +148,7 @@ function place(a,others,env){
     if(!Number.isFinite(best)){a.blocked=true;return}
   }
   a.x=x;a.z=z;a.inWater=wet(env,x,z);
-  if(a.inWater&&!a.altitude)a.y=max(floor(env,a),finite(env.level)-.09);
+  if(a.inWater&&!a.altitude)a.y=max(floor(env,a),finite(env.levelAt?.(a.x,a.z)??env.level)-.09);
   else a.y=floor(env,a)+a.altitude;
   a.started=true;
 }
@@ -383,7 +383,7 @@ function walk(a,others,env,dt,target){
   a.x=x;a.z=z;a.distance+=stride;a.velocity=stride/dt;a.moving=true;
 }
 function elevation(a,env,dt){
-  const ground=floor(env,a),level=finite(env.level);
+  const ground=floor(env,a),level=finite(env.levelAt?.(a.x,a.z)??env.level);
   const water=wet(env,a.x,a.z);
   let desired=0;
   if(a.branchHeight>0)desired=a.branchHeight;else if(airborne(a.action)&&a.action!=='land'){
