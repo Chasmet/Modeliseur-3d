@@ -60,6 +60,15 @@
       <input id="search" type="search" placeholder="Chercher un mouvement…" aria-label="Chercher un mouvement" hidden>
     </div>
     <div id="scroll" tabindex="0" aria-label="Mouvements à cocher">
+      <div id="styleTray" hidden>
+        <div class="row"><strong id="styleTitle"></strong><span id="styleIndex"></span></div>
+        <div class="row"><button id="stylePrev" class="soft" aria-label="Style précédent">‹</button>
+        <select id="styleName" aria-label="Style en aperçu"></select>
+        <button id="styleNext" class="soft" aria-label="Style suivant">›</button></div>
+        <label><input id="pinStyle" type="checkbox">Garder aussi ce style pour l’export</label>
+        <span id="styleCount"></span>
+        <div class="row"><button class="soft" id="cancelStyle">Annuler</button><button class="primary" id="applyStyle">Appliquer</button></div>
+      </div>
       <div id="selection"></div>
       <p class="sub" hidden id="noMatches">Aucun mouvement trouvé.</p>
     </div>
@@ -78,6 +87,7 @@
     <div class="row heading"><h2 class="grow">Sync Orientation · Pose</h2><button id="cancelRig" class="soft">Annuler</button></div>
     <button id="fitProfile" aria-haspopup="dialog"></button><p id="why"></p>
     <div class="row"><button id="upright" class="soft">Redresser</button><button id="flip" class="soft">Pivoter</button><button id="face" class="soft">Tourner</button></div>
+    <details id="jointMap" hidden><summary>Associer les articulations ou pièces</summary><div id="jointFields"></div><button id="bindJoints" class="soft">Utiliser ces associations</button></details>
     <button id="assisted" class="primary">Essayer un squelette assisté</button>
     <button id="retry" class="primary">Animer ce modèle</button>
   </section>
@@ -87,6 +97,7 @@
     <div class="row sheetTop"><h2 class="grow" id="sheetTitle"></h2><button class="soft" id="close" aria-label="Fermer">✕</button></div>
     <div id="profilePanel" hidden>
       <p class="sub" id="profileHint"></p>
+      <input type="search" id="profileFilter" placeholder="Rechercher une espèce ou un véhicule" aria-label="Rechercher un profil">
       <div id="families"></div>
       <button id="newDemo" class="soft">Essayer un modèle du studio</button>
     </div>
@@ -122,7 +133,7 @@
       <div id="sliders"></div>
       <label><input type="checkbox" id="lift" checked>Saut avec hauteur</label>
       <p class="sub">Désactive la hauteur si ton jeu gère déjà la trajectoire verticale. Le réglage agit sur la copie exportée et l’aperçu. La console conserve toujours un saut visible.</p>
-      <button id="rerig" class="soft" hidden>Créer une copie avec un nouveau squelette</button>
+      <button id="mapRig" class="soft">Associer les articulations ou pièces</button><button id="rerig" class="soft" hidden>Créer une copie avec un nouveau squelette</button>
       <button id="reorient" class="soft" hidden>Revoir la position du modèle</button>
       <button id="defaultRig" class="soft">Valeurs de départ</button>
     </div>

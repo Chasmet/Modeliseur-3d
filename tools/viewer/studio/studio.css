@@ -245,3 +245,23 @@ footer .soft{min-height:48px;padding:0 13px}
  #sources button svg{display:none}
  #sources #openLiving{padding:3px 7px}
 }
+
+/* Motion · one editable style per tile, options stay below the viewport. */
+#selection .pick{display:grid;grid-template-columns:32px minmax(0,1fr) 34px;gap:0}
+#selection .pick label{height:100%;padding:0;justify-content:center}
+#selection .pick button{min-width:0}
+#selection .pick .variant{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;overflow-wrap:anywhere;line-height:1.16;font-size:13px;padding:6px 0}
+.variant small{color:var(--green);font-size:11px;max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#panel.editingStyle #tools,#panel.editingStyle footer,#panel.editingStyle #tune,#panel.editingStyle #switcher{display:none}
+#styleTray{display:grid;gap:8px;padding:10px;background:white;border-radius:16px;border:1px solid #bddcd6}
+#styleTray .row{justify-content:space-between}
+#styleTray select,#jointMap select,#profileFilter{border:1px solid #96bcb9;border-radius:10px;background:white;color:var(--ink);font:inherit;min-height:44px;padding:6px;width:100%;min-width:0}
+#styleTray label{display:flex;gap:7px;align-items:center;font-size:14px}
+#styleTray .primary{flex:1}
+#styleTray strong{color:var(--green)}
+#styleIndex,#styleCount{font-size:13px;color:var(--muted)}
+#profileFilter{margin:8px 0}
+#jointMap{padding:9px;border-radius:12px;background:white}
+#jointMap label{display:grid;grid-template-columns:40% 60%;align-items:center;font-size:13px;overflow-wrap:anywhere;margin:4px 0}
+#families [data-profile=rabbit] svg,#families [data-profile=squirrel] svg{background:#ffead8}
+#families [data-profile=frog] svg,#families [data-profile=lizard] svg,#families [data-profile=snake] svg{background:#d6f4ce}

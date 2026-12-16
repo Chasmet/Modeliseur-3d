@@ -61,7 +61,7 @@ function remap(bones,id,mapping){
 const {sin,cos,PI,max,min}=Math,tau=2*PI;
 const ease=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
 const pulse=(t,a,b,c,d)=>ease((t-a)/(b-a))-ease((t-c)/(d-c));
-function frame(bones){
+export function frame(bones){
   const rotation=bones.map(b=>new Quaternion().fromArray(b.rotation??[0,0,0,1]).normalize());
   const world=[],parent=[],inverse=[],names=new Map();
   function visit(i){
@@ -78,7 +78,7 @@ function frame(bones){
 
 // Apply a secondary rotation in the bind pose's global axes. This also
 // handles Blender joints whose local +Y does not point up.
-function editor(skeleton,clip){
+export function editor(skeleton,clip){
   const {rotation,names,inverse,parent,bones}=skeleton;
   const delta=new Quaternion(),out=new Quaternion(),euler=new Euler(),vec=new Vector3();
   function turn(name,angles,replace=false){
@@ -183,7 +183,7 @@ const alias={
   trot:'run',gallop:'sprint',slide:'crouch',dive:'swim_dive',emerge:'swim',
   climb:'run',crawl:'walk',turn:'turn_left',pickup:'crouch',drop:'crouch'
 };
-function generate(p,id,action,skel,bodyHeight){
+export function generate(p,id,action,skel,bodyHeight){
   if(id==='snake'||id==='crab'){
     if(!motionsFor(id).includes(action))throw new Error(ACTION_LABELS[action]??action);
     return special(skel,id,action)

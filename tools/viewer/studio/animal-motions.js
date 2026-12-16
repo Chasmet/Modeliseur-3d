@@ -302,12 +302,16 @@ function pose(id,t,rig,lift){
   return {shift,delta}
 }
 
-export function animalClip(id,bones,profile,{speed=1,lift=true}={}){
+export function animalClip(id,bones,profile,{speed=1,lift=true,stepShape}={}){
   if(!Object.prototype.hasOwnProperty.call(profiles,profile)||!Object.prototype.hasOwnProperty.call(seconds,id))throw new Error('Mouvement animal indisponible.');
   if(!(Number.isFinite(speed)&&speed>0))throw new Error('Vitesse incorrecte.');
   const rig=measure(bones,profile),duration=seconds[id]*rig.tempo;
   const rate=['idle','sleep','look'].includes(id)?30:['run','sprint','jump','dodge_left','dodge_right'].includes(id)?100:60;
   rig.gait=gait(id,rig);
+  if(rig.gait&&stepShape){
+    rig.gait.clearance=stepShape.clearance;
+    rig.gait.duty=clamp(rig.gait.duty+stepShape.stance,.21,.76)
+  }
   const frames=max(32,Math.ceil(duration*rate));
   const times=Float32Array.from({length:frames+1},(_,i)=>duration*i/frames/speed);
   const tracks=[],position=new Float32Array(3*(frames+1));

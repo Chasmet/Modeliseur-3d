@@ -102,6 +102,7 @@ const limb = new Map(Object.entries({
   calf:'LowerLeg',shin:'LowerLeg',foot:'Foot',ankle:'Foot',toe:'Toe',toebase:'Toe',toes:'Toe'
 }));
 function canonical(name) {
+  if(/^Ear[._ -][LR]$/i.test(name))return 'Ear_'+name.slice(-1).toUpperCase();
   const clean=name.split(/[:|]/).pop().toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(mixamorig\d*|bip\d+|def|jbip)/,'');
   // Blender animal rigs often use Upper.Fore.L and Paw.Hind.R.
   const leg=/^(upper|lower|paw)(fore|hind)(l|r)$/.exec(clean);
