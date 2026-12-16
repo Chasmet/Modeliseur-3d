@@ -1,16 +1,18 @@
-// Local, indexed GLB 2.0 subset. Never hand a file with external dependencies,
+// Local, self-contained GLB 2.0 subset. Never hand a file with external dependencies,
 // unbounded image dimensions or an unchecked scene graph to the WebGL loader.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import {bounds,combine,flatten,nodeTransform,triangleCount,triangles} from './parts.js';
 import { validProfile } from './body-ids.js';
 
-const LIMIT = 64 * 1024 * 1024, META = 2 * 1024 * 1024;
+export const LIMIT = 96 * 1024 * 1024;
+const META = 4 * 1024 * 1024;
 const INVALID = 'Structure GLB invalide ou non prise en charge.';
 const RIG = 'Squelette ou influences incompatibles.';
 const ANIM = 'Animation vide, incomplète ou incompatible.';
 const TEX = 'Texture intégrée invalide ou trop grande.';
 const EXT = 'Utilise un GLB autonome, sans fichier externe ni compression 3D.';
-const MESH = 'Choisis un personnage avec un seul maillage triangulé et indexé.';
-const SIZE = 'Limite de 64 Mio par GLB. Réduis le maillage ou les textures.';
+const MESH = 'Vérifie les triangles, les indices et les dimensions de chaque pièce du modèle.';
+const SIZE = 'Limite de 96 Mio par GLB. Réduis le maillage ou les textures.';
 const FLOAT = 5126, USHORT = 5123, UINT = 5125, BYTE = 5121;
 const identity = [0,0,0,1], zero = [0,0,0], one = [1,1,1];
 const types = new Map([[BYTE,Uint8Array],[USHORT,Uint16Array],[UINT,Uint32Array],[FLOAT,Float32Array]]);
@@ -25,20 +27,21 @@ const named = n=>typeof n==='string' && n.trim() && n.length<=192 && !/[\x00-\x1
 class StudioError extends Error {}
 function check(ok,msg=INVALID) { if(!ok) throw new StudioError(msg); }
 
+const allowed=new Set(['KHR_materials_unlit','KHR_materials_clearcoat','KHR_materials_emissive_strength','KHR_materials_ior']);
 function inspectJSON(doc){
   // Extension allowlist is deliberately small. A custom codec might try to
   // fetch additional resources, or bypass the ordinary buffer range checks.
   for(const key of ['extensionsRequired','extensionsUsed']) if(doc[key]!==undefined)
-    check(list(doc[key],0,1) && doc[key].every(x=>x==='KHR_materials_unlit'), EXT);
+    check(list(doc[key],0,allowed.size) && doc[key].every(x=>allowed.has(x)), EXT);
   let entries=0;
   function walk(x,depth) {
-    check(depth<40 && ++entries<180000);
+    check(depth<40 && ++entries<300000);
     if(typeof x==='number')check(Number.isFinite(x));
     if(!x || typeof x!=='object')return;
     for(const k of Object.keys(x)){
       check(!['__proto__','constructor','prototype'].includes(k));
       check(k!=='uri', EXT);
-      if(k==='extensions')check(record(x[k]) && Object.keys(x[k]).every(e=>e==='KHR_materials_unlit'), EXT);
+      if(k==='extensions')check(record(x[k]) && Object.keys(x[k]).every(e=>allowed.has(e)), EXT);
       if(k==='name')check(typeof x[k]==='string' && x[k].length<512);
       walk(x[k],depth+1);
     }
@@ -100,6 +103,12 @@ const limb = new Map(Object.entries({
 }));
 function canonical(name) {
   const clean=name.split(/[:|]/).pop().toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(mixamorig\d*|bip\d+|def|jbip)/,'');
+  // Blender animal rigs often use Upper.Fore.L and Paw.Hind.R.
+  const leg=/^(upper|lower|paw)(fore|hind)(l|r)$/.exec(clean);
+  if(leg){
+    const title=w=>w[0].toUpperCase()+w.slice(1);
+    return title(leg[2])+title(leg[1])+'_'+leg[3].toUpperCase()
+  }
   if(central.has(clean))return central.get(clean);
   for(const side of ['left','right','l','r']){
     const sideTag='_'+side[0].toUpperCase();
@@ -192,12 +201,13 @@ function read(buffer){
   const bytes=d.buffers[0].byteLength;
   check(Number.isInteger(bytes) && bytes<=len && len-bytes<4 && list(d.bufferViews,1,8192) && list(d.accessors,1,8192));
   check(list(d.scenes) && (d.scene??0)===0 && list(d.nodes,1,512) &&
-    list(d.meshes) && list(d.meshes[0].primitives) && list(d.skins??[],0,1) && !d.cameras,MESH);
-  const p=d.meshes[0].primitives[0], attr=p.attributes;
+    list(d.meshes,1,512) && list(d.skins??[],0,1) && !d.cameras,MESH);
   const attributes=['POSITION','NORMAL','TEXCOORD_0','TEXCOORD_1','TANGENT','COLOR_0','JOINTS_0','WEIGHTS_0'];
-  check(record(attr) && (p.mode??4)===4 && !p.targets && !d.meshes[0].weights &&
-    Object.keys(attr).every(k=>attributes.includes(k)),MESH);
-
+  for(const item of d.meshes){
+    check(list(item.primitives,1,512)&&!item.weights,MESH);
+    for(const p of item.primitives)check(record(p.attributes)&&!p.targets&&
+      Object.keys(p.attributes).every(k=>attributes.includes(k)),MESH);
+  }
   let viewBudget=0;
   for(const v of d.bufferViews){
     const from=v.byteOffset??0;
@@ -209,7 +219,7 @@ function read(buffer){
   const arrays=d.accessors.map(a=>{
     const C=types.get(a.componentType),width=widths.get(a.type),v=d.bufferViews[a.bufferView];
     check(C && width && validIndex(a.bufferView,d.bufferViews.length)&& !a.sparse &&
-      Number.isInteger(a.count)&&a.count>0 && a.count<=2500000);
+      Number.isInteger(a.count)&&a.count>0 && a.count<=3300000);
     const unit=C.BYTES_PER_ELEMENT,row=unit*width,stride=v.byteStride??row,off=a.byteOffset??0;
     const at=start+(v.byteOffset??0)+off;
     check(Number.isInteger(off) && off>=0 && off%unit===0 && at%unit===0 && stride>=row &&
@@ -232,28 +242,7 @@ function read(buffer){
     check(a.type===shape && ct.includes(a.componentType) && (count===null||a.count===count));
     return arrays[i];
   };
-  const pos=access(attr.POSITION,'VEC3',[FLOAT]),index=access(p.indices,'SCALAR',[UINT,USHORT]),vertices=pos.length/3;
-  check(vertices>=3 && vertices<=800000 && index.length>=3 && index.length%3===0 && index.length<=2400000 &&
-    !d.accessors[p.indices].normalized,MESH);
-  for(let i=0;i<index.length;i++)check(index[i]<vertices,MESH);
-  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
-  for(let i=0;i<pos.length;i++){
-    const c=i%3;min[c]=Math.min(min[c],pos[i]);max[c]=Math.max(max[c],pos[i]);
-  }
-  check(max[1]>min[1] && Math.max(...max.map((v,k)=>v-min[k]))<1e5,MESH);
-  for(const [k,val] of [['min',min],['max',max]]){
-    const bound=d.accessors[attr.POSITION][k];
-    check(bound && bound.every((q,i)=>Math.abs(q-val[i])<=1e-5*Math.max(1,Math.abs(val[i]))),MESH);
-  }
-  if('NORMAL' in attr)access(attr.NORMAL,'VEC3',[FLOAT],vertices);
-  if('TANGENT' in attr)access(attr.TANGENT,'VEC4',[FLOAT],vertices);
-  for(const key of ['TEXCOORD_0','TEXCOORD_1'])if(key in attr)access(attr[key],'VEC2',[FLOAT,USHORT,BYTE],vertices);
-  if('COLOR_0' in attr){
-    const type=d.accessors[attr.COLOR_0].type;check(type==='VEC3'||type==='VEC4');
-    access(attr.COLOR_0,type,[FLOAT,USHORT,BYTE],vertices);
-  }
-  check(list(d.materials??[],0,16)&&list(d.images??[],0,8)&&list(d.textures??[],0,16)&&list(d.samplers??[],0,16),TEX);
-  if(p.material!==undefined)check(validIndex(p.material,d.materials.length),TEX);
+  check(list(d.materials??[],0,256)&&list(d.images??[],0,32)&&list(d.textures??[],0,64)&&list(d.samplers??[],0,64),TEX);
   let pixels=0;
   for(const image of d.images??[]){
     check(validIndex(image.bufferView,d.bufferViews.length),TEX);
@@ -264,53 +253,110 @@ function read(buffer){
   for(const t of d.textures??[])check(validIndex(t.source,d.images.length)&&
     (t.sampler===undefined||validIndex(t.sampler,d.samplers.length)),TEX);
   for(const mat of d.materials??[]){
-    for(const t of [mat.normalTexture,mat.occlusionTexture,mat.emissiveTexture,mat.pbrMetallicRoughness?.baseColorTexture,mat.pbrMetallicRoughness?.metallicRoughnessTexture])
+    const coat=mat.extensions?.KHR_materials_clearcoat;
+    for(const t of [coat?.clearcoatTexture,coat?.clearcoatRoughnessTexture,coat?.clearcoatNormalTexture,mat.normalTexture,mat.occlusionTexture,mat.emissiveTexture,mat.pbrMetallicRoughness?.baseColorTexture,mat.pbrMetallicRoughness?.metallicRoughnessTexture])
       if(t!==undefined)check(validIndex(t.index,d.textures.length)&&validIndex(t.texCoord??0,2),TEX);
   }
 
-  const parents=new Map(),nodes=d.nodes;
-  let mesh=-1;
-  function visit(id,parent,depth){
+  const parents=new Map(),nodes=d.nodes,skin=d.skins?.[0],bones=[];
+  const pieces=[],meshNodes=[],usedMeshes=new Set();
+  let vertices=0,faces=0,bake=false;
+  function visit(id,parent,depth,base){
     check(validIndex(id,nodes.length) && !parents.has(id) && depth<128,RIG);
     const node=nodes[id];parents.set(id,parent);
-    check(!node.matrix && !node.weights && vector(node.translation??zero,3) && quaternion(node.rotation??identity) &&
-      vector(node.scale??one,3) && (node.scale??one).every(v=>v>0), 'Applique les transformations du modèle avant import.');
-    if('mesh' in node){check(node.mesh===0&&mesh===-1,MESH);mesh=id}
-    if('skin' in node)check(node.mesh===0 && node.skin===0 && d.skins?.length===1,RIG);
+    check(!node.weights,MESH);
+    if(node.matrix!==undefined){
+      check(!skin && vector(node.matrix,16) && !node.scale&&!node.rotation&&!node.translation&&
+        node.matrix[3]===0&&node.matrix[7]===0&&node.matrix[11]===0&&node.matrix[15]===1,MESH);
+      bake=true;
+    }else{
+      check(vector(node.translation??zero,3) && quaternion(node.rotation??identity) &&
+        vector(node.scale??one,3) && (node.scale??one).every(v=>skin?v>0:v!==0),'Vérifie les transformations du modèle.');
+      if(node.scale?.some(v=>v<0))bake=true;
+    }
+    const world=nodeTransform(node,base);
+    check(world.elements.every(Number.isFinite)&&Number.isFinite(world.determinant())&&world.determinant()!==0,MESH);
+    if('skin' in node)check(skin&&node.skin===0&&'mesh' in node,RIG);
+    if('mesh' in node){
+      check(validIndex(node.mesh,d.meshes.length),MESH);
+      check(!skin||node.skin===0,'Les pièces doivent partager le même squelette.');
+      usedMeshes.add(node.mesh);meshNodes.push(id);
+      for(const primitive of d.meshes[node.mesh].primitives){
+        const {attributes:a,mode=4,material}=primitive;
+        if(material!==undefined)check(validIndex(material,d.materials?.length??0),TEX);
+        const position=access(a.POSITION,'VEC3',[FLOAT]),count=position.length/3;
+        const indices=primitive.indices===undefined?null:access(primitive.indices,'SCALAR',[BYTE,USHORT,UINT]);
+        const length=triangleCount(mode,indices?.length??count);
+        check(count>=3&&length>=3&&(!indices||!d.accessors[primitive.indices].normalized),MESH);
+        // Charge every instance before allocating transformed copies.
+        check(pieces.length<512&&(vertices+=count)<=800000&&(faces+=length)<=3300000,
+          'Modèle trop dense. Limites de 512 pièces, 800 000 sommets et 1 100 000 triangles.');
+        if(indices)for(const value of indices)check(value<count,MESH);
+        const b=bounds(position);
+        for(const key of ['min','max']){
+          const supplied=d.accessors[a.POSITION][key];
+          check(supplied&&supplied.every((q,i)=>Math.abs(q-b[key][i])<=1e-5*Math.max(1,Math.abs(b[key][i]))),MESH);
+        }
+        if('NORMAL' in a)access(a.NORMAL,'VEC3',[FLOAT],count);
+        if('TANGENT' in a)access(a.TANGENT,'VEC4',[FLOAT],count);
+        for(const key of ['TEXCOORD_0','TEXCOORD_1'])if(key in a)access(a[key],'VEC2',[FLOAT,USHORT,BYTE],count);
+        if('COLOR_0' in a){
+          const type=d.accessors[a.COLOR_0].type;check(type==='VEC3'||type==='VEC4');
+          access(a.COLOR_0,type,[FLOAT,USHORT,BYTE],count);
+        }
+        if(!skin){
+          check(!('JOINTS_0' in a)&&!('WEIGHTS_0' in a),RIG);
+          if(mode!==4||!indices||node.children?.length||parent!==-1)bake=true;
+        }
+        pieces.push({primitive,position,world,indices,count});
+      }
+    }
     check(list(node.children??[],0,nodes.length));
-    for(const child of node.children??[])visit(child,id,depth+1);
+    for(const child of node.children??[])visit(child,id,depth+1,world);
   }
   check(list(d.scenes[0].nodes,1,nodes.length));
   for(const root of d.scenes[0].nodes)visit(root,-1,0);
-  check(mesh>=0 && parents.size===nodes.length,MESH);
-  const skin=d.skins?.[0],bones=[];
-  let cleanJoints=null, skinData=null;
+  check(meshNodes.length&&parents.size===nodes.length&&usedMeshes.size===d.meshes.length,MESH);
+  const mesh=meshNodes[0];
+  let skinData=null;
+  const cleanJoints=new Map();
   if(skin){
-    check(nodes[mesh].skin===0&&list(skin.joints,1,256)&&new Set(skin.joints).size===skin.joints.length,RIG);
+    check(list(skin.joints,1,256)&&new Set(skin.joints).size===skin.joints.length,RIG);
     const jointCount=skin.joints.length;
     if(skin.skeleton!==undefined)check(validIndex(skin.skeleton,nodes.length),RIG);
     if(skin.inverseBindMatrices!==undefined)access(skin.inverseBindMatrices,'MAT4',[FLOAT],jointCount);
-    const j=access(attr.JOINTS_0,'VEC4',[USHORT,BYTE],vertices),w=access(attr.WEIGHTS_0,'VEC4',[FLOAT,BYTE,USHORT],vertices);
-    check(!d.accessors[attr.JOINTS_0].normalized && (w instanceof Float32Array||d.accessors[attr.WEIGHTS_0].normalized),RIG);
-    influences(j,w,vertices,jointCount,w instanceof Uint8Array?255:w instanceof Uint16Array?65535:1);
-    skinData={joints:j,weights:w instanceof Float32Array?w:Float32Array.from(w,x=>x/(w instanceof Uint8Array?255:65535))};
-    // Some exporters leave nonzero joint IDs on unused slots. Only repair
-    // the write copy; never edit a typed-array view of the selected file.
-    for(let i=0;i<j.length;i++)if(j[i]&&!w[i]){
-      if(!cleanJoints)cleanJoints=new Uint16Array(j);
-      cleanJoints[i]=0;
+    const joints=new Uint16Array(vertices*4),weights=new Float32Array(vertices*4);
+    let at=0;
+    for(const {primitive,count} of pieces){
+      const attr=primitive.attributes;
+      const j=access(attr.JOINTS_0,'VEC4',[USHORT,BYTE],count),w=access(attr.WEIGHTS_0,'VEC4',[FLOAT,BYTE,USHORT],count);
+      check(!d.accessors[attr.JOINTS_0].normalized && (w instanceof Float32Array||d.accessors[attr.WEIGHTS_0].normalized),RIG);
+      const denom=w instanceof Uint8Array?255:w instanceof Uint16Array?65535:1;
+      influences(j,w,count,jointCount,denom);
+      let repair=false;
+      for(let i=0;i<j.length;i++){
+        joints[at+i]=w[i]?j[i]:0;weights[at+i]=w[i]/denom;
+        if(j[i]&&!w[i])repair=true;
+      }
+      if(repair)cleanJoints.set(primitive,joints.subarray(at,at+j.length));
+      at+=j.length;
     }
+    skinData={joints,weights};
+    const hasChest=skin.joints.some(id=>nodes[id]?.name?.toLowerCase()==='chest');
     for(const id of skin.joints){
-      check(parents.has(id)&&id!==mesh,RIG);
+      check(parents.has(id)&&!meshNodes.includes(id),RIG);
       const node=nodes[id],parent=skin.joints.indexOf(parents.get(id)),name=node.name||'Bone_'+id;
-      check(named(name) && (node.scale??one).every(x=>Math.abs(x-1)<1e-5),RIG);
-      bones.push({name:canonical(name),parent,translation:(node.translation??zero).slice(),rotation:(node.rotation??identity).slice()});
+      check(named(name) && (node.scale??one).every(x=>Math.abs(x-1)<1e-4),RIG);
+      // Do not collapse a second vertebra into an existing chest.
+      let label=canonical(name);
+      if(hasChest&&label==='Chest'&&name.toLowerCase()!=='chest')label=name;
+      if(/^neck[._]02$/i.test(name))label='Neck';
+      if(/^tail[._]01$/i.test(name))label='Tail';
+      if(/^tail[._]04$/i.test(name))label='TailTip';
+      bones.push({name:label,parent,translation:(node.translation??zero).slice(),rotation:(node.rotation??identity).slice()});
     }
-  }else{
-    check(!('JOINTS_0' in attr) && !('WEIGHTS_0' in attr) && !nodes[mesh].children?.length,RIG);
-    check(!d.animations?.length,'Un GLB déjà animé sans squelette doit être préparé séparément.');
+    alignment(nodes,parents,skin,bones,mesh);
   }
-  alignment(nodes,parents,skin,bones,mesh);
   const animations=[];
   check(list(d.animations??[],0,128),ANIM);
   let keys=0;
@@ -330,7 +376,20 @@ function read(buffer){
       check((keys+=times.length)<=2000000,ANIM);checkTrack(times,values,path);
     }
   }
-  return {pos,index,bones,animations,doc:d,mesh,bin,box:{min,max},json,cleanJoints,skinData};
+  if(!skin&&(bake||meshNodes.length>1||animations.length)){
+    const parts=flatten(d,bin,arrays,pieces);
+    const result=read(pack(d,parts));
+    result.sourceAnimations=animations;
+    return result;
+  }
+  for(const part of pieces)part.triangles=triangles(part.primitive.mode??4,part.indices,part.count,false);
+  const {pos,index}=combine(pieces,vertices,faces),box=bounds(pos);
+  check(box.max[1]>box.min[1] && Math.max(...box.max.map((v,k)=>v-box.min[k]))<1e5,MESH);
+  const repairs=[];
+  for(const [i,item] of d.meshes.entries())for(const [k,p] of item.primitives.entries())
+    if(cleanJoints.has(p))repairs.push({i,k,data:cleanJoints.get(p)});
+  return {pos,index,bones,animations,doc:d,mesh,bin,box,json,repairs,skinData};
+
 }
 
 export function inspect(buffer){
@@ -343,7 +402,7 @@ export function inspect(buffer){
 // on every save, so importing a copy and replacing its clips is bounded.
 function write(m,rig,clips,keep,profile){
   check(list(clips,0,128),ANIM);
-  const d=JSON.parse(m.json),p=d.meshes[0].primitives[0],attr=p.attributes;
+  const d=JSON.parse(m.json);
   const parts=d.bufferViews.map(v=>m.bin.subarray(v.byteOffset??0,(v.byteOffset??0)+v.byteLength));
   if(validProfile(profile)){
     d.asset.extras={...(record(d.asset.extras)?d.asset.extras:{}),sync30Profile:profile};
@@ -369,7 +428,14 @@ function write(m,rig,clips,keep,profile){
       if(used===joints)used=joints.slice();
       used[i]=0;
     }
-    attr.JOINTS_0=add(used,'VEC4',34962);attr.WEIGHTS_0=add(weights,'VEC4',34962);
+    let start=0;
+    for(const {attributes:attr} of d.meshes[0].primitives){
+      const end=start+d.accessors[attr.POSITION].count*4;
+      attr.JOINTS_0=add(used.subarray(start,end),'VEC4',34962);
+      attr.WEIGHTS_0=add(weights.subarray(start,end),'VEC4',34962);
+      start=end;
+    }
+    check(start===weights.length,RIG);
     const node=d.nodes[m.mesh],names=new Set(),offset=d.nodes.length;
     const ids=bones.map((b,i)=>{
       const q=Array.from(b.rotation??identity),t=Array.from(b.translation);
@@ -417,7 +483,7 @@ function write(m,rig,clips,keep,profile){
     d.skins=[{name:'Studio_Skeleton',joints:ids,skeleton:root[0],inverseBindMatrices:add(matrices,'MAT4')}];
   } else {
     check(!rig,'Ce modèle possède déjà un squelette.');
-    if(m.cleanJoints)attr.JOINTS_0=add(m.cleanJoints,'VEC4',34962);
+    for(const {i,k,data} of m.repairs)d.meshes[i].primitives[k].attributes.JOINTS_0=add(data,'VEC4',34962);
   }
 
   const selected=new Set();
@@ -449,6 +515,23 @@ function write(m,rig,clips,keep,profile){
     d.animations.push(a);
   }
   if(!d.animations.length)delete d.animations;
+  // Blender groups skins under an empty armature. glTF ignores parent
+  // transforms for skinned meshes. Lift only direct, unanimated identity
+  // wrappers to avoid reader-dependent transforms; node IDs never change.
+  if(m.bones.length){
+    const animated=new Set(d.animations?.flatMap(a=>a.channels.map(c=>c.target.node)));
+    const roots=d.scenes[0].nodes;
+    for(const id of roots.slice()){
+      const n=d.nodes[id];
+      if(!n.children||n.mesh!==undefined||n.matrix||n.rotation||n.scale||n.translation||animated.has(id)||d.skins[0].joints.includes(id))continue;
+      n.children=n.children.filter(i=>{
+        const mesh=d.nodes[i];
+        if(mesh.skin!==0||mesh.children||mesh.rotation||mesh.scale||mesh.translation||animated.has(i))return true;
+        roots.push(i);return false
+      });
+      if(!n.children.length)delete n.children;
+    }
+  }
   check((d.animations?.length??0)<=128,ANIM);
 
   return pack(d,parts)
@@ -459,25 +542,29 @@ function write(m,rig,clips,keep,profile){
 // animation data instead of remapping unrelated joints by position.
 export function staticCopy(m){
   if(!m.bones.length)return m;
-  const d=JSON.parse(m.json),attr=d.meshes[0].primitives[0].attributes;
-  const parents=new Map();
+  const d=JSON.parse(m.json);
+  for(const item of d.meshes)for(const {attributes:attr} of item.primitives){
+    delete attr.JOINTS_0;delete attr.WEIGHTS_0;
+  }
+  const parents=new Map(),keep=new Set();
   d.nodes.forEach((v,i)=>{for(const child of v.children??[])parents.set(child,i)});
-  const chain=[];
-  for(let i=m.mesh;i!==undefined;i=parents.get(i))chain.unshift(d.nodes[i]);
-  d.nodes=chain.map((node,i)=>{
-    const v={...node};
-    delete v.skin;delete v.children;
-    if(i+1<chain.length)v.children=[i+1];
+  d.nodes.forEach((v,i)=>{
+    if(v.mesh!==undefined)for(let k=i;k!==undefined;k=parents.get(k))keep.add(k)
+  });
+  const ids=new Map([...keep].map((id,i)=>[id,i]));
+  d.nodes=[...keep].map(id=>{
+    const v=d.nodes[id];delete v.skin;
+    const children=v.children?.filter(c=>keep.has(c)).map(c=>ids.get(c));
+    if(children?.length)v.children=children;else delete v.children;
     return v
   });
-  d.scenes[0].nodes=[0];
-  delete d.skins;delete d.animations;delete attr.JOINTS_0;delete attr.WEIGHTS_0;
+  d.scenes[0].nodes=d.scenes[0].nodes.filter(c=>keep.has(c)).map(c=>ids.get(c));
+  delete d.skins;delete d.animations;
   if(record(d.asset.extras))delete d.asset.extras.sync30Profile;
   const parts=d.bufferViews.map(v=>m.bin.subarray(v.byteOffset??0,(v.byteOffset??0)+v.byteLength));
   return inspect(pack(d,parts))
 }
 function pack(d,parts){
-  const p=d.meshes[0].primitives[0],attr=p.attributes;
   const accessors=[],views=[],chunks=[],seen=new Map(),map=new Map();
   let length=0;
   function view(i){
@@ -496,8 +583,10 @@ function pack(d,parts){
     }
     return map.get(i);
   }
-  for(const key of Object.keys(attr))attr[key]=remap(attr[key]);
-  p.indices=remap(p.indices);
+  for(const item of d.meshes)for(const p of item.primitives){
+    for(const key of Object.keys(p.attributes))p.attributes[key]=remap(p.attributes[key]);
+    if(p.indices!==undefined)p.indices=remap(p.indices);
+  }
   for(const image of d.images??[])image.bufferView=view(image.bufferView);
   const skin=d.skins?.[0];
   if(skin?.inverseBindMatrices!==undefined)skin.inverseBindMatrices=remap(skin.inverseBindMatrices);

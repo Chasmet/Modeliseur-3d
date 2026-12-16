@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'meshoptimizer';
-import {compressGlb,expandGlb,readGlb} from './lossless-glb.js';
+import {compressGlb,expandGlb,readGlb,MOTION_GLB_LIMIT} from './lossless-glb.js';
 import {inspect,writeGLB} from './studio/codec.js';
 import {sampleBody,make,attach,measureSupport} from './studio/pipeline.js';
 
@@ -83,6 +83,30 @@ test('Le décodeur refuse taille, stride et filtre falsifiés avant allocation',
   await assert.rejects(expandGlb(change(e=>e.count=1000000000)));
   await assert.rejects(expandGlb(change(e=>e.byteStride=999)));
   await assert.rejects(expandGlb(change(e=>e.filter='EXPONENTIAL')));
+});
+
+test('Motion accepte plus de 64 Mio sans relever le plafond des autres ateliers',async()=>{
+  const mib=1024*1024;
+  assert.equal(MOTION_GLB_LIMIT,96*mib);
+  const size=64*mib+4096;
+  const doc={asset:{version:'2.0'},buffers:[{byteLength:size}],
+    bufferViews:[{buffer:0,byteLength:64*mib},{buffer:0,byteOffset:64*mib,byteLength:4096}],
+    accessors:[{bufferView:1,componentType:5126,type:'SCALAR',count:1024}]};
+  const source=repack(doc,new Uint8Array(size));
+  source[source.length-4097]=21;
+  await assert.rejects(expandGlb(source),/64 Mio/);
+  await assert.rejects(compressGlb(source),/64 Mio/);
+  assert.equal(await expandGlb(source,MOTION_GLB_LIMIT),source);
+  const {bytes}=await compressGlb(source,undefined,{},MOTION_GLB_LIMIT);
+  assert.ok(bytes.length>64*mib&&bytes.length<source.length);
+  const restored=await expandGlb(bytes,MOTION_GLB_LIMIT);
+  const parsed=readGlb(restored,MOTION_GLB_LIMIT);
+  assert.equal(parsed.bin.length,size);
+  assert.equal(parsed.bin[64*mib-1],21);
+  assert.ok(Buffer.from(parsed.bin.buffer,parsed.bin.byteOffset,parsed.bin.length)
+    .equals(readGlb(source,MOTION_GLB_LIMIT).bin));
+  await assert.rejects(expandGlb(new Uint8Array(MOTION_GLB_LIMIT+1),MOTION_GLB_LIMIT),/96 Mio/);
+  await assert.rejects(expandGlb(source,Infinity));
 });
 
 test('Réglages maximum et animations intactes : précision inchangée et aucune promesse de gain fictif',async()=>{

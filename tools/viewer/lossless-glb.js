@@ -2,15 +2,22 @@
 // No quantization, vertex remap, triangle reorder, image transcode or animation rewrite.
 import {MeshoptEncoder,MeshoptDecoder} from 'meshoptimizer';
 
-const EXT='EXT_meshopt_compression', MAX=64*1024*1024, META=4*1024*1024;
+const EXT='EXT_meshopt_compression', MIB=1024*1024, MAX=64*MIB, META=4*MIB;
+// Motion opts into a larger working file. All other workshops keep their 64 MiB cap.
+export const MOTION_GLB_LIMIT=96*MIB;
 const SAFE=new Set(['KHR_materials_unlit','KHR_materials_clearcoat','KHR_materials_transmission','KHR_materials_volume','KHR_materials_ior','KHR_materials_specular','KHR_materials_emissive_strength','KHR_materials_sheen','KHR_materials_iridescence','KHR_materials_anisotropy','KHR_texture_transform','KHR_mesh_quantization','KHR_lights_punctual','KHR_materials_variants','EXT_texture_webp','KHR_texture_basisu']);
 const check=(x,msg='GLB invalide ou non pris en charge.')=>{if(!x)throw new Error(msg)};
-const integer=(n,min=0,max=MAX)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const align=n=>Math.ceil(n/4)*4;
 const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const copy=x=>JSON.parse(JSON.stringify(x));
 const list=x=>Array.isArray(x)?x:[];
-const viewBytes=(bin,offset,length)=>{check(integer(offset)&&integer(length,1)&&offset+length<=bin.length);return bin.subarray(offset,offset+length)};
+const viewBytes=(bin,offset,length)=>{check(integer(offset,0,bin.length)&&integer(length,1,bin.length-offset));return bin.subarray(offset,offset+length)};
+function checkSize(size,limit){
+  check(limit===MAX||limit===MOTION_GLB_LIMIT);
+  check(size>=28,'GLB incomplet.');
+  check(size<=limit,`Taille maximale : ${limit/MIB} Mio par GLB.`);
+}
 function inspectJSON(doc,compressed){
   let entries=0;
   function walk(x,depth){
@@ -34,9 +41,10 @@ function inspectJSON(doc,compressed){
   }
   walk(doc,0);
 }
-export function readGlb(input){
+export function readGlb(input,limit=MAX){
   const u=input instanceof Uint8Array?input:new Uint8Array(input);
-  check(u.length>=28&&u.length<=MAX,'Taille maximale : 64 Mio par GLB.');
+  checkSize(u.length,limit);
+  const bounded=(n,min=0)=>integer(n,min,limit);
   const d=new DataView(u.buffer,u.byteOffset,u.byteLength);
   check(d.getUint32(0,true)===0x46546c67&&d.getUint32(4,true)===2&&d.getUint32(8,true)===u.length);
   const n=d.getUint32(12,true),p=20+n;
@@ -47,19 +55,19 @@ export function readGlb(input){
   check(doc&&doc.asset?.version==='2.0'&&Array.isArray(doc.buffers)&&Array.isArray(doc.bufferViews)&&doc.bufferViews.length>0&&doc.bufferViews.length<=8192);
   const compressed=list(doc.extensionsUsed).includes(EXT);
   inspectJSON(doc,compressed);
-  check(doc.buffers.length===(compressed?2:1)&&integer(doc.buffers[0].byteLength,1)&&doc.buffers[0].byteLength<=len&&len-doc.buffers[0].byteLength<4);
+  check(doc.buffers.length===(compressed?2:1)&&bounded(doc.buffers[0].byteLength,1)&&doc.buffers[0].byteLength<=len&&len-doc.buffers[0].byteLength<4);
   if(compressed){
-    check(list(doc.extensionsRequired).includes(EXT)&&doc.buffers[1]?.extensions?.[EXT]?.fallback===true&&integer(doc.buffers[1].byteLength,1),'GLB Meshopt non compatible avec la décompression locale.');
+    check(list(doc.extensionsRequired).includes(EXT)&&doc.buffers[1]?.extensions?.[EXT]?.fallback===true&&bounded(doc.buffers[1].byteLength,1),'GLB Meshopt non compatible avec la décompression locale.');
   }
   const bin=u.subarray(p+8,p+8+doc.buffers[0].byteLength);
   let total=0;
   for(const v of doc.bufferViews){
-    check(v&&integer(v.byteLength,1)&&integer(v.byteOffset??0)&&integer(v.buffer,0,compressed?1:0));
+    check(v&&bounded(v.byteLength,1)&&bounded(v.byteOffset??0)&&integer(v.buffer,0,compressed?1:0));
     check((v.byteOffset??0)+v.byteLength<=doc.buffers[v.buffer].byteLength);
-    total+=align(v.byteLength);check(total<=MAX,'Le GLB décompressé dépasserait 64 Mio.');
+    total+=align(v.byteLength);check(total<=limit,`Le GLB décompressé dépasserait ${limit/MIB} Mio.`);
     const e=v.extensions?.[EXT];
     if(e){
-      check(compressed&&v.buffer===1&&e.buffer===0&&integer(e.byteOffset??0)&&integer(e.byteLength,1)&&integer(e.count,1)&&integer(e.byteStride,1,256)&&e.count*e.byteStride===v.byteLength);
+      check(compressed&&v.buffer===1&&e.buffer===0&&bounded(e.byteOffset??0)&&bounded(e.byteLength,1)&&bounded(e.count,1)&&integer(e.byteStride,1,256)&&e.count*e.byteStride===v.byteLength);
       check(v.byteStride===undefined||v.byteStride===e.byteStride);
       check(e.filter===undefined||e.filter==='NONE','Compression avec filtre non prise en charge dans cet outil sans perte.');
       check(e.mode==='ATTRIBUTES'?e.byteStride%4===0:e.mode==='INDICES'?e.byteStride===2||e.byteStride===4:e.mode==='TRIANGLES'?(e.byteStride===2||e.byteStride===4)&&e.count%3===0:false);
@@ -70,10 +78,11 @@ export function readGlb(input){
   }
   return {doc,bin,compressed,byteLength:u.length};
 }
-function writeGlb(doc,parts,byteLength){
+function writeGlb(doc,parts,byteLength,limit){
   doc.buffers[0].byteLength=byteLength;
   const json=new TextEncoder().encode(JSON.stringify(doc)),meta=align(json.length),bin=align(byteLength),size=28+meta+bin;
-  check(meta<=META&&size<=MAX,'Le GLB final dépasserait 64 Mio.');
+  check(meta<=META,'Les métadonnées du GLB dépassent 4 Mio.');
+  check(size<=limit,`Le GLB final dépasserait ${limit/MIB} Mio.`);
   const out=new Uint8Array(size),d=new DataView(out.buffer);
   d.setUint32(0,0x46546c67,true);d.setUint32(4,2,true);d.setUint32(8,size,true);
   d.setUint32(12,meta,true);d.setUint32(16,0x4e4f534a,true);
@@ -132,11 +141,11 @@ function layout(doc,i,view,accessors){
   if(!integer(stride,4,256)||stride%4!==0||view.byteLength%stride!==0)return null;
   return {stride,mode:'ATTRIBUTES'};
 }
-export async function compressGlb(input,progress=()=>{},options={}){
+export async function compressGlb(input,progress=()=>{},options={},limit=MAX){
   const effort=options.effort??'balanced';
   check(effort==='balanced'||effort==='maximum','Réglage de compression inconnu.');
   const compressAnimations=options.compressAnimations!==false;
-  const m=readGlb(input);
+  const m=readGlb(input,limit);
   if(m.compressed)return {bytes:null,reason:'Ce GLB est déjà compressé avec Meshopt.',originalBytes:m.byteLength,compressedBytes:m.byteLength,blocks:0};
   await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready]);
   check(MeshoptEncoder.supported&&MeshoptDecoder.supported,'WebAssembly indisponible sur ce téléphone.');
@@ -188,24 +197,27 @@ export async function compressGlb(input,progress=()=>{},options={}){
   if(!blocks)return {bytes:null,reason:'Aucune réduction sûre supplémentaire.',originalBytes:m.byteLength,compressedBytes:m.byteLength,blocks:0};
   doc.buffers.push({byteLength:logical,extensions:{[EXT]:{fallback:true}}});
   doc.extensionsUsed=[...list(doc.extensionsUsed),EXT];doc.extensionsRequired=[...list(doc.extensionsRequired),EXT];
-  const bytes=writeGlb(doc,parts,physical);
+  const bytes=writeGlb(doc,parts,physical,limit);
   if(bytes.length>=m.byteLength)return {bytes:null,reason:'La copie compressée ne serait pas plus petite.',originalBytes:m.byteLength,compressedBytes:m.byteLength,blocks:0};
-  await verify(m,readGlb(bytes));progress(doc.bufferViews.length,doc.bufferViews.length);
+  await verify(m,readGlb(bytes,limit));progress(doc.bufferViews.length,doc.bufferViews.length);
   return {bytes,originalBytes:m.byteLength,compressedBytes:bytes.length,blocks};
 }
-export async function expandGlb(input){
+export async function expandGlb(input,limit=MAX){
   // Preserve ordinary GLBs as-is; decode only the extension supported by this tool.
   const u=input instanceof Uint8Array?input:new Uint8Array(input);
   const raw=new DataView(u.buffer,u.byteOffset,u.byteLength);
-  check(u.length>=20&&u.length<=MAX);
+  checkSize(u.length,limit);
   const n=raw.getUint32(12,true);check(integer(n,4,META)&&20+n<=u.length);
   const json=JSON.parse(new TextDecoder().decode(u.subarray(20,20+n)));
   if(!list(json.extensionsUsed).includes(EXT))return u;
-  const m=readGlb(u);await MeshoptDecoder.ready;check(MeshoptDecoder.supported);
-  const d=plainDoc(m.doc),parts=[];let len=0;
-  for(let i=0;i<d.bufferViews.length;i++){
-    const bytes=decodedView(m,i);d.bufferViews[i].buffer=0;d.bufferViews[i].byteOffset=len;
-    parts.push([len,bytes]);len+=align(bytes.length);
+  const m=readGlb(u,limit);await MeshoptDecoder.ready;check(MeshoptDecoder.supported);
+  const d=plainDoc(m.doc);let len=0;
+  for(const view of d.bufferViews){
+    view.buffer=0;view.byteOffset=len;len+=align(view.byteLength);
   }
-  const bytes=writeGlb(d,parts,len);await verify(m,readGlb(bytes));return bytes;
+  // Validate total size before decoding. Keep at most one temporary decoded view.
+  function* parts(){
+    for(let i=0;i<d.bufferViews.length;i++)yield [d.bufferViews[i].byteOffset,decodedView(m,i)];
+  }
+  const bytes=writeGlb(d,parts(),len,limit);await verify(m,readGlb(bytes,limit));return bytes;
 }

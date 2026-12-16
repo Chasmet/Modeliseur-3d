@@ -5,7 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {sampleBody,make,measureSupport,attach,parkInstance} from './pipeline.js';
 import {parkMenu,slots} from './park.js';
 import {inspect,writeGLB,staticCopy} from './codec.js';
-import {compressGlb,expandGlb} from '../lossless-glb.js';
+import {compressGlb,expandGlb,MOTION_GLB_LIMIT} from '../lossless-glb.js';
 import {catalogue,profiles,importedProfile,suggestProfile,isAnimal,hasWings,fitsProfile,treeClips,isBiped,isMarine,isMechanical,groundDemo} from './profiles.js';
 import {buildPicker,orientationHint} from './picker.js';
 import {editSeries,readSeries} from './combat.js';
@@ -75,9 +75,10 @@ function rotate(profile){
   // Center the model above the console button.
   const animal=project&&!isBiped(project.profile),wide=hasWings(project?.profile)||isMechanical(project?.profile);
   const height=animal?project.height:1.8;
-  const range=animal?Math.max(wide?4.3:3.85,(wide?5.5:4.7)/camera.aspect):Math.max(4.05,3.8/camera.aspect);
+  const paws=isAnimal(project?.profile)&&!wide;
+  const range=animal?Math.max(wide?4.3:paws?4.25:3.85,(wide?5.5:4.7)/camera.aspect):Math.max(4.05,3.8/camera.aspect);
   const yaw=profile?Math.PI/2:wide?.47:animal?.9:.39;
-  const focal=height*(wide?.52:project?.profile==='ape'?.36:.43);
+  const focal=height*(wide?.52:project?.profile==='ape'?.36:paws?.36:.43);
   camera.position.set(range*Math.sin(yaw),focal+(animal?1.18:.57),range*Math.cos(yaw));
   orbit.target.set(0,focal,0);orbit.update();draw()
 }
@@ -255,7 +256,7 @@ function frameModel(p){
   const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3());
   const size=box.getSize(new T.Vector3());
   const scale=!isBiped(p.profile)
-    ? Math.min(1.7/Math.max(size.y,.00001),2.64/Math.max(.00001,size.x,size.z))
+    ? Math.min(1.7/Math.max(size.y,1e-12),2.64/Math.max(1e-12,size.x,size.z))
     : 1.8/Math.max(.00001,size.y);
   p.height=size.y*scale;
   pivot.add(model);pivot.scale.setScalar(scale);pivot.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
@@ -295,8 +296,8 @@ function placeRaw(){
   r.root.rotation.set(r.x*Math.PI/2,r.y*Math.PI/2,r.z*Math.PI/2,'YZX');
   r.root.position.set(0,0,0);r.root.scale.setScalar(1);
   const b=new T.Box3().setFromObject(r.root),size=b.getSize(new T.Vector3());
-  const s=Math.min(1.86/Math.max(size.y,.00001),2.02*camera.aspect/Math.max(size.x,.00001),
-    3.65/Math.max(size.z,.00001));
+  const s=Math.min(1.86/Math.max(size.y,1e-12),2.02*camera.aspect/Math.max(size.x,1e-12),
+    3.65/Math.max(size.z,1e-12));
   r.root.scale.setScalar(s);
   const c=b.getCenter(new T.Vector3());r.root.position.set(-c.x*s,-b.min.y*s,-c.z*s);
   camera.fov=36;camera.updateProjectionMatrix();
@@ -343,7 +344,8 @@ async function recover(m,name,profile,key,replace=false){
   closeRecovery();const root=new T.Group();root.add(asset.scene);scene.add(root);
   recovery={root,m,name,profile,replace,x:0,y:0,z:0};
   $('work').classList.add('recover');$('panel').hidden=true;$('recovery').hidden=false;
-  $('fileName').textContent=name+' · GLB ouvert';$('badge').textContent='Orientation';
+  const pieces=m.doc.meshes.reduce((n,x)=>n+x.primitives.length,0);
+  $('fileName').textContent=name+' · '+(pieces>1?pieces+' pièces':'GLB ouvert');$('badge').textContent='Orientation';
   showProfile(profile);
   pivot.visible=false;if(helper)helper.visible=false;
   $('recovery').scrollTop=0;resize();placeRaw()
@@ -361,7 +363,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     let profile=preferred??project?.profile??'human';
     const fixture=demo?sampleBody(profile):null;
     let m=r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
-      inspect(demo?fixture.buffer:(await expandGlb(await input())).buffer);
+      inspect(demo?fixture.buffer:(await expandGlb(await input(),MOTION_GLB_LIMIT)).buffer);
     if(key!==pending)return;
     if(!redo&&!demo&&!r){
       // A tagged GLB restores its actual body type. A static mesh always
@@ -373,7 +375,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       }
       const replace=!!m.bones.length&&!fitsProfile(m.bones,profile);
       if(replace||(!m.bones.length&&!changeBody)){
-        await recover(replace?staticCopy(m):m,name,profile,key,replace);
+        await recover(replace?staticCopy(m):m,name,profile,key,replace||!!m.sourceAnimations?.length);
         return
       }
     }
@@ -424,7 +426,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       ({groups,ids,titles,cyclic,packs,matches}=cat);
       if(!similar){
         active=groundDemo(profile);side=false;
-        selection=new Set(ids);$('keep').checked=false;
+        selection=new Set(ids);$('keep').checked=!!m.animations.length;
       }
       buildList();search(false);switchTab(!!rig?.assisted)
     }
@@ -566,7 +568,8 @@ function exportBuffer(p){
   const clips=namesFor(selection).map(id=>make(p,id,p.speed[id]));
   const buffer=writeGLB(p.m,p.rig,clips,$('keep').checked,p.profile);
   const check=inspect(buffer);
-  if(!check.bones.length||clips.some(({name})=>!check.animations.includes(name))||check.index.length!==p.m.index.length)
+  if(!check.bones.length||clips.some(({name})=>!check.animations.includes(name))||check.index.length!==p.m.index.length||check.pos.length!==p.m.pos.length||
+     check.doc.meshes.length!==p.m.doc.meshes.length||check.doc.meshes.some((mesh,i)=>mesh.primitives.length!==p.m.doc.meshes[i].primitives.length))
     throw new Error('Fichier incomplet. Export annulé.');
   return buffer
 }
@@ -580,7 +583,7 @@ async function generate(){
     compressionSummary='';
     if($('lossless').checked){
       busy('Compression sans perte et vérification…','Sync Compression');await nextPaint();
-      const result=await compressGlb(bytes);
+      const result=await compressGlb(bytes,undefined,{},MOTION_GLB_LIMIT);
       if(result.bytes){
         bytes=result.bytes;
         file=file.replace(/\.glb$/i,'-compresse.glb');
@@ -651,7 +654,7 @@ function startUI(){
   $('open').onclick=()=>native?native.open():$('file').click();
   $('file').onchange=e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
-    if(f.size>64*1024*1024){notice('Fichier supérieur à 64 Mio.');return}
+    if(f.size>MOTION_GLB_LIMIT){notice('Fichier supérieur à 96 Mio.');return}
     prepare(()=>f.arrayBuffer(),f.name.replace(/\.glb$/i,''))
   };
   $('play').onclick=()=>{stopQueue();if(play)pause();else resume()};
