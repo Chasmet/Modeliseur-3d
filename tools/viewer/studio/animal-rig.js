@@ -21,7 +21,7 @@ function analyseMesh(pos,index){
   if(!(pos instanceof Float32Array)||pos.length%3||pos.length<12||
      !index||index.length<3||index.length%3)throw new Error('Maillage triangulé incomplet.');
   const n=pos.length/3;
-  if(n>600000||index.length>3300000)throw new Error('Modèle trop dense. Réduis le nombre de triangles.');
+  if(n>800000||index.length>3300000)throw new Error('Modèle trop dense. Réduis le nombre de triangles.');
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   const area=new Float64Array(n);
   for(let k=0;k<index.length;k++){
@@ -36,7 +36,7 @@ function analyseMesh(pos,index){
     }
   }
   const h=hi[1]-lo[1],w=(hi[0]-lo[0])/h,d=(hi[2]-lo[2])/h;
-  if(!(h>1e-8&&w>.012&&d>.012&&max(w,d)<25))throw poseError('Vérifie le volume du modèle et place ses pattes au sol.');
+  if(!(h>1e-12&&w>.012&&d>.012&&max(w,d)<25))throw poseError('Vérifie le volume du modèle et place ses pattes au sol.');
   const origin=[(hi[0]+lo[0])*.5,lo[1],(hi[2]+lo[2])*.5];
   const x=new Float32Array(n),y=new Float32Array(n),z=new Float32Array(n);
   for(let i=0;i<n;i++){
