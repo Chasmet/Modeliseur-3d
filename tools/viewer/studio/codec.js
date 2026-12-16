@@ -380,6 +380,7 @@ function read(buffer){
     const parts=flatten(d,bin,arrays,pieces);
     const result=read(pack(d,parts));
     result.sourceAnimations=animations;
+    if(animations.length)result.originalBuffer=buffer;
     return result;
   }
   for(const part of pieces)part.triangles=triangles(part.primitive.mode??4,part.indices,part.count,false);

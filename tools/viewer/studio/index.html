@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
+<div id="living" hidden></div>
 <main id="work">
   <header>
     <div class="syncBrand"><strong><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l14 9-14 9V3ZM2 6h2M1 12h3M2 18h2"/></svg>Sync Motion</strong><p id="fileName">Studio local</p></div>
@@ -21,6 +22,7 @@
     <button id="open" aria-label="Sync Import · Importer un GLB" class="dark"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v4q0 3 3 3h12q3 0 3-3v-4"/></svg>Importer</button>
     <button id="creations" class="soft" aria-label="Sync Galerie · Mes créations"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h7l3 3h10v11H2zM5 3h6l3 3h6"/></svg>Galerie</button>
     <button id="park" aria-label="Sync Parc · Modèles sur le terrain" class="soft" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zm6-3v15m8-12v15"/></svg>Parc<b id="parkCount"></b></button>
+    <button id="openLiving" aria-label="Décor vivant">Décor vivant</button>
     <input type="file" id="file" hidden>
   </div>
   <div id="notice" role="status" hidden></div>
@@ -98,6 +100,7 @@
       <p class="sub">Pour essayer une monture, choisis un bipède puis <b>Sync Terrain · Tester</b>. Approche-toi ou touche la carte pour choisir un point de départ. Le décor reste indépendant du GLB exporté.</p>
     </div>
     <div id="helpPanel" hidden>
+      <p><b>Décor vivant</b> ouvre la berge ou ajoute le modèle courant à ta scène. Sélectionne un personnage pour modifier ses gestes, sa zone ou son groupe. Le bouton Trajet enregistre son déplacement. Utilise Projet pour sauvegarder toute la scène ou exporter le GLB sélectionné.</p>
       <p><b>Sync Motion</b> anime tes GLB. Avec Sync Auto, sélectionne les mouvements à exporter. Avec Sync Terrain, teste-les à la manette.</p>
       <p>Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.</p>
       <button id="browse" class="dark">Autre sélecteur de fichiers</button>

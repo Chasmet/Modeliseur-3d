@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {startLiving} from './living/controller.js';
+let living;
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -364,6 +366,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     const fixture=demo?sampleBody(profile):null;
     let m=r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
       inspect(demo?fixture.buffer:(await expandGlb(await input(),MOTION_GLB_LIMIT)).buffer);
+    if(r?.m.originalBuffer)m.originalBuffer=r.m.originalBuffer;
     if(key!==pending)return;
     if(!redo&&!demo&&!r){
       // A tagged GLB restores its actual body type. A static mesh always
@@ -615,6 +618,16 @@ function startUI(){
   $('profile').onclick=()=>openProfiles(!recovery&&!!project?.demo);
   $('fitProfile').onclick=()=>openProfiles();
   $('newDemo').onclick=()=>openProfiles(true);
+  $('openLiving').onclick=()=>{
+    stopQueue();pause();
+    try{
+      const host=$('living');
+      living??=startLiving(host,()=>{resize();draw();if(!recovery)resume()});
+      const loaded=recovery??(project&&!project.demo?project:null);
+      const input=loaded?{name:loaded.name,buffer:loaded.m.originalBuffer??loaded.m.bin.buffer}:null;
+      living.enter(input)
+    }catch(e){$('living').hidden=true;error(e)}
+  };
   $('park').onclick=()=>openSheet('park');
   $('parkDemo').onclick=()=>{closeSheet();openProfiles(true)};
   $('parkImport').onclick=()=>{closeSheet();$('open').click()};
@@ -689,11 +702,12 @@ function startUI(){
   document.addEventListener('visibilitychange',()=>document.hidden?window.studioPause():window.studioResume());
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();window.studioBack()}})
 }
-window.studioPause=()=>{frozen=true;stopQueue();pause();controller?.pause()};
-window.studioResume=()=>{frozen=false;controller?.resume();draw()};
-window.studioSaved=(ok,text)=>{busy();notice(text+(ok?compressionSummary:''),ok);compressionSummary=''};
+window.studioPause=()=>{living?.pause();frozen=true;stopQueue();pause();controller?.pause()};
+window.studioResume=()=>{frozen=false;living?.resume();controller?.resume();draw()};
+window.studioSaved=(ok,text)=>{if(living?.visible){living.saved(ok,text);return}busy();notice(text+(ok?compressionSummary:''),ok);compressionSummary=''};
 window.studioMessage=message=>{busy();notice(message)};
 window.studioBack=()=>{
+  if(living?.visible){living.leave();return true}
   if(cancelSeries){cancelSeries();return true}
   if(controller){if(!controller.dismiss())stopConsole();return true}
   if(mode){closeSheet();return true}
