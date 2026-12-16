@@ -49,7 +49,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private static final String ORIGIN = "https://modeliseur.local";
     private static final String PAGE = ORIGIN + "/studio/index.html";
     private static final String MIME = "model/gltf-binary";
-    private static final int LIMIT = 64 * 1024 * 1024;
+    private static final int LIMIT_MIB = 96;
+    private static final int LIMIT = LIMIT_MIB * 1024 * 1024;
     private static final int CHUNK = 128 * 1024;
     private static final String BAD_INPUT = "Ce fichier ne contient pas un GLB 2.0 complet. Choisis un fichier .glb.";
     private static final String CANCELLED = "Import annulé. Le personnage actuel est conservé.";
@@ -330,7 +331,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         byte[] buffer = new byte[65536];
         for (int n; (n = input.read(buffer)) != -1; ) {
             if (n <= 0 || Thread.currentThread().isInterrupted()) throw new IOException();
-            if ((total += n) > LIMIT) throw new InvalidInput("Ce fichier dépasse la limite de 64 Mio du studio.");
+            if ((total += n) > LIMIT) throw new InvalidInput("Ce fichier dépasse la limite de " + LIMIT_MIB + " Mio du studio.");
             output.write(buffer, 0, n);
         }
         output.flush();

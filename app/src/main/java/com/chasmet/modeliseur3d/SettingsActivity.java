@@ -29,6 +29,17 @@ public final class SettingsActivity extends AppCompatActivity {
         layout.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);layout.setPadding(p,p,p,p);scroll.addView(layout);setContentView(scroll);
         TextView heading=new TextView(this);heading.setText("Sync Réglages");heading.setTextSize(25);SyncUi.icon(heading,R.drawable.sync_reglages,false);layout.addView(heading);
         TextView version=new TextView(this);version.setText("Sync 3D · Version "+UpdateManager.currentVersion(this));layout.addView(version);
+        Switch background=new Switch(this);
+        background.setText("Génération GLB en arrière-plan");
+        background.setChecked(com.chasmet.modeliseur3d.background.ManualGlbService.enabled(this));layout.addView(background);
+        TextView backgroundNote=new TextView(this);
+        backgroundNote.setText("Désactivée par défaut. Une génération lancée manuellement peut continuer après avoir quitté l’atelier. Désactiver cette option ne stoppe pas le calcul déjà lancé.");
+        layout.addView(backgroundNote);
+        background.setOnCheckedChangeListener((v,on)->{
+            com.chasmet.modeliseur3d.background.ManualGlbService.setEnabled(this,on);
+            if(on&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},814);
+        });
         Button mcp=new Button(this);mcp.setText("Sync Lien · Connexion et serveur MCP");mcp.setAllCaps(false);layout.addView(mcp);SyncUi.icon(mcp,R.drawable.sync_lien,false);
         mcp.setOnClickListener(v->startActivity(new Intent(this,com.chasmet.modeliseur3d.mcp.PhoneMcpSettingsActivity.class)));
         Button credits=new Button(this);

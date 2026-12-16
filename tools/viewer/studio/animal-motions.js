@@ -65,7 +65,7 @@ function measure(bones,profile){
       const [a,b,c]=['Upper','Lower','Paw'].map(k=>joint(prefix+k+end));
       const u=points[b].clone().sub(points[a]),w=points[c].clone().sub(points[b]);
       const top=u.length(),low=w.length(),reach=top+low;
-      if(min(top,low)<1e-8||bones[b].parent!==a||bones[c].parent!==b)
+      if(!Number.isFinite(reach)||min(top,low)<=reach*1e-6||bones[b].parent!==a||bones[c].parent!==b)
         throw new Error('Vérifie les articulations des pattes.');
       const fore=prefix==='Fore',axis=u.clone().add(w).normalize();
       const pole=u.clone().addScaledVector(axis,-u.dot(axis));
@@ -81,12 +81,15 @@ function measure(bones,profile){
 // stays fixed despite roll and flexion of the spine above the leg.
 function solve(leg,offset,parent,delta,paw){
   const {a,b,c,u,w,top,low,reach,pole}=leg;
-  const d=clamp(offset.length(),abs(top-low)+reach*1e-6,reach);
-  const direction=offset.lengthSq()>1e-16?offset.clone().normalize():v(0,-1);
+  // Solve in leg lengths. A miniature rig has the same knee angles and
+  // direction thresholds as its full-size counterpart.
+  const length=offset.length()/reach,thigh=top/reach,shin=low/reach;
+  const d=clamp(length,abs(thigh-shin)+1e-6,1);
+  const direction=length>1e-10?offset.clone().normalize():v(0,-1);
   const bend=pole.clone().addScaledVector(direction,-direction.dot(pole));
-  if(bend.lengthSq()<1e-9)bend.crossVectors(direction,v(1,0,0));
-  const x=(top*top-low*low+d*d)/(2*d);
-  const knee=direction.clone().multiplyScalar(x).addScaledVector(bend.normalize(),sqrt(max(0,top*top-x*x)));
+  if(bend.lengthSq()<1e-9)bend.crossVectors(direction,abs(direction.x)<.8?v(1):v(0,1));
+  const x=(thigh*thigh-shin*shin+d*d)/(2*d);
+  const knee=direction.clone().multiplyScalar(x).addScaledVector(bend.normalize(),sqrt(max(0,thigh*thigh-x*x)));
   const upper=q().setFromUnitVectors(u,knee.clone().normalize());
   const lower=q().setFromUnitVectors(w,direction.multiplyScalar(d).sub(knee).normalize());
   delta[a]=inv(parent).multiply(upper);
@@ -188,6 +191,20 @@ function pose(id,t,rig,lift){
     tailYaw=wag?.64*s+.079*twice:tailYaw;
     tailLag=wag?.47*sin(a-.7):tailLag;
     tailLift=wag?.14+.078*twice:.04*s;
+    if(!winged){
+      // Look, hold, then turn the other way. The shoulders and tail
+      // balance the turn while the planted paws stay in place.
+      const gaze=id==='look'?pulse(t,.025,.166,.28,.48)-.78*pulse(t,.497,.642,.79,.984):0;
+      const sniff=id==='idle'?pulse(t,.18,.24,.25,.32)+.64*pulse(t,.335,.392,.408,.49):0;
+      if(id==='look'){look=.66*gaze;tilt=.105*gaze+.036*twice}
+      shift.x=(wag?-.017:.025)*s+.048*gaze;
+      shift.z=.028*sniff+.009*(1-c);
+      roll-=.018*s+.037*gaze;
+      sway+=.096*gaze-(wag?.09:0)*s;
+      neck+=.066*sniff-.045*abs(gaze);
+      head+=.029*sniff;
+      tailYaw-=.13*gaze;tailLag-=.105*gaze
+    }
     dihedral+=.041*c;sweep-=.028*s
   }
   shift.multiplyScalar(L);
@@ -238,6 +255,16 @@ function pose(id,t,rig,lift){
       toe=attackLeg(attack,leg,offset)
     }else if(flight){
       toe=flightLeg(flight,leg,offset)
+    }else if(id==='jump'&&!winged){
+      // The hind legs finish pushing after the forelegs have folded.
+      // Reach forward in descent and land on the forepaws first.
+      const fold=fore?pulse(t,.17,.365,.605,.755):pulse(t,.225,.465,.67,.835);
+      const extend=rise(t,.43,.68);
+      const goal=v(sign*.052,fore?-.52-.25*extend:-.59,fore?.10+.26*extend:-.21+.30*extend).multiplyScalar(reach);
+      // Retain toe clearance even when vertical root motion is disabled.
+      goal.y=max(goal.y,offset.y+.10*reach);
+      offset.lerp(goal,fold);
+      toe=fold*(fore?.48-.72*extend:.38-.2*extend)
     }else if(air>0){
       const goal=v(sign*.057,-.59,fore?.165:-.093);
       offset.lerp(goal.multiplyScalar(reach),air);
@@ -260,6 +287,16 @@ function pose(id,t,rig,lift){
   for(const {leg,offset,toe} of goals){
     offset.y+=drop;
     solve(leg,offset,turns[bones[leg.a].parent],delta,rot(toe))
+  }
+  // Compensate part of the actual rise of the shoulders after solving
+  // contacts. Limit the angle on short necks and preserve gaze direction.
+  const n=names.get('Neck'),h=names.get('Head');
+  if(walking&&!winged&&n!==undefined&&bones[h].parent===n){
+    const lever=(points[h].z-points[n].z)/L;
+    const drift=(moved[h].y-drop-points[h].y)/L+(id==='walk'?.076:id==='run'?.093:.145);
+    const adjust=rot(.16*Math.tanh(.63*drift*lever/((lever*lever+.16*.16)*.16)));
+    delta[n].multiply(adjust);
+    delta[h].premultiply(adjust.invert())
   }
   shift.y+=hop*L-drop;
   return {shift,delta}
