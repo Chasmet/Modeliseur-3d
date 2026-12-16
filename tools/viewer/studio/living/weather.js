@@ -171,6 +171,6 @@ export function createWorld(scene,renderer){
     coast.visible=visible;
     for(const n of root.children)if(['Ombres légères','Sillage','Gouttes et sable'].includes(n.name))n.visible=visible
   }
-  return {showShore,height,water:(x,z)=>z<0,level:0,bounds:9,obstacles,shelter,trees,
+  return {coast,showShore,height,water:(x,z)=>z<0,level:0,bounds:9,obstacles,shelter,trees,
     rain:(x,z)=>amount('rain',x,z),update,reset,dispose}
 }

@@ -11,6 +11,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** File envelopes shared by the picker and the save bridge. The local JS
  * codec verifies scene manifest, embedded resources and animation tracks. */
@@ -31,7 +34,38 @@ final class StudioDocument {
         }
     }
 
+    static void verifyGodot(File file) throws IOException {
+        if (file.length() > PROJECT_LIMIT) throw new IOException();
+        try (ZipFile zip = new ZipFile(file)) {
+            HashSet<String> names = new HashSet<>();
+            if (zip.size() < 3 || zip.size() > 19) throw new IOException();
+            java.util.Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.getSize() <= 0 || entry.getMethod() != ZipEntry.STORED
+                        || !names.add(entry.getName())) throw new IOException();
+            }
+            if (!names.remove("Scene.tscn") || !names.remove("Lisez-moi.txt")) throw new IOException();
+            for (int i = 1; i <= names.size(); i++) {
+                ZipEntry part = zip.getEntry("piece_" + i + ".glb");
+                if (part == null || part.getSize() < 28 || part.getSize() > GLB_LIMIT) throw new IOException();
+                try (DataInputStream in = new DataInputStream(zip.getInputStream(part))) {
+                    if (in.readInt() != 0x676c5446 || in.readInt() != 0x02000000
+                            || Integer.reverseBytes(in.readInt()) != part.getSize()) throw new IOException();
+                }
+            }
+        }
+    }
+
+    static void verifyGame(File file) throws IOException {
+        verifyGlb(file, true, false, true);
+    }
+
     static void verifyGlb(File file, boolean exporting, boolean requireSkin) throws IOException {
+        verifyGlb(file, exporting, requireSkin, false);
+    }
+
+    private static void verifyGlb(File file, boolean exporting, boolean requireSkin, boolean game) throws IOException {
         try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
             if (file.length() > GLB_LIMIT || in.readInt() != 0x676c5446 || in.readInt() != 0x02000000
                     || Integer.reverseBytes(in.readInt()) != file.length()) throw new IOException();
@@ -43,9 +77,12 @@ final class StudioDocument {
             byte[] data = new byte[size];
             in.readFully(data);
             JSONObject gltf = new JSONObject(new String(data, StandardCharsets.UTF_8));
-            JSONArray clips = gltf.getJSONArray("animations");
+            if (game && (gltf.getJSONArray("meshes").length() == 0
+                    || gltf.getJSONArray("scenes").getJSONObject(0).getJSONArray("nodes").length() == 0))
+                throw new IOException();
+            JSONArray clips = game && !gltf.has("animations") ? new JSONArray() : gltf.getJSONArray("animations");
             // Scenes can animate nodes directly, without skinning the mesh.
-            if (clips.length() == 0 || (requireSkin && gltf.getJSONArray("skins").length() == 0))
+            if ((!game && clips.length() == 0) || (requireSkin && gltf.getJSONArray("skins").length() == 0))
                 throw new IOException();
             for (int i = 0; i < clips.length(); i++)
                 if (clips.getJSONObject(i).getJSONArray("channels").length() == 0)

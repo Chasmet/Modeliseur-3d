@@ -277,11 +277,30 @@ export function createUI(host,callbacks){
     panel.append(title,range('Intensité',()=>get().intensity,intensity=>patch({intensity}),0,1,.01,' %',100),
       zone(()=>get().zone,zone=>patch({zone}),true),list)
   }
+  function gameMenu(){
+    if(cancel)return;
+    const dialog=el('div','imports');
+    cancel=()=>{dialog.remove();cancel=null};
+    const choose=(key,text,cls='')=>{
+      const b=button('export',text,()=>{cancel();on(key)},cls);
+      b.dataset.lvOp=key;return b
+    };
+    dialog.append(el('div','sheet',el('h3','','Exporter la scène'),
+      help('Décor, modèles à leur position actuelle et clips réutilisables. Mets en pause pour choisir le moment.'),
+      choose('godot','Godot 4 · ZIP','main'),
+      help('Décompresse dans ton projet, puis ouvre Scene.tscn. Chaque modèle reste séparé.'),
+      choose('gameGlb','Scène complète · GLB'),
+      help('Un fichier pour les moteurs avec import glTF 2.0.'),
+      help('Sans météo, comportements, collisions ni trajets. Si deux squelettes existent : clips d’origine par défaut, ou gestes Sync si tu en choisis un.'),
+      button('close','Annuler',cancel)));
+    host.append(dialog)
+  }
   function project(){
     const sample=options(Object.fromEntries(Object.entries(SPECIES).map(([k,s])=>[k,s.label])),'rabbit',()=>{},'Modèle de démonstration');
     panel.append(el('div','label','Scène complète'),
       row(cmd('save','Sauvegarder'),cmd('load','Ouvrir','project')),
-      help('La scène conserve les modèles, leurs zones, leurs comportements et les réglages météo.'),
+      cmd('game','Exporter pour un moteur de jeu','export','main'),
+      help('Sauvegarder (.syncscene) conserve aussi les zones, les comportements et la météo.'),
       row(sample,button('add','Ajouter un modèle',()=>on('sample',sample.value))),
       cmd('demo','Scène de démonstration · La berge'));
     if(actor?.frames?.length>1)panel.append(cmd('clearTrack','Retirer le trajet enregistré','remove'));
@@ -333,7 +352,7 @@ export function createUI(host,callbacks){
       record.setAttribute('aria-label',state.recording?'Arrêter l’enregistrement':'Enregistrer le trajet du modèle')
     }
   }
-  return {canvas,refresh,status,showMenu:()=>{menu.hidden=false},closeMenu,confirmTerrain,dispose(){
+  return {canvas,refresh,status,gameMenu,showMenu:()=>{menu.hidden=false},closeMenu,confirmTerrain,dispose(){
     clearTimeout(timeout);host.replaceChildren();host.classList.remove('lv-wide');bindings=[]
   }}
 }

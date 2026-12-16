@@ -4,15 +4,15 @@ import {MOTION_GLB_LIMIT} from '../../lossless-glb.js';
 const native=window.StudioAndroid;
 const later=()=>new Promise(resolve=>setTimeout(resolve,0));
 
-export async function saveCopy(buffer,filename,project){
+export async function saveCopy(buffer,filename,project,game=null){
   if(!native){
-    const type=project?'application/octet-stream':'model/gltf-binary';
+    const type=game==='godot'?'application/zip':project?'application/octet-stream':'model/gltf-binary';
     const url=URL.createObjectURL(new Blob([buffer],{type})),a=document.createElement('a');
     a.href=url;a.download=filename;a.click();
     setTimeout(()=>URL.revokeObjectURL(url),60000);return
   }
   const bytes=new Uint8Array(buffer);
-  const started=project?native.beginProject(filename,bytes.length):native.beginLiving(filename,bytes.length);
+  const started=game?native.beginGame(filename,bytes.length,game==='godot'):project?native.beginProject(filename,bytes.length):native.beginLiving(filename,bytes.length);
   if(!started)throw new Error('Une copie est déjà en cours ou l’espace disponible est insuffisant.');
   try{
     for(let i=0;i<bytes.length;i+=131072){

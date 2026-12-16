@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {exportGame} from './game.js';
 import {createWorld,defaultWeather} from './weather.js';
 import {saveProject,readProject,MAX_ACTORS} from './project.js';
 import {DEMO_AGENTS,actionsFor,stepAgents,resetAgent,profileFor} from './behavior.js';
@@ -297,6 +298,14 @@ export function startLiving(host,exit){
       run(()=>add(actor({id:id(),name:SPECIES[species].label,species,x:0,z:water?-1.5:1.55,
         zone:{x:0,z:water?-1:1,r:5},speed:.85})))
     }
+    else if(key==='game')ui.gameMenu();
+    else if(key==='godot'||key==='gameGlb')run(async()=>{
+      const zip=key==='godot';
+      status('Préparation du décor et des modèles…');
+      const bytes=await exportGame(state,terrain,shore.coast,zip);
+      await saveCopy(bytes,zip?'Sync3D-Godot.zip':'Sync3D-Scene.glb',false,key);
+      status(zip?'ZIP prêt · décompresse-le dans ton projet Godot.':'Scène GLB prête pour ton moteur.')
+    });
     else if(key==='save')run(async()=>{
       state.camera={position:camera.position.toArray(),target:orbit.target.toArray()};
       const bytes=saveProject(state);

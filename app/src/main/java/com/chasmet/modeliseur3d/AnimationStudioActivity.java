@@ -56,7 +56,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
     private static final String SCENE_MIME = "application/octet-stream";
     private static final int MAX_SELECTION = 32;
     private static final int LIMIT = StudioDocument.GLB_LIMIT;
-    private enum Kind { STUDIO, LIVING, PROJECT }
+    private enum Kind { STUDIO, LIVING, PROJECT, GODOT, GAME }
     private static final int CHUNK = 128 * 1024;
     private static final String BAD_INPUT = "Ce fichier ne contient pas un GLB 2.0 complet. Choisis un fichier .glb.";
     private static final String CANCELLED = "Import annulé. Le personnage actuel est conservé.";
@@ -139,6 +139,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
 
     private final ActivityResultLauncher<String> saver = makeSaver(MIME);
     private final ActivityResultLauncher<String> sceneSaver = makeSaver(SCENE_MIME);
+    private final ActivityResultLauncher<String> zipSaver = makeSaver("application/zip");
     private ActivityResultLauncher<String> makeSaver(String mime) {
         return registerForActivityResult(
             new ActivityResultContracts.CreateDocument(mime) {
@@ -163,7 +164,9 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             exporting = pending != null;
             choosingProject = state.getBoolean("choosingProject");
             choosingTerrain = state.getBoolean("choosingTerrain");
-            if (state.getBoolean("pendingProject")) pendingKind = Kind.PROJECT;
+            if (state.getBoolean("pendingGodot")) pendingKind = Kind.GODOT;
+            else if (state.getBoolean("pendingGame")) pendingKind = Kind.GAME;
+            else if (state.getBoolean("pendingProject")) pendingKind = Kind.PROJECT;
             else if (state.getBoolean("pendingLiving")) pendingKind = Kind.LIVING;
             ArrayList<Uri> selected = BundleCompat.getParcelableArrayList(state, "livingOriginals", Uri.class);
             if (selected != null) originals.addAll(selected);
@@ -504,13 +507,17 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             return start(name, bytes, Kind.PROJECT);
         }
 
+        @JavascriptInterface public synchronized boolean beginGame(String name, int bytes, boolean zip) {
+            return start(name, bytes, zip ? Kind.GODOT : Kind.GAME);
+        }
+
         private boolean start(String name, int bytes, Kind format) {
             boolean scene = format == Kind.PROJECT;
             if (closed || choosing || staging != null || exporting || bytes < (scene ? 13 : 28)
-                    || bytes > (scene ? StudioDocument.PROJECT_LIMIT : LIMIT)) return false;
+                    || bytes > ((scene || format == Kind.GODOT) ? StudioDocument.PROJECT_LIMIT : LIMIT)) return false;
             kind = format;
-            String suffix = scene ? StudioDocument.SCENE_SUFFIX : ".glb";
-            fileName = safeName(name).replaceFirst("(?i)\\.(glb|syncscene)$", "");
+            String suffix = scene ? StudioDocument.SCENE_SUFFIX : format == Kind.GODOT ? ".zip" : ".glb";
+            fileName = safeName(name).replaceFirst("(?i)\\.(glb|syncscene|zip)$", "");
             if (fileName.isEmpty()) fileName = scene ? "Decor-vivant" : "Personnage-anime";
             fileName += suffix;
             try {
@@ -547,6 +554,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 out.close();
                 out = null;
                 if (format == Kind.PROJECT) StudioDocument.verifyProject(staging);
+                else if (format == Kind.GODOT) StudioDocument.verifyGodot(staging);
+                else if (format == Kind.GAME) StudioDocument.verifyGame(staging);
                 else StudioDocument.verifyGlb(staging, true, format == Kind.STUDIO);
                 final File file = staging;
                 final String name = fileName;
@@ -554,8 +563,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                 runOnUiThread(() -> offer(file, name, format));
             } catch (IOException | RuntimeException e) {
                 cancel();
-                runOnUiThread(() -> saved(false, format == Kind.PROJECT
-                        ? "Projet incomplet. Export annulé." : "GLB animé incomplet. Export annulé.", format));
+                runOnUiThread(() -> saved(false, format == Kind.GAME || format == Kind.GODOT
+                        ? "Export de scène incomplet." : format == Kind.PROJECT ? "Projet incomplet. Export annulé." : "GLB animé incomplet. Export annulé.", format));
             }
         }
 
@@ -573,7 +582,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         pending = file;
         pendingKind = format;
         exporting = true;
-        try { (format == Kind.PROJECT ? sceneSaver : saver).launch(name); }
+        try { (format == Kind.GODOT ? zipSaver : format == Kind.PROJECT ? sceneSaver : saver).launch(name); }
         catch (RuntimeException e) { saveCopy(null); }
     }
 
@@ -593,7 +602,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             try {
                 try (InputStream in = new FileInputStream(file);
                      OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
-                    copy(in, out, scene ? StudioDocument.PROJECT_LIMIT : LIMIT);
+                    copy(in, out, (scene || format == Kind.GODOT) ? StudioDocument.PROJECT_LIMIT : LIMIT);
                 }
                 if (format != Kind.STUDIO) {
                     failure = "Copie écrite, mais impossible de confirmer son contenu. Garde l’original.";
@@ -606,6 +615,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
             finally { discard(file); }
             final boolean success = ok;
             final String text = !ok ? failure : scene ? "Scène enregistrée et vérifiée."
+                    : format == Kind.GODOT ? "ZIP Godot enregistré et vérifié."
+                    : format == Kind.GAME ? "Scène GLB enregistrée et vérifiée."
                     : format == Kind.LIVING ? "GLB enregistré et vérifié." : "Copie animée enregistrée.";
             runOnUiThread(() -> saved(success, text, format));
         });
@@ -613,7 +624,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
 
     private void saved(boolean ok, String result, Kind format) {
         exporting = false;
-        String callback = format == Kind.PROJECT ? "livingSaved" : "studioSaved";
+        String callback = format == Kind.PROJECT || format == Kind.GAME || format == Kind.GODOT ? "livingSaved" : "studioSaved";
         js("window." + callback + "(" + ok + "," + JSONObject.quote(result) + ")");
     }
 
@@ -623,7 +634,7 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         }
     }
     private static boolean temporaryName(String name) {
-        return name != null && name.matches("studio-[0-9]+\\.(glb|syncscene)");
+        return name != null && name.matches("studio-[0-9]+\\.(glb|syncscene|zip)");
     }
     private File restore(String name) {
         if (!temporaryName(name)) return null;
@@ -643,6 +654,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         state.putParcelableArrayList("livingOriginals", new ArrayList<>(originals));
         if (pending != null) {
             state.putString("pending", pending.getName());
+            state.putBoolean("pendingGodot", pendingKind == Kind.GODOT);
+            state.putBoolean("pendingGame", pendingKind == Kind.GAME);
             state.putBoolean("pendingProject", pendingKind == Kind.PROJECT);
             state.putBoolean("pendingLiving", pendingKind == Kind.LIVING);
         }
