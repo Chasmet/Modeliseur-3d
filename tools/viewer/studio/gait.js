@@ -52,7 +52,7 @@ export function stride(id,t,leg,rig){
   }
   const skew=(fore?.19:bird?.13:-.11)*cos(PI*s);
   const height=bird?(walk?.133:id==='run'?.194:.245):walk?.131:gallop?.321:.227;
-  const y=reach*height*arc*(1+skew);
+  const y=reach*height*arc*(1+skew)*(g.clearance??1);
   const x=sign*reach*arc*(bird?.022:fore?.038:.026);
   // Toes trail after push-off, level out, then reach for the ground.
   const pitch=arc*(walk?.324:gallop?.74:.535)*(cos(PI*s)+(fore?.25:.12));
