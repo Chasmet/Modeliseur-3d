@@ -108,6 +108,26 @@ public class StudioNavigationTest {
         }
     }
 
+    @Test public void hubReflectsNewReleasesWhileVisibleAndHidesInstalledOnes() throws Exception {
+        var app=RuntimeEnvironment.getApplication();
+        var installed=shadowOf(app.getPackageManager()).getInternalMutablePackageInfo(app.getPackageName());
+        installed.versionName="6.23.0";
+        var prefs=UpdateManager.prefs(app);
+        prefs.edit().remove("pending").commit();
+        try(var controller=Robolectric.buildActivity(StudioHubActivity.class).setup()){
+            var hub=controller.get();
+            TextView label=hub.findViewById(R.id.hubSettings);
+            assertEquals(hub.getString(R.string.hub_settings),label.getText().toString());
+            prefs.edit().putString("pending","6.24.0").commit();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(hub.getString(R.string.hub_update,"6.24.0"),label.getText().toString());
+            controller.pause();
+            installed.versionName="6.24.0";
+            controller.resume();
+            assertEquals(hub.getString(R.string.hub_settings),label.getText().toString());
+        }
+    }
+
     @Test public void lastModelRemainsInPlace() throws Exception {
         try(var controller=Robolectric.buildActivity(StudioHubActivity.class).setup()){
             var hub=controller.get();

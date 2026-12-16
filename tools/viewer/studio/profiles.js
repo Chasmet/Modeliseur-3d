@@ -120,7 +120,7 @@ export function suggestProfile(filename,fallback='human'){
     ['ape','singe primate gorille chimpanze monkey gorilla ape'],
     ['humanoid','humanoide golem orc humanoid'],
     ['beast','chimere manticore chimera'],
-    ['quad','renard chat chien cheval loup lion tigre panthere cerf lapin ours cat dog horse bear fox wolf tiger deer rabbit']
+    ['quad','renard chat chien cheval loup lion tigre panthere cerf lapin ours ourson loutre herisson ecureuil hamster furet lapereau otter hedgehog bunny cub squirrel cat dog horse bear fox wolf tiger deer rabbit']
   ])if(words.split(' ').some(word=>name.includes(word)))return id;
   return fallback
 }
