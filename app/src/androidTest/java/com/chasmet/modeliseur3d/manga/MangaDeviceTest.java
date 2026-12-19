@@ -34,7 +34,7 @@ public final class MangaDeviceTest {
         assertTrue(engine.ready());
         Bitmap demo=BitmapFactory.decodeResource(ctx.getResources(),R.drawable.manga_demo);
         java.util.List<File> frames=new java.util.ArrayList<>();
-        engine.render(demo,b->{
+        engine.render(demo,2f,b->{
             File f=new File(d,"frame"+frames.size()+".png");
             try(FileOutputStream o=new FileOutputStream(f)){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,o));}
             b.recycle();frames.add(f);

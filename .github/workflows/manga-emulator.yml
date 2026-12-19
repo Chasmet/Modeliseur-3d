@@ -110,7 +110,10 @@ jobs:
             fi
             curl -fsSL --retry 3 "$url" -o /tmp/model
             sha256sum /tmp/model
-            adb exec-in run-as "$app" sh -c "'cat > no_backup/mobilei2v-v1/$model.bin'" < /tmp/model
+            adb push /tmp/model /data/local/tmp/scene.bin
+            adb shell "cat /data/local/tmp/scene.bin | run-as $app tee no_backup/mobilei2v-v1/$model.bin >/dev/null"
+            adb shell rm /data/local/tmp/scene.bin
+            adb shell run-as "$app" sha256sum no_backup/mobilei2v-v1/$model.bin
             adb shell run-as "$app" ls -l no_backup/mobilei2v-v1
           done
           timeout 900 adb shell am instrument -w -e class "$app.manga.MangaDeviceTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/instrument.txt || true

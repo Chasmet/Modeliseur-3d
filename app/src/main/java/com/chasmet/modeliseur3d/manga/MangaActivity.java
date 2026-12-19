@@ -49,9 +49,11 @@ public final class MangaActivity extends AppCompatActivity {
     private AlertDialog progress;
     private ProgressBar meter;
     private File directory, clip;
-    private boolean showingResult, paused;
+    private boolean showingResult, paused, sceneResult;
     private final ActivityResultLauncher<String[]> chooseScene = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), this::animateScene);
+
+    private int intensity=1;
 
     private MobileScene sceneEngine(){
         return new MobileScene(this,cancelled,this::report);
@@ -65,9 +67,16 @@ public final class MangaActivity extends AppCompatActivity {
                 +(ready?"Modèles installés. Calcul hors ligne sur ce téléphone.":"Installe les modèles une fois via Wi-Fi (2,75 Go depuis Hugging Face). Prévois 3 Go libres. Aucune image envoyée.")
                 +"\n\nMobileI2V · HUST Vision Lab. Codec LTX-Video · Lightricks, licence spécifique.")
             .setPositiveButton(ready?"Choisir une image":"Installer les modèles",(d,w)->{
-                if(ready) chooseScene.launch(new String[]{"image/png","image/jpeg","image/webp"});
+                if(ready) new AlertDialog.Builder(this).setTitle("Intensité du mouvement")
+                    .setItems(new String[]{"Doux","Normal","Fort · risque de déformation"},(dialog,index)->{
+                        intensity=index;
+                        chooseScene.launch(new String[]{"image/png","image/jpeg","image/webp"});
+                    }).setNegativeButton("Retour",(dialog,index)->sceneMenu()).show();
                 else work("Installation de MobileI2V",200,true,()->{
-                    engine.install();
+                    try { engine.install(); }
+                    catch (java.net.UnknownHostException | java.net.SocketTimeoutException e) {
+                        throw new IOException("Connexion interrompue. Relance l’installation en Wi-Fi.");
+                    }
                     return this::sceneMenu;
                 });
             })
@@ -93,11 +102,11 @@ public final class MangaActivity extends AppCompatActivity {
             Bitmap source=MangaInput.whole(getApplicationContext(),uri,cancelled);
             List<File> frames=new ArrayList<>();
             try{
-                sceneEngine().render(source,image->writeFrame(image,frames));
+                sceneEngine().render(source,new float[]{0.75f,2f,5.5f}[intensity],image->writeFrame(image,frames));
                 checkCancel();
                 report("Encodage MP4…",32);
                 MangaMp4.encode(clip,frames,8,cancelled);
-                return ()->showResult(true);
+                return ()->{ sceneResult=true; showResult(true); };
             }finally{
                 source.recycle();
                 for(File file:frames)file.delete();
@@ -163,6 +172,8 @@ public final class MangaActivity extends AppCompatActivity {
             else generate();
         });
         demo();
+        if(state!=null)intensity=state.getInt("intensity",1);
+        sceneResult=state!=null && state.getBoolean("sceneResult");
         if (state != null && state.getBoolean("result") && clip.length() > 0) showResult(true);
     }
 
@@ -177,6 +188,9 @@ public final class MangaActivity extends AppCompatActivity {
 
     private void showResult(boolean ready) {
         showingResult = ready;
+        android.widget.TextView fmt=findViewById(R.id.mangaFormat);
+        if(ready && sceneResult)fmt.setText("MobileI2V · 17 images · MP4 512 × 512 · 8 images/s · Sans son");
+        else fmt.setText(R.string.manga_local);
         findViewById(R.id.mangaEditor).setVisibility(ready ? View.GONE : View.VISIBLE);
         findViewById(R.id.mangaResult).setVisibility(ready ? View.VISIBLE : View.GONE);
         action.setText(ready ? R.string.manga_save : R.string.manga_render);
@@ -299,7 +313,7 @@ public final class MangaActivity extends AppCompatActivity {
                 checkCancel();
                 report("Encodage MP4…", count);
                 MangaMp4.encode(clip,frames,MangaPoses.FPS,cancelled);
-                return () -> showResult(true);
+                return () -> { sceneResult=false; showResult(true); };
             } finally {
                 source.recycle();
                 for (File file : frames) file.delete();
@@ -372,6 +386,8 @@ public final class MangaActivity extends AppCompatActivity {
         super.onSaveInstanceState(state);
         state.putString("shot", directory.getName().substring(6));
         state.putBoolean("result", showingResult);
+        state.putBoolean("sceneResult",sceneResult);
+        state.putInt("intensity",intensity);
     }
 
     @Override protected void onPause() {

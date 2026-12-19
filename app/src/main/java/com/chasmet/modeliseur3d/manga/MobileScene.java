@@ -108,7 +108,7 @@ final class MobileScene {
         if(Float.isNaN(a)||Float.isInfinite(a))throw new IOException("Rendu invalide.");
         return Math.max(0,Math.min(255,Math.round((a+1)*127.5f)));
     }
-    void render(Bitmap source,Frame frame) throws Exception {
+    void render(Bitmap source,float strength,Frame frame) throws Exception {
         check();
         if(!ready())throw new IOException("Installe d’abord le modèle.");
         OrtEnvironment env=OrtEnvironment.getEnvironment();
@@ -127,7 +127,7 @@ final class MobileScene {
         Random random=new Random();
         for(int j=0;j<z.length;j++)z[j]=(float)random.nextGaussian();
         for(int c=0;c<128;c++)System.arraycopy(ref,c*L,z,c*3*L,L);
-        try(OrtSession m=open("motion",env);OnnxTensor flow=tensor(env,new float[]{2},1)){
+        try(OrtSession m=open("motion",env);OnnxTensor flow=tensor(env,new float[]{strength},1)){
             for(int i=0;i<30;i++){
                 check();progress.update("Mouvement · "+(i+1)+"/30",i+1);
                 float t=sigma(i),dt=sigma(i+1)-t;

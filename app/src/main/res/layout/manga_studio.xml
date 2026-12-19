@@ -74,7 +74,7 @@
                 </LinearLayout>
             </LinearLayout>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/manga_local" android:gravity="center" android:textColor="#365567"
+                android:id="@+id/mangaFormat" android:text="@string/manga_local" android:gravity="center" android:textColor="#365567"
                 android:textSize="13sp" android:layout_marginTop="14dp"/>
             <Button android:id="@+id/mangaCredit" android:layout_width="match_parent" android:layout_height="wrap_content"
                 style="@style/MangaButton" android:background="?attr/selectableItemBackground" android:layout_marginTop="10dp"
