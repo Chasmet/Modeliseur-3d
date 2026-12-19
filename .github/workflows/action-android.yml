@@ -119,7 +119,7 @@ jobs:
           adb shell cat /proc/meminfo |head
           while read -r model url; do
             curl -fsSL --retry 4 "$url" | adb shell -T "run-as $app tee no_backup/action-v1/$model >/dev/null"
-            adb shell run-as "$app" sha256sum no_backup/action-v1/$model
+            adb shell -n run-as "$app" sha256sum no_backup/action-v1/$model
           done <<'MODELS'
           wan.gguf https://huggingface.co/Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF/resolve/3e8fe5537b1200654868aa24ea8d0f4012fb3a1e/FastWan2.2-TI2V-5B-q6_k.gguf
           text.gguf https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q3_K_S.gguf

@@ -31,7 +31,8 @@ public final class MangaDeviceTest {
         assertNotNull(a.findViewById(R.id.mangaScene));
         AtomicBoolean stop=new AtomicBoolean();
         SyncAction engine=new SyncAction(ctx,stop,(s,n)->Log.i("MangaTest",s));
-        assertTrue(engine.supported());assertTrue(engine.models.ready());
+        assertTrue("Executable absent",engine.supported());
+        assertTrue("Modeles incomplets",engine.models.ready());
         Bitmap demo=BitmapFactory.decodeResource(ctx.getResources(),R.drawable.manga_demo);
         java.util.List<File> frames=new java.util.ArrayList<>();
         engine.render(d,demo,"The warrior jumps back and raises his arms.",b->{
