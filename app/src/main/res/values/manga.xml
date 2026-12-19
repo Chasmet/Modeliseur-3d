@@ -1,0 +1,51 @@
+<resources>
+    <string name="manga_title">Sync animation manga</string>
+    <string name="manga_title_desc">Anime un portrait et exporte ta scène en MP4.</string>
+    <string name="manga_back">Retour au studio</string>
+    <string name="manga_import">Importer une image</string>
+    <string name="manga_demo_label">Démo</string>
+    <string name="manga_help">Choisis un personnage de face, yeux ouverts. Glisse et zoome pour placer le visage dans l’ovale.</string>
+    <string name="manga_portrait">Cadrage du portrait manga</string>
+    <string name="manga_reset">Recentrer</string>
+    <string name="manga_reduce">Réduire le portrait</string>
+    <string name="manga_enlarge">Agrandir le portrait</string>
+    <string name="manga_pose">Mouvement</string>
+    <string name="manga_length">Durée</string>
+    <string name="manga_bg">Fond</string>
+    <string name="manga_render">Créer l’animation</string>
+    <string name="manga_save">Enregistrer le MP4</string>
+    <string name="manga_edit">Modifier l’animation</string>
+    <string name="manga_local">Rendu sur le téléphone · 512 × 512 · 12 images/s · Sans son</string>
+    <string name="manga_credit">THA3 • Pramook Khungurn (2022) • CC BY 4.0\nConversion ONNX par queuerra</string>
+    <string name="manga_cancel">Annuler</string>
+    <string name="manga_ready">Aperçu en boucle</string>
+    <string name="manga_pause">Pause</string>
+    <string name="manga_resume">Lire</string>
+    <string-array name="manga_moves">
+        <item>Regard de côté</item><item>Sourire</item><item>Surprise</item>
+        <item>Cri de défi</item><item>Parole muette</item>
+    </string-array>
+    <string-array name="manga_seconds">
+        <item>2 s</item><item>3 s</item><item>4 s</item>
+    </string-array>
+    <string-array name="manga_colors">
+        <item>Azur</item><item>Nuit</item><item>Pêche</item><item>Blanc</item>
+    </string-array>
+    <style name="MangaButton" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#10283D</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:background">@drawable/bg_manga_button</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+    </style>
+    <style name="MangaLabel" parent="TextAppearance.AppCompat.Body1">
+        <item name="android:textColor">#18384B</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+</resources>

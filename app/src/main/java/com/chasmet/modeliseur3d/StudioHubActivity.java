@@ -9,7 +9,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.chasmet.modeliseur3d.update.UpdateManager;
 import java.io.File;
 
-/** Two local entry points. Creating a scene retains the previous home and its tab state. */
+/** Local entry points. Creating a scene retains the previous home and its tab state. */
 public final class StudioHubActivity extends AppCompatActivity {
     private final SharedPreferences.OnSharedPreferenceChangeListener updates = (prefs, key) -> {
         if ("pending".equals(key) && !isDestroyed() && !isFinishing()) renderUpdate();
@@ -25,6 +25,8 @@ public final class StudioHubActivity extends AppCompatActivity {
                 startActivity(new Intent(this, HomeActivity.class)));
         findViewById(R.id.hubAnimate).setOnClickListener(v ->
                 startActivity(new Intent(this, AnimationStudioActivity.class)));
+        findViewById(R.id.hubManga).setOnClickListener(v ->
+                startActivity(new Intent(this, com.chasmet.modeliseur3d.manga.MangaActivity.class)));
         findViewById(R.id.hubCompress).setOnClickListener(v ->
                 startActivity(new Intent(this, CompressionActivity.class)));
         findViewById(R.id.hubSettings).setOnClickListener(v ->

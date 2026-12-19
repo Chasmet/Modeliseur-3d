@@ -1,0 +1,291 @@
+package com.chasmet.modeliseur3d.manga;
+
+import android.app.ActivityManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.Toast;
+import android.widget.VideoView;
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import com.chasmet.modeliseur3d.R;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Isolated, single-shot portrait studio. It never writes to the 3D workshop or its history. */
+public final class MangaActivity extends AppCompatActivity {
+    private static final int[] COLORS = {0xffe7eefa,0xff15243b,0xffffdfc9,0xffffffff};
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean cancelled = new AtomicBoolean();
+    private final ActivityResultLauncher<String[]> choose = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), this::importPortrait);
+    private final ActivityResultLauncher<String> save = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("video/mp4"), this::copyVideo);
+    private PortraitFrame portrait;
+    private Button action, playback;
+    private VideoView preview;
+    private AlertDialog progress;
+    private ProgressBar meter;
+    private File directory, clip;
+    private boolean showingResult, paused;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setContentView(R.layout.manga_studio);
+        String session = state == null ? null : state.getString("shot");
+        if (session == null || !session.matches("[a-f0-9-]{36}")) session = UUID.randomUUID().toString();
+        directory = new File(getCacheDir(), "manga-" + session);
+        clip = new File(directory, "shot.mp4");
+        portrait = findViewById(R.id.mangaPortrait);
+        action = findViewById(R.id.mangaGenerate);
+        playback = findViewById(R.id.mangaPlayback);
+        preview = findViewById(R.id.mangaPreview);
+        preview.setOnPreparedListener(player -> {
+            player.setLooping(true);
+            if (!paused && showingResult) preview.start();
+        });
+        preview.setOnErrorListener((player, what, extra) -> {
+            message("Aperçu indisponible. Tu peux toujours enregistrer le MP4.");
+            return true;
+        });
+        findViewById(R.id.mangaBack).setOnClickListener(v -> back());
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() { back(); }
+        });
+        findViewById(R.id.mangaImport).setOnClickListener(v ->
+                choose.launch(new String[]{"image/png","image/jpeg","image/webp"}));
+        findViewById(R.id.mangaDemo).setOnClickListener(v -> demo());
+        findViewById(R.id.mangaMinus).setOnClickListener(v -> portrait.zoom(.85f));
+        findViewById(R.id.mangaPlus).setOnClickListener(v -> portrait.zoom(1/.85f));
+        findViewById(R.id.mangaReset).setOnClickListener(v -> portrait.resetFrame());
+        findViewById(R.id.mangaEdit).setOnClickListener(v -> showResult(false));
+        findViewById(R.id.mangaCredit).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Talking Head Anime 3")
+                .setMessage("Pramook Khungurn, 2022\nhttps://pkhungurn.github.io/talking-head-anime-3/\n\n"
+                        + "Modèle sous licence CC BY 4.0\nhttps://creativecommons.org/licenses/by/4.0/\n\n"
+                        + "Conversion ONNX FP16 par queuerra\nhttps://huggingface.co/queuerra/tha3-onnx\n\n"
+                        + "Compression sans perte et mouvements par Sync 30 Numérique. "
+                        + "Les photos et les calculs restent sur cet appareil.")
+                .setPositiveButton(android.R.string.ok, null).show());
+        playback.setOnClickListener(v -> {
+            paused = !paused;
+            if (paused) preview.pause(); else preview.start();
+            playback.setText(paused ? R.string.manga_resume : R.string.manga_pause);
+        });
+        action.setOnClickListener(v -> {
+            if (showingResult) save.launch("Sync-Manga-" + System.currentTimeMillis() + ".mp4");
+            else generate();
+        });
+        demo();
+        if (state != null && state.getBoolean("result") && clip.length() > 0) showResult(true);
+    }
+
+    private void demo() {
+        portrait.setExample(BitmapFactory.decodeResource(getResources(), R.drawable.manga_demo));
+    }
+
+    private void back() {
+        if (showingResult) showResult(false);
+        else finish();
+    }
+
+    private void showResult(boolean ready) {
+        showingResult = ready;
+        findViewById(R.id.mangaEditor).setVisibility(ready ? View.GONE : View.VISIBLE);
+        findViewById(R.id.mangaResult).setVisibility(ready ? View.VISIBLE : View.GONE);
+        action.setText(ready ? R.string.manga_save : R.string.manga_render);
+        if (ready) {
+            paused = false;
+            playback.setText(R.string.manga_pause);
+            preview.setVideoPath(clip.getAbsolutePath());
+            preview.start();
+        } else preview.stopPlayback();
+        ((ScrollView)findViewById(R.id.mangaScroll)).scrollTo(0,0);
+    }
+
+    private interface Job { Runnable run() throws Exception; }
+
+    private void work(String title, int total, boolean interruptible, Job job) {
+        if (progress != null || isFinishing()) return;
+        cancelled.set(false);
+        meter = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        meter.setIndeterminate(total == 0);
+        meter.setMax(Math.max(1,total));
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(title)
+                .setView(meter).setMessage("Traitement sur ce téléphone…").setCancelable(false);
+        if (interruptible) builder.setNegativeButton(R.string.manga_cancel, null);
+        progress = builder.show();
+        if (interruptible) progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+            cancelled.set(true);
+            v.setEnabled(false);
+            progress.setMessage("Annulation en cours…");
+        });
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        worker.execute(() -> {
+            try {
+                Runnable success = job.run();
+                done(success);
+            } catch (Exception | OutOfMemoryError | LinkageError error) {
+                String reason = error instanceof IOException && error.getMessage() != null
+                        ? error.getMessage() : "Rendu indisponible. Ferme les autres ateliers et réessaie avec un PNG transparent.";
+                done(() -> message(reason));
+            }
+        });
+    }
+
+    private void done(Runnable result) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (progress != null) progress.dismiss();
+            progress = null;
+            if (!cancelled.get()) result.run();
+        });
+    }
+
+    private void report(String text, int index) {
+        runOnUiThread(() -> {
+            if (progress != null && !cancelled.get()) {
+                progress.setMessage(text);
+                meter.setProgress(index);
+            }
+        });
+    }
+
+    private void importPortrait(Uri uri) {
+        if (uri == null) return;
+        work("Préparation du portrait",0,true,() -> {
+            checkMemory();
+            Bitmap loaded = MangaInput.load(getApplicationContext(), uri, cancelled);
+            return () -> portrait.setPortrait(loaded);
+        });
+    }
+
+    private int selection(int id) {
+        return ((Spinner)findViewById(id)).getSelectedItemPosition();
+    }
+
+    private void checkMemory() throws IOException {
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        ActivityManager am = (ActivityManager)getSystemService(ACTIVITY_SERVICE);
+        if (am == null) return;
+        am.getMemoryInfo(info);
+        if (info.lowMemory || (info.availMem > 0 && info.availMem < 950L*1024*1024)) {
+            throw new IOException("Mémoire disponible insuffisante. Ferme les autres applications puis réessaie.");
+        }
+    }
+
+    private void checkCancel() throws InterruptedIOException {
+        if (cancelled.get() || Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+    }
+
+    private void generate() {
+        int count = MangaPoses.FPS*(2 + selection(R.id.mangaDuration));
+        int mode = selection(R.id.mangaMotion);
+        int color = COLORS[selection(R.id.mangaBackground)];
+        Bitmap source = portrait.snapshot();
+        work("Création de l’animation",count,true,() -> {
+            List<File> frames = new ArrayList<>();
+            try {
+                checkMemory();
+                if ((!directory.mkdirs() && !directory.isDirectory()) || directory.getUsableSpace() < 128L*1024*1024) {
+                    throw new IOException("Libère au moins 128 Mo de stockage puis réessaie.");
+                }
+                checkCancel();
+                try (MangaEngine engine = new MangaEngine(getApplicationContext(), source)) {
+                    for (int i=0; i<count; i++) {
+                        checkCancel();
+                        report("Image " + (i+1) + " sur " + count, i);
+                        Bitmap frame = engine.render(MangaPoses.at(mode,i,count),color);
+                        File path = new File(directory, "pose-" + i + ".png");
+                        frames.add(path);
+                        try (OutputStream out = new FileOutputStream(path)) {
+                            if (!frame.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IOException("Écriture de l’image impossible.");
+                        } finally {
+                            frame.recycle();
+                        }
+                    }
+                }
+                checkCancel();
+                report("Encodage MP4…", count);
+                MangaMp4.encode(clip,frames,MangaPoses.FPS,cancelled);
+                return () -> showResult(true);
+            } finally {
+                source.recycle();
+                for (File file : frames) file.delete();
+            }
+        });
+    }
+
+    private void copyVideo(Uri uri) {
+        if (uri == null) return;
+        work("Enregistrement du MP4",0,false,() -> {
+            if (clip.length() == 0) throw new IOException("Aperçu expiré. Relance le rendu.");
+            try (FileInputStream in = new FileInputStream(clip);
+                 OutputStream out = getContentResolver().openOutputStream(uri,"wt")) {
+                if (out == null) throw new IOException("Emplacement non accessible.");
+                byte[] buffer = new byte[65536];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer,0,n);
+            }
+            return () -> message("MP4 enregistré.");
+        });
+    }
+
+    private void message(String text) {
+        Toast.makeText(this,text,Toast.LENGTH_LONG).show();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("shot", directory.getName().substring(6));
+        state.putBoolean("result", showingResult);
+    }
+
+    @Override protected void onPause() {
+        if (showingResult) preview.pause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (showingResult && !paused) preview.start();
+    }
+
+    @Override protected void onDestroy() {
+        cancelled.set(true);
+        if (progress != null) progress.dismiss();
+        progress = null;
+        preview.stopPlayback();
+        if (isFinishing()) {
+            File dir = directory;
+            worker.execute(() -> {
+                File[] files = dir.listFiles();
+                if (files != null) for (File f : files) f.delete();
+                dir.delete();
+            });
+        }
+        worker.shutdown();
+        super.onDestroy();
+    }
+}
