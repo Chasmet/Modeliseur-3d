@@ -1,0 +1,29 @@
+name: Test du moteur manga sur CPU
+on:
+  push:
+    branches: [work/sync-manga-628]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tools/offline-models/requirements.txt
+      - name: Vérifier le contrat et les opérations ONNX du portrait
+        run: |
+          python - <<'PY'
+          import hashlib,urllib.request,onnx,onnxruntime as ort,numpy as np
+          url='https://huggingface.co/queuerra/tha3-onnx/resolve/main/tha3-tensorrt-fp16.onnx'
+          buf=urllib.request.urlopen(url,timeout=60).read()
+          assert hashlib.sha256(buf).hexdigest()=='a739183e044cb6b5f103143603ed6c93d6d0dd02c4df982c380476e3892a787e'
+          model=onnx.load_from_string(buf)
+          print(model.ir_version,model.opset_import,model.graph.input,model.graph.output)
+          print(set(n.op_type for n in model.graph.node))
+          s=ort.InferenceSession(buf,providers=['CPUExecutionProvider'])
+          print([str(i) for i in s.get_inputs()])
+          PY
