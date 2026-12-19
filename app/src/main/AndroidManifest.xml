@@ -24,7 +24,7 @@
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Sync 3D · Modéliseur 3D V6.27.0"
+        android:label="Sync 3D · Modéliseur 3D V6.28.0"
         android:supportsRtl="true"
         android:theme="@style/Theme.Modeliseur3D">
 
@@ -56,6 +56,9 @@
 
         <activity
             android:name=".HomeActivity" android:screenOrientation="portrait" android:exported="false" />
+        <activity android:name=".manga.MangaActivity" android:exported="false"
+            android:label="@string/manga_title" android:screenOrientation="portrait"
+            android:theme="@style/Theme.Modeliseur3D.Offline" />
         <activity android:name=".AnimationStudioActivity" android:exported="false"
             android:theme="@style/Theme.Modeliseur3D.Offline"
             android:configChanges="orientation|screenSize|keyboardHidden" />

@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 21
         targetSdk 34
-        versionCode 91
-        versionName '6.27.0'
+        versionCode 92
+        versionName '6.28.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -196,6 +196,16 @@ if (tripoSourceCheckOnly) {
         }) throw new GradleException('tripoSourceCheckOnly vérifie seulement les sources : un APK sans les modèles serait incomplet.')
     }
 }
+// The generated asset stays in the build directory, outside the user's projects.
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('manga-assets'))
+tasks.register('prepareMangaModel', Exec) {
+    workingDir rootProject.projectDir
+    def output = layout.buildDirectory.file('manga-assets/manga/tha3.bin').get().asFile
+    commandLine 'python3', 'tools/offline-models/fetch_manga.py', output.absolutePath
+    inputs.file(rootProject.file('tools/offline-models/fetch_manga.py'))
+    outputs.file(output)
+    outputs.upToDateWhen { false }
+}
 tasks.named('preBuild').configure {
     if (!tripoSourceCheckOnly) {
         dependsOn tasks.named('downloadOfflineTripoSRModels')
@@ -204,6 +214,7 @@ tasks.named('preBuild').configure {
         dependsOn tasks.named('downloadAnimeSegmentationModel')
         dependsOn tasks.named('downloadOfflineDepthModel')
         dependsOn tasks.named('prepareOfflineFaceModel')
+        dependsOn tasks.named('prepareMangaModel')
     }
 }
 
