@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qa-manga-api34
+  group: qa-manga-full
   cancel-in-progress: true
 jobs:
   emulator:
@@ -61,7 +61,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "emulator" "platform-tools" "$IMAGE"
           avdmanager create avd --force --name manga --package "$IMAGE" --device pixel_5 <<< no
-          emulator -avd manga -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 4096 -cores 2 -camera-back none -camera-front none >evidence/emulator.log 2>&1 &
+          emulator -avd manga -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4800 -cores 2 -camera-back none -camera-front none >evidence/emulator.log 2>&1 &
           trap 'adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -100 evidence/emulator.log; exit 1; }
           adb shell input keyevent 82
@@ -71,9 +71,10 @@ jobs:
           app=com.chasmet.modeliseur3d
           timeout 480 adb shell am instrument -w -e class "$app.manga.MangaDeviceTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/instrument.txt || true
           adb logcat -d -s 'AndroidRuntime:E' 'TestRunner:V' 'MangaTest:I' 'MediaCodec:W' 'onnxruntime:W' > evidence/test.log
-          for f in hub.png manga.png frame0.png frame1.png loop.mp4; do
+          for f in hub.png manga.png preview.png frame0.png frame1.png loop.mp4; do
             adb exec-out run-as "$app" cat "cache/qa-manga/$f" >"evidence/$f" || true
           done
+          grep -F 'MangaTest' evidence/test.log || true
           grep -Fq 'OK (1 test)' evidence/instrument.txt || { tail -150 evidence/test.log; exit 1; }
       - name: Conserver les preuves du test, sans APK
         uses: actions/upload-artifact@v4

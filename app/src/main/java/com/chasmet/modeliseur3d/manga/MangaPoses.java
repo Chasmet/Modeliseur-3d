@@ -57,7 +57,7 @@ final class MangaPoses {
                 int[] vowels = {26,27,30,28,29,26,30,27,26,28,30,27,29,26,28,30};
                 for (int i=0; i<vowels.length; i++) {
                     double when = .17 + i*.247;
-                    if (when < count/(double)FPS-.10) {
+                    if (when < count/(double)FPS-.16) {
                         p[vowels[i]] += (.63f+(i%3)*.14f)*pulse(beat,when,.14,.16);
                     }
                 }

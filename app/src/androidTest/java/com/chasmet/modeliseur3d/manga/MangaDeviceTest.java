@@ -46,6 +46,28 @@ public final class MangaDeviceTest {
                 assertNotNull(editor.findViewById(R.id.mangaGenerate));
                 screenshot(inst, dir, "manga.png");
                 render(context, dir);
+                // Then exercise the real editor, including preview and going back.
+                View generate = editor.findViewById(R.id.mangaGenerate);
+                View panel = editor.findViewById(R.id.mangaResult);
+                inst.runOnMainSync(() -> assertTrue(generate.performClick()));
+                long until = SystemClock.elapsedRealtime() + 330000;
+                AtomicBoolean ready = new AtomicBoolean();
+                while (SystemClock.elapsedRealtime() < until && !ready.get()) {
+                    SystemClock.sleep(1200);
+                    inst.runOnMainSync(() -> ready.set(panel.isShown()));
+                }
+                assertTrue("No preview after rendering",ready.get());
+                android.widget.VideoView video = editor.findViewById(R.id.mangaPreview);
+                screenshot(inst,dir,"preview.png");
+                inst.runOnMainSync(() -> {
+                    assertTrue(video.getWidth()>0 && video.getHeight()>0);
+                    assertTrue("Preview does not play",video.isPlaying());
+                    assertTrue("clip duration " + video.getDuration(), video.getDuration() >= 1900);
+                    assertTrue(editor.findViewById(R.id.mangaPlayback).performClick());
+                    assertTrue(editor.findViewById(R.id.mangaEdit).performClick());
+                    assertFalse(panel.isShown());
+                });
+                Log.i("MangaTest","Complete editor to MP4 to editor passed");
             } finally {
                 inst.runOnMainSync(editor::finish);
             }

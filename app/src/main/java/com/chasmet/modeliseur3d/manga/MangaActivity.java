@@ -35,7 +35,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Isolated, single-shot portrait studio. It never writes to the 3D workshop or its history. */
 public final class MangaActivity extends AppCompatActivity {
     private static final int[] COLORS = {0xffe7eefa,0xff15243b,0xffffdfc9,0xffffffff};
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // No overlapping neural sessions, including when Android replaces this activity.
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final ActivityResultLauncher<String[]> choose = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), this::importPortrait);
@@ -60,6 +61,15 @@ public final class MangaActivity extends AppCompatActivity {
         action = findViewById(R.id.mangaGenerate);
         playback = findViewById(R.id.mangaPlayback);
         preview = findViewById(R.id.mangaPreview);
+        // VideoView inside a ScrollView can otherwise start with a zero-height surface.
+        preview.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            int side = r - l;
+            if (side > 0 && v.getLayoutParams().height != side) {
+                android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+                lp.height = side;
+                v.setLayoutParams(lp);
+            }
+        });
         preview.setOnPreparedListener(player -> {
             player.setLooping(true);
             if (!paused && showingResult) preview.start();
@@ -135,13 +145,16 @@ public final class MangaActivity extends AppCompatActivity {
                 .setView(meter).setMessage("Traitement sur ce téléphone…").setCancelable(false);
         if (interruptible) builder.setNegativeButton(R.string.manga_cancel, null);
         progress = builder.show();
+        if (progress.getWindow() != null) {
+            progress.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         if (interruptible) progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
             cancelled.set(true);
             v.setEnabled(false);
             progress.setMessage("Annulation en cours…");
         });
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        worker.execute(() -> {
+        WORKER.execute(() -> {
             try {
                 Runnable success = job.run();
                 done(success);
@@ -175,6 +188,7 @@ public final class MangaActivity extends AppCompatActivity {
     private void importPortrait(Uri uri) {
         if (uri == null) return;
         work("Préparation du portrait",0,true,() -> {
+            checkCancel();
             checkMemory();
             Bitmap loaded = MangaInput.load(getApplicationContext(), uri, cancelled);
             return () -> portrait.setPortrait(loaded);
@@ -207,6 +221,7 @@ public final class MangaActivity extends AppCompatActivity {
         work("Création de l’animation",count,true,() -> {
             List<File> frames = new ArrayList<>();
             try {
+                checkCancel();
                 checkMemory();
                 if ((!directory.mkdirs() && !directory.isDirectory()) || directory.getUsableSpace() < 128L*1024*1024) {
                     throw new IOException("Libère au moins 128 Mo de stockage puis réessaie.");
@@ -279,13 +294,12 @@ public final class MangaActivity extends AppCompatActivity {
         preview.stopPlayback();
         if (isFinishing()) {
             File dir = directory;
-            worker.execute(() -> {
+            WORKER.execute(() -> {
                 File[] files = dir.listFiles();
                 if (files != null) for (File f : files) f.delete();
                 dir.delete();
             });
         }
-        worker.shutdown();
         super.onDestroy();
     }
 }
