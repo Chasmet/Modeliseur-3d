@@ -53,6 +53,80 @@ public final class MangaActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> chooseScene = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), this::animateScene);
 
+        private final ActivityResultLauncher<String[]> chooseAction = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),this::actionPrompt);
+    private boolean actionResult;
+    private SyncAction actionEngine(){return new SyncAction(this,cancelled,this::report);}
+    private void actionMenu(){
+        SyncAction engine=actionEngine();
+        if(!engine.supported()){
+            message("Sync Action nécessite Android 9 ou supérieur et le moteur 64 bits.");
+            return;
+        }
+        boolean ready=engine.models.ready();
+        new AlertDialog.Builder(this).setTitle("Sync Action · Bêta")
+            .setMessage("Anime une image carrée avec une consigne. Clip de 33 images, environ 2 secondes. Laisse l’atelier ouvert. Le calcul demande beaucoup de mémoire et peut durer plusieurs minutes.\n\n"
+                +(ready?"Modèles installés. Calcul hors ligne.":"Installation unique de 7,1 Go via Hugging Face et GitHub. Wi-Fi conseillé. Prévois 8 Go libres. Ni ton image ni ta consigne ne sont envoyées."))
+            .setPositiveButton(ready?"Choisir une image":"Installer les modèles",(d,w)->{
+                if(ready) chooseAction.launch(new String[]{"image/png","image/jpeg","image/webp"});
+                else work("Installation de Sync Action",300,true,()->{
+                    try{engine.models.install();}
+                    catch(java.net.UnknownHostException|java.net.SocketTimeoutException e){
+                        throw new IOException("Connexion interrompue. Relance l’installation en Wi-Fi.");
+                    }
+                    return this::actionMenu;
+                });
+            }).setNegativeButton("Fermer",null)
+            .setNeutralButton("Gérer",(d,w)->new AlertDialog.Builder(this)
+                .setTitle("Sync Action · Crédits")
+                .setMessage("Wan 2.2 · FastVideo FastWan 5B · Green-Sky · UMT5 city96 · TAEHV madebyollin · stable-diffusion.cpp et ggml.\n\nSupprimer les fichiers de ce moteur conserve les autres modèles et tes vidéos.")
+                .setPositiveButton("Effacer les modèles",(a,v)->work("Suppression",0,false,()->{
+                    engine.models.remove();return ()->message("Modèles de Sync Action supprimés.");
+                })).setNegativeButton("Retour",(a,v)->actionMenu()).show()).show();
+    }
+    private void actionPrompt(Uri uri){
+        if(uri==null)return;
+        String[] moves={"Coup d’épée","Esquive","Course","Énergie","Personnaliser"};
+        String[] texts={
+            "The fighter swings the sword down with both hands. A blue arc of light follows the blade. Keep the whole warrior in frame.",
+            "The fighter ducks under a fast attack, steps to the side and counterattacks. Wide shot.",
+            "The hero runs forward, hair and clothes blowing in the wind. Camera tracks the sprint.",
+            "The fighter raises both hands and releases a blazing sphere of fire. Sparks light up the landscape.",""};
+        new AlertDialog.Builder(this).setTitle("Sync Action · Mouvement")
+            .setItems(moves,(dialog,index)->{
+                android.widget.EditText edit=new android.widget.EditText(this);
+                edit.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(480)});
+                edit.setHint("Décris le mouvement souhaité");
+                edit.setText(texts[index]);edit.setMinLines(3);edit.setMaxLines(6);
+                new AlertDialog.Builder(this).setTitle(moves[index]).setView(edit)
+                    .setMessage("Tu peux adapter la consigne. L’anglais est conseillé.")
+                    .setPositiveButton("Animer",(d,w)->{
+                        String prompt=edit.getText().toString().trim();
+                        if(prompt.isEmpty()){message("Ajoute une consigne.");actionPrompt(uri);}
+                        else animateAction(uri,prompt);
+                    }).setNegativeButton("Retour",(d,w)->actionPrompt(uri)).show();
+            }).setNegativeButton("Fermer",null).show();
+    }
+    private void animateAction(Uri uri,String prompt){
+        work("Sync Action",35,true,()->{
+            ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
+            ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(info);
+            if(info.lowMemory||info.totalMem<8000000000L||info.availMem<5000000000L)
+                throw new IOException("Mémoire insuffisante. Ferme les autres applications. Sync Action demande au moins 5 Go disponibles et peut en utiliser davantage.");
+            if((!directory.mkdirs()&&!directory.isDirectory())||directory.getUsableSpace()<250000000L)
+                throw new IOException("Libère au moins 250 Mo.");
+            Bitmap source=MangaInput.whole(getApplicationContext(),uri,cancelled);
+            List<File> frames=new ArrayList<>();
+            try{
+                actionEngine().render(directory,source,prompt,image->writeFrame(image,frames));
+                checkCancel();
+                report("Encodage MP4…",35);
+                MangaMp4.encode(clip,frames,16,cancelled);
+                return ()->{sceneResult=false;actionResult=true;showResult(true);};
+            }finally{ source.recycle(); for(File f:frames)f.delete(); }
+        });
+    }
+
     private int intensity=1;
 
     private MobileScene sceneEngine(){
@@ -62,7 +136,7 @@ public final class MangaActivity extends AppCompatActivity {
     private void sceneMenu(){
         MobileScene engine=sceneEngine();
         boolean ready=engine.ready();
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Scène entière · MobileI2V")
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Sync Scène")
             .setMessage("Choisis une image, de préférence carrée, avec son décor. Le moteur imagine la suite sur 17 images en 384 × 384. Les gestes sont libres et le résultat peut varier. Le calcul peut durer plusieurs minutes.\n\n"
                 +(ready?"Modèles installés. Calcul hors ligne sur ce téléphone.":"Installe les modèles une fois via Wi-Fi (2,75 Go depuis Hugging Face). Prévois 3 Go libres. Aucune image envoyée.")
                 +"\n\nMobileI2V · HUST Vision Lab. Codec LTX-Video · Lightricks, licence spécifique.")
@@ -72,7 +146,7 @@ public final class MangaActivity extends AppCompatActivity {
                         intensity=index;
                         chooseScene.launch(new String[]{"image/png","image/jpeg","image/webp"});
                     }).setNegativeButton("Retour",(dialog,index)->sceneMenu()).show();
-                else work("Installation de MobileI2V",200,true,()->{
+                else work("Installation de Sync Scène",200,true,()->{
                     try { engine.install(); }
                     catch (java.net.UnknownHostException | java.net.SocketTimeoutException e) {
                         throw new IOException("Connexion interrompue. Relance l’installation en Wi-Fi.");
@@ -96,7 +170,7 @@ public final class MangaActivity extends AppCompatActivity {
             ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
             ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(info);
             if(info.lowMemory||info.availMem<2600000000L||android.os.Build.VERSION.SDK_INT<23||!android.os.Process.is64Bit())
-                throw new IOException("MobileI2V nécessite Android 64 bits et 2,6 Go de mémoire disponible. Ferme les autres applications.");
+                throw new IOException("Sync Scène nécessite Android 64 bits et 2,6 Go de mémoire disponible. Ferme les autres applications.");
             if((!directory.mkdirs()&&!directory.isDirectory())||directory.getUsableSpace()<180000000L)
                 throw new IOException("Libère au moins 180 Mo.");
             Bitmap source=MangaInput.whole(getApplicationContext(),uri,cancelled);
@@ -106,7 +180,7 @@ public final class MangaActivity extends AppCompatActivity {
                 checkCancel();
                 report("Encodage MP4…",32);
                 MangaMp4.encode(clip,frames,8,cancelled);
-                return ()->{ sceneResult=true; showResult(true); };
+                return ()->{ sceneResult=true; actionResult=false; showResult(true); };
             }finally{
                 source.recycle();
                 for(File file:frames)file.delete();
@@ -117,6 +191,12 @@ public final class MangaActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.manga_studio);
+        findViewById(R.id.mangaAction).setOnClickListener(v->actionMenu());
+        if(state==null){
+            String requested=getIntent().getStringExtra("engine");
+            if("Sync Scène".equals(requested))sceneMenu();
+            if("Sync Action".equals(requested))actionMenu();
+        }
         findViewById(R.id.mangaScene).setOnClickListener(v->sceneMenu());
         String session = state == null ? null : state.getString("shot");
         if (session == null || !session.matches("[a-f0-9-]{36}")) session = UUID.randomUUID().toString();
@@ -173,6 +253,7 @@ public final class MangaActivity extends AppCompatActivity {
         });
         demo();
         if(state!=null)intensity=state.getInt("intensity",1);
+        actionResult=state!=null && state.getBoolean("actionResult");
         sceneResult=state!=null && state.getBoolean("sceneResult");
         if (state != null && state.getBoolean("result") && clip.length() > 0) showResult(true);
     }
@@ -189,7 +270,8 @@ public final class MangaActivity extends AppCompatActivity {
     private void showResult(boolean ready) {
         showingResult = ready;
         android.widget.TextView fmt=findViewById(R.id.mangaFormat);
-        if(ready && sceneResult)fmt.setText("MobileI2V · 17 images · MP4 512 × 512 · 8 images/s · Sans son");
+        if(ready && actionResult)fmt.setText("Sync Action · 33 images · MP4 512 × 512 · 16 images/s · Sans son");
+        else if(ready && sceneResult)fmt.setText("Sync Scène · 17 images · MP4 512 × 512 · 8 images/s · Sans son");
         else fmt.setText(R.string.manga_local);
         findViewById(R.id.mangaEditor).setVisibility(ready ? View.GONE : View.VISIBLE);
         findViewById(R.id.mangaResult).setVisibility(ready ? View.VISIBLE : View.GONE);
@@ -313,7 +395,7 @@ public final class MangaActivity extends AppCompatActivity {
                 checkCancel();
                 report("Encodage MP4…", count);
                 MangaMp4.encode(clip,frames,MangaPoses.FPS,cancelled);
-                return () -> { sceneResult=false; showResult(true); };
+                return () -> { sceneResult=false; actionResult=false; showResult(true); };
             } finally {
                 source.recycle();
                 for (File file : frames) file.delete();
@@ -387,6 +469,7 @@ public final class MangaActivity extends AppCompatActivity {
         state.putString("shot", directory.getName().substring(6));
         state.putBoolean("result", showingResult);
         state.putBoolean("sceneResult",sceneResult);
+        state.putBoolean("actionResult",actionResult);
         state.putInt("intensity",intensity);
     }
 

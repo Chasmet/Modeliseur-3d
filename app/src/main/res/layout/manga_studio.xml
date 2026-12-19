@@ -16,7 +16,8 @@
             android:orientation="vertical" android:padding="16dp">
             <LinearLayout android:id="@+id/mangaEditor" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:orientation="vertical">
-                <Button android:id="@+id/mangaScene" style="@style/MangaButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:background="@drawable/bg_manga_card" android:text="Animer une scène · MobileI2V (bêta)"/>
+                <Button android:id="@+id/mangaScene" style="@style/MangaButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:background="@drawable/bg_manga_card" android:text="Sync Scène · Mouvement automatique"/>
+                <Button android:id="@+id/mangaAction" style="@style/MangaButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:background="@drawable/bg_manga_button" android:text="Sync Action · Image et consigne"/>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
                     <Button android:id="@+id/mangaImport" style="@style/MangaButton" android:layout_width="0dp"
                         android:layout_weight="1" android:layout_height="wrap_content"
