@@ -9,7 +9,7 @@ Reprendre les URL épinglées et les SHA-256 de MobileScene.java. Enregistrer hy
 python export.py motion
 python export.py vae
 python fix.py
-for file in *.onnx; do gzip -9nc "$file" > "$file.gz"; done
+for file in *.onnx; do gzip -9nc "$file" > "$file.pack"; done
 ```
 
 Placer les trois graphes compressés sous app/src/main/assets/mobilei2v. Le port conserve la première tranche latente et applique 30 pas Euler avec décalage 3. Le format carré impose une grille 12 × 12. La moyenne du VAE remplace le tirage aléatoire du portrait initial. Les blocs hybrides du fichier fourni ne consomment pas de conditionnement textuel. Le mouvement reste aléatoire. La sortie native est de 17 images 384 × 384. Vérifier sur Android sans réseau après installation des poids, y compris le MP4 et la suppression du modèle.

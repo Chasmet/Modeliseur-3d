@@ -87,7 +87,7 @@ final class MobileScene {
     }
     private OrtSession open(String id,OrtEnvironment env) throws Exception {
         File f=new File(folder,id+".onnx");
-        try(InputStream in=new GZIPInputStream(context.getAssets().open("mobilei2v/"+id+".onnx.gz"));
+        try(InputStream in=new GZIPInputStream(context.getAssets().open("mobilei2v/"+id+".onnx.pack"));
             OutputStream out=new FileOutputStream(f)){
             byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
         }
