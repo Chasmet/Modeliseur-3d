@@ -52,6 +52,8 @@ public class StudioNavigationTest {
             assertEquals("Sync 3D",hub.getString(R.string.app_name));
             assertEquals("Sync Atelier",hub.getString(R.string.hub_creator));
             assertEquals("Sync Motion",hub.getString(R.string.hub_animator));
+            assertEquals("Sync animation manga",hub.getString(R.string.manga_title));
+            assertEquals(hub.findViewById(R.id.hubAnimate).getParent(),hub.findViewById(R.id.hubManga).getParent());
             assertNotNull(((TextView)hub.findViewById(R.id.hubSettings)).getCompoundDrawablesRelative()[0]);
             for(String file:new String[]{"models/TripoSR-NOTICE.txt","models/TripoSR-LICENSE.txt",
                     "models/FaceMesh-NOTICE.txt","models/FaceMesh-LICENSE.txt","THIRD_PARTY_NOTICES.txt",
@@ -98,13 +100,34 @@ public class StudioNavigationTest {
     @Test public void twoSeparateWorkshopsKeepOriginalHomeAndSettings(){
         try(var controller=Robolectric.buildActivity(StudioHubActivity.class).setup()){
             var hub=controller.get();
-            int[] ids={R.id.hubCreate,R.id.hubAnimate,R.id.hubSettings};
-            Class<?>[] classes={HomeActivity.class,AnimationStudioActivity.class,SettingsActivity.class};
+            int[] ids={R.id.hubCreate,R.id.hubAnimate,R.id.hubSettings,R.id.hubCompress,R.id.hubManga};
+            Class<?>[] classes={HomeActivity.class,AnimationStudioActivity.class,SettingsActivity.class,
+                    CompressionActivity.class,com.chasmet.modeliseur3d.manga.MangaActivity.class};
             for(int i=0;i<ids.length;i++){
                 assertTrue(hub.findViewById(ids[i]).performClick());
                 assertEquals(classes[i].getName(),shadowOf(hub).getNextStartedActivity().getComponent().getClassName());
             }
             assertEquals(View.GONE,hub.findViewById(R.id.hubRecent).getVisibility());
+        }
+    }
+
+    @Test public void hubReflectsNewReleasesWhileVisibleAndHidesInstalledOnes() throws Exception {
+        var app=RuntimeEnvironment.getApplication();
+        var installed=shadowOf(app.getPackageManager()).getInternalMutablePackageInfo(app.getPackageName());
+        installed.versionName="6.23.0";
+        var prefs=UpdateManager.prefs(app);
+        prefs.edit().remove("pending").commit();
+        try(var controller=Robolectric.buildActivity(StudioHubActivity.class).setup()){
+            var hub=controller.get();
+            TextView label=hub.findViewById(R.id.hubSettings);
+            assertEquals(hub.getString(R.string.hub_settings),label.getText().toString());
+            prefs.edit().putString("pending","6.24.0").commit();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(hub.getString(R.string.hub_update,"6.24.0"),label.getText().toString());
+            controller.pause();
+            installed.versionName="6.24.0";
+            controller.resume();
+            assertEquals(hub.getString(R.string.hub_settings),label.getText().toString());
         }
     }
 
