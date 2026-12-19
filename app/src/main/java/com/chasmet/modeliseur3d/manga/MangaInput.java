@@ -21,7 +21,7 @@ final class MangaInput {
         return in;
     }
 
-    static Bitmap load(Context context, Uri uri, AtomicBoolean cancel) throws Exception {
+    static Bitmap whole(Context context, Uri uri, AtomicBoolean cancel) throws Exception {
         ContentResolver resolver = context.getContentResolver();
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inJustDecodeBounds = true;
@@ -53,6 +53,11 @@ final class MangaInput {
             raw = oriented;
         }
         if (cancel.get()) throw new InterruptedIOException();
+        return raw;
+    }
+
+    static Bitmap load(Context context, Uri uri, AtomicBoolean cancel) throws Exception {
+        Bitmap raw = whole(context,uri,cancel);
         int w = raw.getWidth(), h = raw.getHeight();
         int[] pixels = new int[w*h];
         raw.getPixels(pixels, 0, w, 0, 0, w, h);
