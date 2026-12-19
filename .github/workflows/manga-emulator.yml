@@ -1,0 +1,130 @@
+name: MobileI2V Android hors ligne
+on:
+  push:
+    branches: [work/mobilei2v-offline-629]
+permissions:
+  contents: read
+concurrency:
+  group: qa-scene-api34
+  cancel-in-progress: true
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      IMAGE: 'system-images;android-34;google_apis;x86_64'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Préparer une variante x86_64 éphémère, limitée au test manga
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('app/build.gradle')
+          s = p.read_text()
+          assert "abiFilters 'arm64-v8a'" in s
+          s = s.replace("abiFilters 'arm64-v8a'", "abiFilters 'x86_64'")
+          # Keep the application and its dependencies. Skip only unrelated asset generation.
+          for task in ('downloadOfflineTripoSRModels', 'buildMobileViewer', 'buildMobileStudio',
+                       'downloadAnimeSegmentationModel', 'downloadOfflineDepthModel', 'prepareOfflineFaceModel'):
+              s = s.replace("dependsOn tasks.named('" + task + "')", "")
+          assert 'prepareMangaModel' in s
+          s += """
+          tasks.named('preBuild').configure { dependsOn tasks.named('prepareMangaModel') }
+          dependencies {
+              androidTestImplementation 'androidx.test:runner:1.6.2'
+              androidTestImplementation 'junit:junit:4.13.2'
+          }
+          """
+          p.write_text(s)
+          PY
+          chmod +x gradlew
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Lancer un émulateur propre et exercer le moteur et le codec
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm || sudo chown "$(id -un)" /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "emulator" "platform-tools" "$IMAGE"
+          # Keep avdmanager and the native emulator on the same explicit directory.
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/manga.avd"
+          ini="$ANDROID_AVD_HOME/manga.ini"
+          avdmanager create avd --force --name manga --package "$IMAGE" --path "$avd" --device pixel_5 <<< no
+          test -s "$avd/config.ini" || { avdmanager list avd; ls -la "$ANDROID_AVD_HOME"; exit 1; }
+          if [[ ! -s "$ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/manga.avd\ntarget=android-34\n' "$avd" > "$ini"
+          fi
+          test -s "$ini"
+          cat "$ini"
+          emulator -list-avds | tee evidence/avds.txt
+          grep -Fxq manga evidence/avds.txt
+          adb start-server
+          emulator -avd manga -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -partition-size 8192 -memory 5120 -cores 2 -camera-back none -camera-front none >evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 5 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
+          deadline=$((SECONDS + 300))
+          while true; do
+            if ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -120 evidence/emulator.log
+              adb devices -l
+              exit 1
+            fi
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q '^1'; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          for x in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$x" 0; done
+          adb install -t app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          app=com.chasmet.modeliseur3d
+          adb shell run-as "$app" mkdir -p no_backup/mobilei2v-v1
+          adb shell df -h /data
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell cmd connectivity airplane-mode enable
+          adb shell cmd connectivity airplane-mode
+          for model in motion ltx; do
+            if [ "$model" = motion ]; then
+              url="https://huggingface.co/hustvl/MobileI2V/resolve/e8988a801eed109a957457e01db2ee0b213ca14e/hybrid_371.pth"
+            else
+              url="https://huggingface.co/Lightricks/LTX-Video/resolve/8984fa25007f376c1a299016d0957a37a2f797bb/vae/diffusion_pytorch_model.safetensors"
+            fi
+            curl -fsSL --retry 3 "$url" -o /tmp/model
+            sha256sum /tmp/model
+            adb exec-in run-as "$app" sh -c "'cat > no_backup/mobilei2v-v1/$model.bin'" < /tmp/model
+            adb shell run-as "$app" ls -l no_backup/mobilei2v-v1
+          done
+          timeout 900 adb shell am instrument -w -e class "$app.manga.MangaDeviceTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/instrument.txt || true
+          adb logcat -d -s 'AndroidRuntime:E' 'TestRunner:V' 'MangaTest:I' 'MediaCodec:W' 'onnxruntime:W' > evidence/test.log
+          for f in frame0.png frame16.png loop.mp4; do
+            adb exec-out run-as "$app" cat "cache/qa-manga/$f" >"evidence/$f" || true
+          done
+          grep -F 'MangaTest' evidence/test.log || true
+          grep -Fq 'OK (1 test)' evidence/instrument.txt || { tail -150 evidence/test.log; exit 1; }
+      - name: Conserver les preuves du test, sans APK
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manga-android14
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: ignore
