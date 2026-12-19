@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 21
         targetSdk 34
-        versionCode 93
-        versionName '6.29.0'
+        versionCode 94
+        versionName '6.30.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -123,11 +123,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    androidResources {
-        noCompress += ['onnx']
-    }
-
     packaging {
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += ['/META-INF/{AL2.0,LGPL2.1}']
         }

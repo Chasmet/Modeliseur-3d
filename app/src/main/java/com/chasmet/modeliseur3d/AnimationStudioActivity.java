@@ -176,7 +176,27 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                     original == null ? null : Uri.parse(original));
         }
         view = new WebView(this);
-        setContentView(view);
+        android.widget.LinearLayout screen = new android.widget.LinearLayout(this);
+        screen.setOrientation(android.widget.LinearLayout.VERTICAL);
+        screen.setBackgroundColor(0xff10283d);
+        android.widget.LinearLayout tools = new android.widget.LinearLayout(this);
+        int dp = Math.round(getResources().getDisplayMetrics().density * 6);
+        tools.setPadding(dp,dp/2,dp,dp/2);
+        for (String engine : new String[]{"Sync Scène","Sync Action"}) {
+            android.widget.Button button = new android.widget.Button(this);
+            button.setText(engine);
+            button.setAllCaps(false);
+            button.setTextColor(0xff10283d);
+            button.setBackgroundResource(engine.equals("Sync Scène")?R.drawable.bg_manga_card:R.drawable.bg_manga_button);
+            button.setOnClickListener(v -> startActivity(new Intent(this,
+                    com.chasmet.modeliseur3d.manga.MangaActivity.class).putExtra("engine",engine)));
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0,-2,1);
+            lp.setMargins(dp,dp/2,dp,dp/2);
+            tools.addView(button,lp);
+        }
+        screen.addView(tools,-1,-2);
+        screen.addView(view,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+        setContentView(screen);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -697,3 +717,4 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         super.onDestroy();
     }
 }
+

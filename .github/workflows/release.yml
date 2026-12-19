@@ -4,7 +4,7 @@ run-name: ${{ github.event.head_commit.message || 'Modéliseur 3D — APK signé
 on:
   push:
     branches: [agent/trellis-third-tab-auto-update]
-    paths: ['tools/offline-models/**', 'tools/android-smoke/**', 'app/**', 'tools/viewer/**', 'gradle/**', '*.gradle', 'gradle.properties', 'gradlew*', 'signing/prepare_ci.py', 'signing/publish_source_snapshot.sh', '.github/workflows/release.yml']
+    paths: ['tools/sync-action/**', 'tools/offline-models/**', 'tools/android-smoke/**', 'app/**', 'tools/viewer/**', 'gradle/**', '*.gradle', 'gradle.properties', 'gradlew*', 'signing/prepare_ci.py', 'signing/publish_source_snapshot.sh', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,7 +14,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  sync-action:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tools/sync-action/build.sh arm64-v8a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-action-arm64
+          path: app/src/main/jniLibs/arm64-v8a/libsyncaction.so
+          if-no-files-found: error
+          retention-days: 2
   build:
+    needs: sync-action
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -212,6 +229,10 @@ jobs:
             validation/java/com/chasmet/modeliseur3d/model/FaceBack25DMesherSelfTest.java
           java -cp build/legacy-tests com.chasmet.modeliseur3d.model.FaceBack25DMesherSelfTest
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: sync-action-arm64
+          path: app/src/main/jniLibs/arm64-v8a
       - name: Compiler avec Gradle
         run: |
           ./gradlew --no-daemon clean testDebugUnitTest lintDebug assembleDebug || {
@@ -226,6 +247,7 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
           ISNET_SHA="6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba"
+          unzip -t "$APK" lib/arm64-v8a/libsyncaction.so
           python3 tools/offline-models/check_apk.py "$APK"
           ls -lh "$APK"
           sha256sum "$APK"
@@ -317,3 +339,4 @@ jobs:
             gh release create "$TAG" "$APK" "$APK.sha256" --target "$SOURCE_COMMIT" --title "Modéliseur 3D $VERSION" --notes-file /tmp/modeliseur-release.md --draft
           fi
           gh release edit "$TAG" --draft=false --latest
+

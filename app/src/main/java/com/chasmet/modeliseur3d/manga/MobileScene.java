@@ -35,56 +35,10 @@ final class MobileScene {
     private void check() throws InterruptedIOException {
         if(cancel.get()) throw new InterruptedIOException();
     }
-    boolean ready(){
-        for(int i=0;i<2;i++) if(new File(folder,files[i]).length()!=lengths[i])return false;
-        return true;
-    }
-    void remove() throws IOException {
-        File[] list=folder.listFiles();
-        if(list!=null)for(File f:list) if(!f.delete())throw new IOException("Suppression incomplète.");
-    }
-    void install() throws Exception {
-        if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("Stockage indisponible.");
-        byte[] buffer=new byte[131072];
-        for(int i=0;i<2;i++){
-            check();
-            File target=new File(folder,files[i]), part=new File(folder,files[i]+".part");
-            if(target.length()==lengths[i]) continue;
-            if(part.length()>=lengths[i]&&!part.delete())throw new IOException("Stockage inaccessible.");
-            if(folder.getUsableSpace()<lengths[i]-part.length()+200000000)throw new IOException("Libère au moins 3 Go pour le moteur.");
-            long start=part.length();
-            HttpURLConnection http=(HttpURLConnection)new URL("https://huggingface.co/"+paths[i]).openConnection();
-            http.setConnectTimeout(25000);http.setReadTimeout(60000);
-            http.setRequestProperty("Accept-Encoding","identity");
-            if(start>0)http.setRequestProperty("Range","bytes="+start+"-");
-            try {
-                int status=http.getResponseCode();
-                if(status==200)start=0;
-                else if(status!=206||!("bytes "+start+"-"+(lengths[i]-1)+"/"+lengths[i]).equals(http.getHeaderField("Content-Range")))
-                    throw new IOException("Téléchargement interrompu. Relance l’installation en Wi-Fi.");
-                try(InputStream in=http.getInputStream();FileOutputStream out=new FileOutputStream(part,start>0)){
-                    int n,last=-1; long pos=start;
-                    while((n=in.read(buffer))!=-1){
-                        check(); pos+=n;
-                        if(pos>lengths[i]) throw new IOException("Taille du modèle incorrecte.");
-                        out.write(buffer,0,n);
-                        int pct=(int)(pos*100/lengths[i]);
-                        if(pct!=last){progress.update("Fichier "+(i+1)+"/2 · "+pct+" %",i*100+pct);last=pct;}
-                    }
-                }
-            } finally { http.disconnect(); }
-            if(part.length()!=lengths[i])throw new IOException("Fichier incomplet. Relance l’installation.");
-            progress.update("Vérification du fichier "+(i+1),100*(i+1));
-            MessageDigest md=MessageDigest.getInstance("SHA-256");
-            try(InputStream in=new FileInputStream(part)){
-                int n;while((n=in.read(buffer))!=-1){check();md.update(buffer,0,n);}
-            }
-            StringBuilder hash=new StringBuilder();
-            for(byte b:md.digest())hash.append(String.format(Locale.ROOT,"%02x",b&255));
-            if(!hashes[i].equals(hash.toString())){part.delete();throw new IOException("Le fichier ne correspond pas au modèle attendu.");}
-            if(!part.renameTo(target))throw new IOException("Enregistrement du modèle impossible.");
-        }
-    }
+    private ModelFiles models(){return new ModelFiles(folder,cancel,progress,files,paths,hashes,lengths);}
+    boolean ready(){return models().ready();}
+    void remove() throws IOException{models().remove();}
+    void install() throws Exception{models().install();}
     private OrtSession open(String id,OrtEnvironment env) throws Exception {
         File f=new File(folder,id+".onnx");
         try(InputStream in=new GZIPInputStream(context.getAssets().open("mobilei2v/"+id+".onnx.pack"));
