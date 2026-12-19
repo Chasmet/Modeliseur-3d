@@ -50,10 +50,65 @@ public final class MangaActivity extends AppCompatActivity {
     private ProgressBar meter;
     private File directory, clip;
     private boolean showingResult, paused;
+    private final ActivityResultLauncher<String[]> chooseScene = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), this::animateScene);
+
+    private MobileScene sceneEngine(){
+        return new MobileScene(this,cancelled,this::report);
+    }
+
+    private void sceneMenu(){
+        MobileScene engine=sceneEngine();
+        boolean ready=engine.ready();
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Scène entière · MobileI2V")
+            .setMessage("Choisis une image, de préférence carrée, avec son décor. Le moteur imagine la suite sur 17 images en 384 × 384. Les gestes sont libres et le résultat peut varier. Le calcul peut durer plusieurs minutes.\n\n"
+                +(ready?"Modèles installés. Calcul hors ligne sur ce téléphone.":"Installe les modèles une fois via Wi-Fi (2,75 Go depuis Hugging Face). Prévois 3 Go libres. Aucune image envoyée.")
+                +"\n\nMobileI2V · HUST Vision Lab. Codec LTX-Video · Lightricks, licence spécifique.")
+            .setPositiveButton(ready?"Choisir une image":"Installer les modèles",(d,w)->{
+                if(ready) chooseScene.launch(new String[]{"image/png","image/jpeg","image/webp"});
+                else work("Installation de MobileI2V",200,true,()->{
+                    engine.install();
+                    return this::sceneMenu;
+                });
+            })
+            .setNegativeButton("Fermer",null)
+            .setNeutralButton("Gérer", (d,w)->new AlertDialog.Builder(this)
+                .setTitle("Modèles de scène")
+                .setMessage("https://huggingface.co/hustvl/MobileI2V\nhttps://huggingface.co/Lightricks/LTX-Video\n\nTu peux effacer les modèles et les téléchargements partiels sans toucher à tes projets.")
+                .setPositiveButton("Effacer les modèles",(a,v)->work("Suppression",0,false,()->{
+                    engine.remove(); return ()->message("Modèles de scène supprimés.");
+                })).setNegativeButton("Retour",(a,v)->sceneMenu()).show());
+        b.show();
+    }
+
+    private void animateScene(Uri uri){
+        if(uri==null)return;
+        work("Scène hors ligne",32,true,()->{
+            ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
+            ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(info);
+            if(info.lowMemory||info.availMem<2600000000L||android.os.Build.VERSION.SDK_INT<23||!android.os.Process.is64Bit())
+                throw new IOException("MobileI2V nécessite Android 64 bits et 2,6 Go de mémoire disponible. Ferme les autres applications.");
+            if((!directory.mkdirs()&&!directory.isDirectory())||directory.getUsableSpace()<180000000L)
+                throw new IOException("Libère au moins 180 Mo.");
+            Bitmap source=MangaInput.whole(getApplicationContext(),uri,cancelled);
+            List<File> frames=new ArrayList<>();
+            try{
+                sceneEngine().render(source,image->writeFrame(image,frames));
+                checkCancel();
+                report("Encodage MP4…",32);
+                MangaMp4.encode(clip,frames,8,cancelled);
+                return ()->showResult(true);
+            }finally{
+                source.recycle();
+                for(File file:frames)file.delete();
+            }
+        });
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.manga_studio);
+        findViewById(R.id.mangaScene).setOnClickListener(v->sceneMenu());
         String session = state == null ? null : state.getString("shot");
         if (session == null || !session.matches("[a-f0-9-]{36}")) session = UUID.randomUUID().toString();
         directory = new File(getCacheDir(), "manga-" + session);
