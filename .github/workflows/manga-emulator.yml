@@ -1,11 +1,11 @@
-name: Duel manga sur Android 14
+name: Import PNG, détourage JPG et export du combat sur Android 14
 on:
   push:
     branches: [work/sync-manga-628]
 permissions:
   contents: read
 concurrency:
-  group: qa-combat-api34
+  group: qa-manga-io
   cancel-in-progress: true
 jobs:
   emulator:
@@ -50,6 +50,10 @@ jobs:
           """
           p.write_text(s)
           PY
+          MODEL="app/src/main/assets/models/isnet_anime_fp32.onnx"
+          mkdir -p "$(dirname "$MODEL")"
+          curl -L --fail --retry 4 -o "$MODEL" "https://huggingface.co/onnx-community/anime-seg-ONNX/resolve/25f233dc9f60e116dc79a5ba7e9575585388a36f/onnx/model.onnx?download=true"
+          echo "6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba  $MODEL" | sha256sum -c -
           chmod +x gradlew
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --tests "com.chasmet.modeliseur3d.manga.*"
@@ -98,7 +102,7 @@ jobs:
           app=com.chasmet.modeliseur3d
           timeout 480 adb shell am instrument -w -e class "$app.manga.MangaDeviceTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/instrument.txt || true
           adb logcat -d -s 'AndroidRuntime:E' 'TestRunner:V' 'MangaTest:I' 'MediaCodec:W' 'onnxruntime:W' > evidence/test.log
-          for f in hub.png manga.png preview.png frame0.png frame1.png loop.mp4; do
+          for f in hub.png manga.png preview.png frame0.png frame1.png loop.mp4 export.mp4 imported.png; do
             adb exec-out run-as "$app" cat "cache/qa-manga/$f" >"evidence/$f" || true
           done
           grep -F 'MangaTest' evidence/test.log || true

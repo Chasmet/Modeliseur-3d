@@ -45,7 +45,42 @@ public final class MangaDeviceTest {
                 inst.waitForIdleSync();
                 assertNotNull(editor.findViewById(R.id.mangaGenerate));
                 screenshot(inst, dir, "manga.png");
-                render(context, dir);
+                android.content.ContentResolver resolver = context.getContentResolver();
+                Bitmap sample = BitmapFactory.decodeResource(context.getResources(),R.drawable.manga_demo);
+                for (String extension : new String[]{"jpg","png"}) {
+                    android.content.ContentValues meta = new android.content.ContentValues();
+                    meta.put("_display_name","Manga-Test." + extension);
+                    meta.put("mime_type",extension.equals("jpg")?"image/jpeg":"image/png");
+                    android.net.Uri testImage = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,meta);
+                    assertNotNull(testImage);
+                    try {
+                        try (java.io.OutputStream dest = resolver.openOutputStream(testImage)) {
+                            if(extension.equals("jpg")) {
+                                Bitmap opaque = Bitmap.createBitmap(768,768,Bitmap.Config.ARGB_8888);
+                                android.graphics.Canvas canvas = new android.graphics.Canvas(opaque);
+                                canvas.drawColor(0xffffffff);
+                                canvas.drawBitmap(sample,0,0,null);
+                                assertTrue(opaque.compress(Bitmap.CompressFormat.JPEG,97,dest));
+                                opaque.recycle();
+                            } else assertTrue(sample.compress(Bitmap.CompressFormat.PNG,100,dest));
+                        }
+                        Bitmap read = MangaInput.load(context,testImage,new AtomicBoolean());
+                        assertTrue(android.graphics.Color.alpha(read.getPixel(0,0)) < 100);
+                        assertTrue(android.graphics.Color.alpha(read.getPixel(384,192)) > 150);
+                        Log.i("MangaTest","Import and alpha verified " + extension);
+                        if(extension.equals("png")) {
+                            inst.runOnMainSync(() -> {
+                                PortraitFrame p=editor.findViewById(R.id.mangaPortrait);
+                                p.setPortrait(read);
+                                p.zoom(1.05f);
+                                p.resetFrame();
+                                ((android.widget.Spinner)editor.findViewById(R.id.mangaMotion)).setSelection(1);
+                                ((android.widget.Spinner)editor.findViewById(R.id.mangaDuration)).setSelection(1);
+                            });
+                            screenshot(inst,dir,"imported.png");
+                        }
+                    } finally { resolver.delete(testImage,null,null); }
+                }
                 // Then exercise the real editor, including preview and going back.
                 View generate = editor.findViewById(R.id.mangaGenerate);
                 View panel = editor.findViewById(R.id.mangaResult);
@@ -59,6 +94,32 @@ public final class MangaDeviceTest {
                 assertTrue("No preview after rendering",ready.get());
                 android.widget.VideoView video = editor.findViewById(R.id.mangaPreview);
                 screenshot(inst,dir,"preview.png");
+                android.content.ContentValues fields = new android.content.ContentValues();
+                fields.put("_display_name","Test-Export.mp4");
+                fields.put("mime_type","video/mp4");
+                android.net.Uri movie = resolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,fields);
+                assertNotNull(movie);
+                try {
+                    java.lang.reflect.Method method = MangaActivity.class.getDeclaredMethod("copyVideo",android.net.Uri.class);
+                    method.setAccessible(true);
+                    inst.runOnMainSync(() -> {
+                        try { method.invoke(editor,movie); }
+                        catch(Exception ex) { throw new RuntimeException(ex); }
+                    });
+                    SystemClock.sleep(2200);
+                    File export = new File(dir,"export.mp4");
+                    try (java.io.InputStream in = resolver.openInputStream(movie);
+                        java.io.FileOutputStream out = new java.io.FileOutputStream(export)) {
+                        byte[] b=new byte[65536]; int n;
+                        while ((n=in.read(b))!=-1) out.write(b,0,n);
+                    }
+                    try(MediaMetadataRetriever probe=new MediaMetadataRetriever()) {
+                        probe.setDataSource(export.getAbsolutePath());
+                        assertEquals("36",probe.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT));
+                        assertNotNull(probe.getFrameAtTime(1500000L,MediaMetadataRetriever.OPTION_CLOSEST));
+                        Log.i("MangaTest","Export MP4 via MediaStore read back, 36 frames, bytes "+export.length());
+                    }
+                } finally {resolver.delete(movie,null,null);}
                 inst.runOnMainSync(() -> {
                     assertTrue(video.getWidth()>0 && video.getHeight()>0);
                     assertTrue("Preview does not play",video.isPlaying());
