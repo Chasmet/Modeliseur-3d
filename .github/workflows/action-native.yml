@@ -1,0 +1,24 @@
+name: Sync Action Android CPU
+on:
+  push:
+    branches: [work/sync-motion-action-630]
+    paths: ['tools/sync-action/**','.github/workflows/action-native.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tools/sync-action/build.sh ${{ matrix.abi }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-action-${{ matrix.abi }}
+          path: app/src/main/jniLibs/*/libsyncaction.so
+          retention-days: 7
