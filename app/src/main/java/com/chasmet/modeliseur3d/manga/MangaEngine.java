@@ -82,6 +82,11 @@ final class MangaEngine implements AutoCloseable {
                 for (int i=0; i<AREA; i++) {
                     int a = Math.min(255, Math.max(0, Math.round((data.get(i+AREA*3)+1)*127.5f)));
                     if (a > 64) visible++;
+                    if (background == 0) {
+                        pixels[i] = (a<<24) | (toColor(data.get(i))<<16)
+                                | (toColor(data.get(i+AREA))<<8) | toColor(data.get(i+2*AREA));
+                        continue;
+                    }
                     int b = 255 - a;
                     int red = (a * toColor(data.get(i)) + b * ((background >>> 16) & 255) + 127)/255;
                     int green = (a * toColor(data.get(i+AREA)) + b * ((background >>> 8) & 255) + 127)/255;

@@ -1,11 +1,11 @@
-name: Portrait manga sur Android 14
+name: Duel manga sur Android 14
 on:
   push:
     branches: [work/sync-manga-628]
 permissions:
   contents: read
 concurrency:
-  group: qa-manga-api34
+  group: qa-combat-api34
   cancel-in-progress: true
 jobs:
   emulator:
@@ -52,7 +52,7 @@ jobs:
           PY
           chmod +x gradlew
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
-          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --tests "com.chasmet.modeliseur3d.manga.*"
       - name: Lancer un émulateur propre et exercer le moteur et le codec
         shell: bash
         run: |

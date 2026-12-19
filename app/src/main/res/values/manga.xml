@@ -1,17 +1,17 @@
 <resources>
     <string name="manga_title">Sync animation manga</string>
-    <string name="manga_title_desc">Anime un portrait et exporte ta scène en MP4.</string>
+    <string name="manga_title_desc">Crée un combat ou anime un portrait en MP4.</string>
     <string name="manga_back">Retour au studio</string>
     <string name="manga_import">Importer une image</string>
     <string name="manga_demo_label">Démo</string>
-    <string name="manga_help">Choisis un personnage de face, yeux ouverts. Glisse et zoome pour placer le visage dans l’ovale.</string>
+    <string name="manga_help">Place le visage de face dans l’ovale. Pour un combat, il sera associé à un corps de combattant en tenue orange.</string>
     <string name="manga_portrait">Cadrage du portrait manga</string>
     <string name="manga_reset">Recentrer</string>
     <string name="manga_reduce">Réduire le portrait</string>
     <string name="manga_enlarge">Agrandir le portrait</string>
-    <string name="manga_pose">Mouvement</string>
+    <string name="manga_pose">Scène</string>
     <string name="manga_length">Durée</string>
-    <string name="manga_bg">Fond</string>
+    <string name="manga_bg">Ambiance</string>
     <string name="manga_render">Créer l’animation</string>
     <string name="manga_save">Enregistrer le MP4</string>
     <string name="manga_edit">Modifier l’animation</string>
@@ -22,6 +22,9 @@
     <string name="manga_pause">Pause</string>
     <string name="manga_resume">Lire</string>
     <string-array name="manga_moves">
+        <item>Combat · Combo de poings</item>
+        <item>Combat · Coup de pied sauté</item>
+        <item>Combat · Esquive et contre</item>
         <item>Regard de côté</item><item>Sourire</item><item>Surprise</item>
         <item>Cri de défi</item><item>Parole muette</item>
     </string-array>

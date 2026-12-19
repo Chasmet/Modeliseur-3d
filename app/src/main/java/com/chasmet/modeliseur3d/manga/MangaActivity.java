@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Isolated, single-shot portrait studio. It never writes to the 3D workshop or its history. */
 public final class MangaActivity extends AppCompatActivity {
+    private static final int[] STAGE_TINTS = {0,0x990c1949,0x4eff733a,0x84ffffff};
     private static final int[] COLORS = {0xffe7eefa,0xff15243b,0xffffdfc9,0xffffffff};
     // No overlapping neural sessions, including when Android replaces this activity.
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
@@ -216,9 +217,11 @@ public final class MangaActivity extends AppCompatActivity {
     private void generate() {
         int count = MangaPoses.FPS*(2 + selection(R.id.mangaDuration));
         int mode = selection(R.id.mangaMotion);
-        int color = COLORS[selection(R.id.mangaBackground)];
+        int palette = selection(R.id.mangaBackground);
+        int color = COLORS[palette];
         Bitmap source = portrait.snapshot();
-        work("Création de l’animation",count,true,() -> {
+        boolean duel = mode < 3;
+        work(duel ? "Animation du combat" : "Création de l’animation", count,true,() -> {
             List<File> frames = new ArrayList<>();
             try {
                 checkCancel();
@@ -227,17 +230,14 @@ public final class MangaActivity extends AppCompatActivity {
                     throw new IOException("Libère au moins 128 Mo de stockage puis réessaie.");
                 }
                 checkCancel();
-                try (MangaEngine engine = new MangaEngine(getApplicationContext(), source)) {
-                    for (int i=0; i<count; i++) {
-                        checkCancel();
-                        report("Image " + (i+1) + " sur " + count, i);
-                        Bitmap frame = engine.render(MangaPoses.at(mode,i,count),color);
-                        File path = new File(directory, "pose-" + i + ".png");
-                        frames.add(path);
-                        try (OutputStream out = new FileOutputStream(path)) {
-                            if (!frame.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IOException("Écriture de l’image impossible.");
-                        } finally {
-                            frame.recycle();
+                if (duel) {
+                    renderFight(source, mode, count, STAGE_TINTS[palette], frames);
+                } else {
+                    try (MangaEngine engine = new MangaEngine(getApplicationContext(), source)) {
+                        for (int i=0; i<count; i++) {
+                            checkCancel();
+                            report("Image " + (i+1) + " sur " + count, i);
+                            writeFrame(engine.render(MangaPoses.at(mode-3,i,count),color),frames);
                         }
                     }
                 }
@@ -250,6 +250,48 @@ public final class MangaActivity extends AppCompatActivity {
                 for (File file : frames) file.delete();
             }
         });
+    }
+
+    private void renderFight(Bitmap source, int mode, int count, int tint, List<File> frames)
+            throws Exception {
+        Bitmap[] heads = new Bitmap[3];
+        Bitmap stage = null;
+        try {
+            // Release the neural session before allocating and painting the stage.
+            try (MangaEngine engine = new MangaEngine(getApplicationContext(), source)) {
+                for (int i=0; i<heads.length; i++) {
+                    checkCancel();
+                    report("Expression du visage " + (i+1) + " sur 3",0);
+                    Bitmap character = engine.render(FightPortrait.pose(i),0);
+                    try {
+                        heads[i] = FightPortrait.head(character);
+                    } finally {
+                        character.recycle();
+                    }
+                }
+            }
+            stage = BitmapFactory.decodeResource(getResources(), R.drawable.manga_stage);
+            if (stage == null) throw new IOException("Décor indisponible.");
+            FightPainter painter = new FightPainter(stage,heads);
+            for (int i=0; i<count; i++) {
+                checkCancel();
+                report("Combat · image " + (i+1) + " sur " + count, i);
+                writeFrame(painter.frame(mode,i,count,tint),frames);
+            }
+        } finally {
+            if (stage != null) stage.recycle();
+            for (Bitmap head : heads) if (head != null) head.recycle();
+        }
+    }
+
+    private void writeFrame(Bitmap bitmap, List<File> frames) throws IOException {
+        File path = new File(directory, "pose-" + frames.size() + ".png");
+        frames.add(path);
+        try (OutputStream out = new FileOutputStream(path)) {
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IOException("Écriture de l’image impossible.");
+        } finally {
+            bitmap.recycle();
+        }
     }
 
     private void copyVideo(Uri uri) {
