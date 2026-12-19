@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: qa-manga-full
+  group: qa-manga-api34
   cancel-in-progress: true
 jobs:
   emulator:
@@ -60,10 +60,37 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm || sudo chown "$(id -un)" /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "emulator" "platform-tools" "$IMAGE"
-          avdmanager create avd --force --name manga --package "$IMAGE" --device pixel_5 <<< no
-          emulator -avd manga -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4800 -cores 2 -camera-back none -camera-front none >evidence/emulator.log 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -100 evidence/emulator.log; exit 1; }
+          # Keep avdmanager and the native emulator on the same explicit directory.
+          unset ANDROID_SDK_HOME
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/manga.avd"
+          ini="$ANDROID_AVD_HOME/manga.ini"
+          avdmanager create avd --force --name manga --package "$IMAGE" --path "$avd" --device pixel_5 <<< no
+          test -s "$avd/config.ini" || { avdmanager list avd; ls -la "$ANDROID_AVD_HOME"; exit 1; }
+          if [[ ! -s "$ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/manga.avd\ntarget=android-34\n' "$avd" > "$ini"
+          fi
+          test -s "$ini"
+          cat "$ini"
+          emulator -list-avds | tee evidence/avds.txt
+          grep -Fxq manga evidence/avds.txt
+          adb start-server
+          emulator -avd manga -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 4096 -cores 2 -camera-back none -camera-front none >evidence/emulator.log 2>&1 &
+          pid=$!
+          trap 'timeout 5 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
+          deadline=$((SECONDS + 300))
+          while true; do
+            if ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -120 evidence/emulator.log
+              adb devices -l
+              exit 1
+            fi
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q '^1'; then break; fi
+            sleep 2
+          done
           adb shell input keyevent 82
           for x in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$x" 0; done
           adb install -t app/build/outputs/apk/debug/app-debug.apk
