@@ -7,6 +7,11 @@ public class ReleaseInfoTest {
         return new JSONObject("{\"tag_name\":\"v6.0.1\",\"assets\":[{\"name\":\"modeliseur.apk\",\"size\":123,\"browser_download_url\":\""+url+"\",\"digest\":\""+hash+"\"}]}");
     }
     @Test public void comparesSemanticVersionsWithoutDowngrade() {
+        assertTrue(ReleaseInfo.newer("v6.24.0","6.23.0"));
+        assertFalse(ReleaseInfo.newer("6.24.0","6.24.0"));
+        assertFalse(ReleaseInfo.newer("6.23.0","6.24.0"));
+        assertFalse(ReleaseInfo.newer("999999999999999999999999.0.0","6.24.0"));
+        assertFalse(ReleaseInfo.newer("6.24.0",null));
         assertTrue(ReleaseInfo.newer("v6.0.1","6.0.0"));
         assertTrue(ReleaseInfo.newer("6.10.0","6.9.99"));
         assertTrue(ReleaseInfo.newer("6.11.0","6.10.0"));
@@ -31,6 +36,15 @@ public class ReleaseInfoTest {
         assertFalse(ReleaseInfo.newer("6.0.1","6.0.1"));
         assertFalse(ReleaseInfo.newer("5.9.10","6.0.0"));
         assertFalse(ReleaseInfo.newer("6.0.1-beta","6.0.0"));
+    }
+    @Test public void hubChecksAtStartupAfterFifteenMinutesAndAfterClockRollback() {
+        long start=10_000_000L;
+        assertTrue(ReleaseInfo.foregroundDue(start,0,0));
+        assertFalse(ReleaseInfo.foregroundDue(start+899_999,start,start-10));
+        assertTrue(ReleaseInfo.foregroundDue(start+900_000,start,start-10));
+        assertTrue(ReleaseInfo.foregroundDue(start-1,start,start));
+        assertFalse(ReleaseInfo.foregroundDue(start+59_999,0,start));
+        assertTrue(ReleaseInfo.foregroundDue(start+60_000,0,start));
     }
     @Test public void acceptsOnlyVerifiedPublicApkFromThisRepository() throws Exception {
         String url="https://github.com/Chasmet/Modeliseur-3d/releases/download/v6.0.1/modeliseur.apk";

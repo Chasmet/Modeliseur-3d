@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'meshoptimizer';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
 const byId = id => document.getElementById(id);
@@ -118,7 +119,7 @@ try {
 
   const id = new URLSearchParams(location.search).get('id');
   if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('Identifiant GLB invalide.');
-  new GLTFLoader().load('/model/' + id + '.glb', gltf => {
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('/model/' + id + '.glb', gltf => {
     const box=new THREE.Box3().setFromObject(gltf.scene);
     const sphere=box.getBoundingSphere(new THREE.Sphere());
     if(!Number.isFinite(sphere.radius)||sphere.radius<=0){status.textContent='Ce fichier ne contient aucun volume affichable.';return;}
