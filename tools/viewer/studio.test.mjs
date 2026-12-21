@@ -115,8 +115,9 @@ function loopTrack(track){
   const sign=n===4&&v[3]*v.at(-1)<0?-1:1;
   for(let i=0;i<n;i++)assert.ok(Math.abs(v[i]-sign*v[v.length-n+i])<.0001)
 }
-test('Vingt-huit profils, choix explicite et détection du nom si possible',()=>{
-  assert.equal(Object.keys(profiles).length,28);
+test('Vingt-neuf profils, choix explicite et détection du nom si possible',()=>{
+  assert.equal(Object.keys(profiles).length,29);
+  assert.equal(suggestProfile('Mon_Buste-03'),'face');
   assert.equal(suggestProfile('Mon_Renard-03'),'quad');
   assert.equal(suggestProfile('modèle 001','humanoid'),'humanoid');
   assert.equal(suggestProfile('AIGLE bleu'),'bird');

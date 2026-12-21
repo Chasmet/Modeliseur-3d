@@ -16,6 +16,7 @@
     <button id="back" class="soft" aria-label="Retour">←</button>
     <div class="grow"><h1><button id="profile" aria-haspopup="dialog"><span id="profileName">Humain</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button></h1></div>
     <button id="combat" aria-label="Sync Coups · Enchaînements" disabled><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l6-9 5 7 6-10M15 4h5v5M3 20h18"/></svg>Coups</button>
+    <button id="faceSettings" hidden><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18M7 3v4m9 3v4m-7 3v4"/></svg>Régler</button>
     <button id="help" class="soft" aria-label="Sync Aide · Options d’import">?</button>
   </header>
   <div id="sources" class="row">
@@ -28,6 +29,8 @@
   <div id="notice" role="status" hidden></div>
   <section id="stage">
     <canvas id="canvas" aria-label="Personnage en 3D. Glisse pour tourner et pince pour zoomer."></canvas>
+    <button id="portraitZoom" hidden>Gros plan</button>
+    <div id="faceMarks" hidden></div>
     <div id="badge">Aperçu</div>
     <div class="float">
       <button id="angle">Côté</button><button id="bones" aria-pressed="false" hidden>Squelette</button>
@@ -38,6 +41,19 @@
     </button>
   </section>
   <section id="panel">
+    <section id="faceTune" hidden aria-label="Réglages du visage">
+      <div class="row faceTabs"><button id="faceMovement">Mouvements</button><button id="facePosition">Repères</button><button class="soft" id="faceReset">Réinitialiser</button></div>
+      <div id="faceScroll">
+        <label id="faceSampleRow">Essayer<select id="faceSample"></select></label>
+        <p id="faceTip" class="sub" hidden></p>
+        <div id="faceSliders"></div>
+        <div id="faceTools" hidden>
+          <button id="faceReorient" class="soft">Revoir l’orientation</button>
+          <button id="faceRebind" class="soft">Refaire le squelette sur une copie</button>
+        </div>
+      </div>
+      <div class="row faceApplyRow"><button class="soft" id="faceCancel">Annuler</button><button class="primary" id="faceApply">Appliquer</button></div>
+    </section>
     <nav id="switcher" aria-label="Mode d’animation">
       <button id="auto" aria-pressed="true"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg>Sync Auto</button>
       <button id="manual" aria-pressed="false"><svg class="syncIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Sync Manuel</button>
@@ -53,7 +69,7 @@
       <button class="soft" id="current">Garder uniquement ce mouvement</button>
     </section>
     <div id="tools">
-      <div class="row" id="listTitle"><h2 class="grow" id="total">Animations</h2>
+      <div class="row" id="listTitle"><h2 class="grow" id="total">Animations</h2><select hidden class="grow" id="faceGroup" aria-label="Famille de mouvements"></select>
       <button id="searchButton" aria-label="Rechercher une animation" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button>
       <button id="all" class="soft">Tout</button><button id="none" class="soft">Aucun</button>
       <button id="packs" aria-label="Sync Packs · Sélections rapides" class="soft">Packs</button></div>
@@ -97,7 +113,7 @@
     <div class="row sheetTop"><h2 class="grow" id="sheetTitle"></h2><button class="soft" id="close" aria-label="Fermer">✕</button></div>
     <div id="profilePanel" hidden>
       <p class="sub" id="profileHint"></p>
-      <input type="search" id="profileFilter" placeholder="Rechercher une espèce ou un véhicule" aria-label="Rechercher un profil">
+      <input type="search" id="profileFilter" placeholder="Chercher un profil ou un véhicule" aria-label="Rechercher un profil">
       <div id="families"></div>
       <button id="newDemo" class="soft">Essayer un modèle du studio</button>
     </div>
@@ -112,6 +128,9 @@
     </div>
     <div id="helpPanel" hidden>
       <p><b>Décor vivant</b> ouvre la berge ou ajoute le modèle courant à ta scène. Sélectionne un personnage pour modifier ses gestes, sa zone ou son groupe. Le bouton Trajet enregistre son déplacement. Utilise Projet pour sauvegarder toute la scène ou exporter le GLB sélectionné.</p>
+      <p><b>Compression</b> conserve les mouvements et textures. Décoche la compression pour un lecteur sans Meshopt.</p>
+      <p><b>Visage</b> se trouve juste après Humain. Choisis un mouvement ou une pose, puis touche son nom pour essayer les nuances. Touche Régler pour ajuster le regard, la respiration, les lèvres et les cheveux. La parole et le chant sont des gestes sans analyse sonore.</p>
+      <p>Pour ton propre buste, choisis Visage et importe un GLB de face. Dans Régler → Repères, place les cercles sur les yeux et la bouche. Des mèches soudées à la tête ou des traits peu détaillés limitent le mouvement. Mets Cheveux à zéro pour un modèle chauve.</p>
       <p><b>Sync Motion</b> anime tes GLB. Avec Sync Auto, sélectionne les mouvements à exporter. Avec Sync Terrain, teste-les à la manette.</p>
       <p>Choisis un GLB depuis les fichiers de ton appareil. Si Android ne le propose pas, essaie cet autre sélecteur.</p>
       <button id="browse" class="dark">Autre sélecteur de fichiers</button>

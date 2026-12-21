@@ -265,3 +265,47 @@ footer .soft{min-height:48px;padding:0 13px}
 #jointMap label{display:grid;grid-template-columns:40% 60%;align-items:center;font-size:13px;overflow-wrap:anywhere;margin:4px 0}
 #families [data-profile=rabbit] svg,#families [data-profile=squirrel] svg{background:#ffead8}
 #families [data-profile=frog] svg,#families [data-profile=lizard] svg,#families [data-profile=snake] svg{background:#d6f4ce}
+
+/* Visage uses the same scene for pose, motion and landmark editing. */
+#families [data-profile=face] svg{background:#ffead8;stroke:#713d28}
+#faceSettings{background:#dcece9;color:var(--green);font-size:14px;min-height:36px}
+#work.portrait #stage{background:radial-gradient(ellipse at 50% 35%,#4a6672,#152e40 85%)}
+#work.portrait #badge{font-size:11px;top:7px;left:7px;max-width:38%;min-height:30px;padding:4px 7px}
+#portraitZoom,.faceLens{position:absolute;background:#0a2335db;border:1px solid #ffffff47;bottom:8px;left:9px;color:white;font-size:12px;min-height:36px}
+#work.faceEditing #panel>:not(#faceTune),#work.faceEditing #sources,#work.faceEditing header>:not(.syncBrand),#work.facePlacing #badge,#work.facePlacing .float,#work.facePlacing #portraitZoom{display:none}
+#work.faceEditing header{min-height:36px}
+#faceTune{display:flex;flex-direction:column;flex:1;min-height:0}
+#faceScroll{overflow:auto;overscroll-behavior:contain;min-height:0;flex:1;padding:2px 3px}
+#faceTune .faceTabs{background:#e2ebf1;border-radius:14px;padding:4px;gap:3px}
+#faceTune .faceTabs button{flex:1;min-height:36px;font-size:13px;padding:0 6px}
+#faceTune .faceTabs [aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 5px #16324a1f}
+#faceTune .faceTabs #faceReset{flex:0 1 auto;color:var(--muted);font-size:12px}
+#faceSampleRow,#faceSliders label{display:flex;align-items:center;min-height:42px;gap:9px;font-weight:600;font-size:13px}
+#faceSampleRow{margin-top:5px}
+#faceSample{margin-left:auto;border:1px solid #a6c1ca;border-radius:10px;font:inherit;min-height:38px;max-width:75%;padding:0 9px;background:white;color:var(--ink)}
+#faceSliders label{display:grid;grid-template-columns:30% minmax(0,1fr) 56px}
+#faceSliders input{width:100%;height:40px}
+#faceSliders output{font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+#faceTip{margin:8px 0}
+#faceTools button{font-size:13px}
+.faceApplyRow{padding-top:7px;border-top:1px solid #cfdee3}
+.faceApplyRow .primary{flex:1;margin:0;background:var(--green);min-height:44px}
+#faceMarks{position:absolute;inset:0;touch-action:none;z-index:2}
+#faceMarks .facePin{position:absolute;transform:translate(-50%,-50%);width:38px;height:38px;min-height:0;border-radius:50%;touch-action:none;padding:0;color:#7affee}
+#faceMarks .facePin:before{content:'';border:2px solid currentColor;border-radius:50%;width:17px;height:17px;box-shadow:0 0 0 1px #082136,0 0 0 1px #082136 inset}
+#faceMarks .facePin:active:before{border-width:3px;width:26px;height:26px}
+#faceMarks .facePin.mouthY{color:#ffb1d0}
+#faceMarks .facePin.hairline:before{width:38px;height:0;border-radius:5px;color:#ffda8b}
+@media (min-width:625px) and (max-height:630px),(min-width:950px){#work.faceEditing #stage{grid-row:2/4}}
+#faceGroup{border:1px solid #aacdc7;border-radius:10px;background:#edf8f6;color:var(--green);font:inherit;font-weight:650;font-size:13px;padding:4px;min-height:36px}
+#work.portrait footer .sub{display:none}
+#work.portrait footer>label{font-size:12px;line-height:1.35;display:flex;align-items:center;gap:6px;margin:0 0 7px}
+#work.portrait #selection .section{font-size:12px}
+#faceTip.faceError{color:#9e320a}
+@media (max-height:699px) and (max-width:624px){
+ #work.portrait.manual #stage{height:165px}
+ #work.portrait.manual #current{margin-top:0;min-height:33px}
+ #work.portrait.manual #tune{margin-top:2px}
+ #work.portrait #scroll{min-height:104px}
+ #work.portrait #stage{height:clamp(170px,30dvh,210px)}
+}

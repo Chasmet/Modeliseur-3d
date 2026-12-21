@@ -4,6 +4,9 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {wild,specialBody} from './fauna.js';
 import {sampleAnimal} from './living/species-models.js';
 import {crawlRig} from './living/species-crawl.js';
+import {faceRig} from './face-rig.js';
+import {faceDemo} from './face-demo.js';
+import {faceClip} from './face-motion.js';
 import {robot} from './robot.js';
 import {inspect,writeGLB} from './codec.js';
 import {catalogue,isAnimal,isBiped,isMarine,isMechanical,baseProfile} from './profiles.js';
@@ -19,6 +22,7 @@ import {makeClip,floorSamples} from './motions.js';
 import {refineRig,refineClip,primaryBones} from './anatomy.js';
 
 export function sampleBody(profile){
+  if(profile==='face')return faceDemo();
   if(wild(profile))return sampleAnimal(profile,'quad');
   if(isBiped(profile))return profile==='human'?robot():bipedDemo(profile);
   const buffer=isMarine(profile)?marineDemo(profile):isMechanical(profile)?mechanicalDemo(profile)
@@ -27,6 +31,7 @@ export function sampleBody(profile){
 }
 export function attach(m,profile,adjust={},fixture=null){
   if(m.bones.length)return null;
+  if(profile==='face')return fixture?.rig??faceRig(m.pos,m.index,adjust);
   if(specialBody(profile))return crawlRig(m,profile==='snake');
   const {pos,index}=m,kind=baseProfile(profile);
   if(isMarine(profile))return marineRig(pos,index,profile,adjust);
@@ -40,6 +45,7 @@ export function measureSupport(m,rig,profile){
 }
 export function make(p,id,speed=1,lift=p.lift,config=p.combat){
   const {profile,bones}=p,kind=baseProfile(profile);
+  if(profile==='face')return faceClip(id,bones,{...p.face,speed});
   if(isMechanical(profile))return mechanicalClip(id,bones,profile,{speed,lift});
   if(isMarine(profile))return marineClip(id,bones,profile,{speed,lift});
   const args={speed,lift,stepShape:p.stepShape,support:p.support,profile,

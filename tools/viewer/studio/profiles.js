@@ -5,12 +5,14 @@ import {marineProfiles,isMarine,marineCatalogue,marineFits} from './marine.js';
 import {mechanicalProfiles,isMechanical,mechanicalCatalogue,mechanicalFits} from './mechanical.js';
 import {adventureGroups,adventureLoops} from './adventure.js';
 export {isMarine,isMechanical};
+import {faceCatalogue} from './face-catalog.js';
 import * as bipeds from './catalog.js';
 import {attackNames} from './animal-attacks.js';
 
 // Stable compact identifiers are also embedded in the exported GLB.
 export const profiles={
   human:{title:'Humain',description:'Bipède debout',demo:'Robot'},
+  face:{title:'Visage',description:'Buste, regard et cheveux',demo:'Portrait'},
   ape:{title:'Singe',description:'Primate à bras longs · sol et arbres',demo:'Primate'},
   humanoid:{title:'Humanoïde',description:'Créature à deux jambes',demo:'Golem'},
   quad:{title:'Animal à 4 pattes',description:'Renard, chien, chat, cheval',demo:'Renard'},
@@ -22,7 +24,7 @@ export const profiles={
   ...marineProfiles,...mechanicalProfiles
 };
 export const families=[
-  ['Bipèdes',['human','ape','humanoid']],
+  ['Bipèdes',['human','face','ape','humanoid']],
   ['Petits animaux',['rabbit','frog','otter','squirrel']],
   ['Quatre pattes',['quad','horse','giraffe','beast']],
   ['Rampants',['snake','lizard']],
@@ -35,7 +37,7 @@ export {validProfile};
 export const isBiped=id=>['human','ape','humanoid'].includes(id);
 export const isAnimal=id=>wild(id)||['quad','horse','beast','bird','dragon'].includes(id);
 export const baseProfile=id=>id==='horse'||wild(id)?'quad':id;
-export const groundDemo=id=>wild(id)?fauna[id][2]:isMarine(id)?'swim':isMechanical(id)?'run':hasWings(id)?'fly':isAnimal(id)?'walk':'run';
+export const groundDemo=id=>id==='face'?'idle':wild(id)?fauna[id][2]:isMarine(id)?'swim':isMechanical(id)?'run':hasWings(id)?'fly':isAnimal(id)?'walk':'run';
 export const hasWings=id=>id==='bird'||id==='dragon';
 export const treeClips=['grab','hang','swing','brachiate','climb','drop'];
 function advanced(base){
@@ -63,6 +65,7 @@ function primateCatalogue(){
 }
 export function catalogue(profile){
   if(!validProfile(profile))throw new Error('Choisis un type de corps.');
+  if(profile==='face')return faceCatalogue;
   if(wild(profile)||profile==='turtle'){
     const base=profile==='turtle'?marineCatalogue(profile):specialBody(profile)?null:animalCatalogue('quad');
     const actions=motionsFor(profile).filter(k=>!base?.ids.includes(k)&&!['idle','look','rest'].includes(k));
@@ -117,6 +120,12 @@ export function fitsProfile(bones,profile){
   if(isMechanical(profile))return mechanicalFits(bones,profile);
   if(isMarine(profile))return marineFits(bones,profile);
   const names=new Set(bones.map(b=>b.name));
+  if(profile==='face'){
+    // A standard body or a jaw-only skin cannot drive a complete expression.
+    const pairs=['Shoulder','Eye','LidTop','LidBottom','Brow','LipCorner','Nose','HairFront','HairSide','HairTip'];
+    const required=['Root','Chest','Neck','Head','Jaw','LipTop','LipBottom','HairBack',...pairs.flatMap(k=>[k+'_L',k+'_R'])];
+    return required.every(k=>names.has(k)&&bones.filter(b=>b.name===k).length===1)
+  }
   if(!names.has('Hips'))return false;
   const limbs=isAnimal(profile)?['HindUpper','HindLower','HindPaw',
     ...(profile==='bird'?[]:['ForeUpper','ForeLower','ForePaw']),
@@ -129,7 +138,7 @@ export function fitsProfile(bones,profile){
 export function importedProfile(m){
   const stored=m.doc.asset.extras?.sync30Profile;
   if(validProfile(stored)&&fitsProfile(m.bones,stored))return stored;
-  return ['snake','crab','dragon','bird','quad','human',...Object.keys(marineProfiles),...Object.keys(mechanicalProfiles)].find(id=>fitsProfile(m.bones,id))
+  return ['face','snake','crab','dragon','bird','quad','human',...Object.keys(marineProfiles),...Object.keys(mechanicalProfiles)].find(id=>fitsProfile(m.bones,id))
 }
 
 // A hint for untagged files, always editable before the user applies it.
@@ -137,6 +146,7 @@ export function importedProfile(m){
 export function suggestProfile(filename,fallback='human'){
   const name=bipeds.plain(filename).replace(/[^a-z]+/g,' ').trim().split(' ');
   for(const [id,words] of [
+    ['face','visage portrait buste face head bust tete'],
     ...Object.entries(namesBySpecies),
     ['horse','cheval poney jument horse pony etalon licorne unicorn'],
     ['shark','requin shark'],['whale','baleine orque whale orca'],['dolphin','dauphin dolphin'],

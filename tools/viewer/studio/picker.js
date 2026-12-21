@@ -17,6 +17,7 @@ const icons={
   boat:'M3 16 16 11l13 5-6 10H9zm6-2V7h14v7M16 3v4m0 4v11M3 29h26',
   plane:'M16 2q2 0 2 9l12 7-1 2-11-3-1 8 4 3v1H11v-1l4-3-1-8-11 3-1-2 12-7q0-9 2-9',
   heli:'M4 5h19M13 5v6M2 20q0-10 10-9t7 10H3m16-6 10-5m0-4v9M4 26h16m-12-5v5m7-5v5',
+  face:'M9 10Q9 3 16 3T23 10V14Q22 21 16 22Q10 21 9 14ZM12 12h1m6 0h1m-6 5q2 1.5 4 0M9 10q5 0 8-4 2 3 6 3M12 21v2l-6 2q-2 1-2 4h24q0-3-2-4l-6-2v-2',
   human:'M13 5a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM6 10l10 2 10-2M16 12v7m-6 10 6-10 6 10',
   ape:'M12 9a5 5 0 1 1 10 0 5 5 0 0 1-10 0ZM10 11C4 12 6 21 3 27h5m14-16c6 2 4 11 7 16h-5m-12-9 1 5-2 5m10-10-2 5 2 5M14 10h6',
   humanoid:'M11 5l5 2 5-2-1 6-4 3-4-3-1-6ZM10 13l-6 3-1 10h3l3-7 3 4-2 6m12-16 6 3 1 10h-3l-3-7-3 4 2 6M16 16v5',
@@ -38,7 +39,7 @@ export function buildPicker(root,choose){
 }
 export function orientationHint(profile,replace){
   const front='Place le modèle de face, tête en haut. ';
-  const body=profile==='snake'?'Déplie le serpent, tête vers toi et queue en arrière.':profile==='crab'?'Écarte les huit pattes, pinces vers toi.':isMarine(profile)?'Oriente le museau vers toi, le dos en haut et les nageoires écartées. Pour la pieuvre, étale les bras.':
+  const body=profile==='face'?'Cadre les yeux à l’horizontale. Tu pourras ajuster les repères dans « Régler ».':profile==='snake'?'Déplie le serpent, tête vers toi et queue en arrière.':profile==='crab'?'Écarte les huit pattes, pinces vers toi.':isMarine(profile)?'Oriente le museau vers toi, le dos en haut et les nageoires écartées. Pour la pieuvre, étale les bras.':
     isMechanical(profile)?'Présente l’avant vers toi, roues ou coque en bas. Les pièces mobiles doivent être distinctes.':hasWings(profile)?'Les ailes doivent être déployées et les pattes visibles.':isAnimal(profile)?
     'Les quatre pattes doivent être séparées, au sol.':'Dégage les bras et les jambes.';
   return (isMarine(profile)||isMechanical(profile)?'':front)+body+(replace?' La copie aura un nouveau squelette, sans les anciennes animations. Ton original reste intact.':'')

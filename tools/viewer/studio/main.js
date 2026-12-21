@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {faceOptions,portraitFrame,framePortrait,openFaceEditor} from './face-editor.js';
+import {hasFaceTargets,faceCopy} from './face-copy.js';
 import {choices,styled,studioCatalogue,initStyles} from './styles.js';
 import {openStyle,labelFor} from './style-picker.js';
 import {wild,specialBody} from './fauna.js';
@@ -28,6 +30,7 @@ const sliders={shoulder:['Hauteur des épaules',-7,7],hip:['Hauteur du bassin',-
 const nextPaint=()=>new Promise(resolve=>setTimeout(resolve,32));
 const press=(b,v)=>b.setAttribute('aria-pressed',String(v));
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,1,.005,200),pivot=new T.Group();
+let editCamera=null,closeEditor=null,closePortrait=false,ring;
 let renderer,orbit,grid,shadow,project,helper,action,mixer,play=false,frame=0,last=0;
 let active='run',loop=true,side=false;
 let controller=null,pending=0,mode='',url='',frozen=false;
@@ -69,18 +72,26 @@ function release(obj){
   })
 }
 function draw(){
-  if(!controller&&renderer&&!frozen&&!document.hidden)renderer.render(scene,camera)
+  if(!controller&&renderer&&!frozen&&!document.hidden)renderer.render(scene,editCamera??camera)
 }
 function resize(){
   if(!renderer||controller)return;
   const w=$('stage').clientWidth,h=$('stage').clientHeight;
   if(!w||!h)return;
   renderer.setSize(w,h,false);
-  camera.aspect=w/h;camera.updateProjectionMatrix();draw()
+  camera.aspect=w/h;camera.updateProjectionMatrix();
+  if(project?.portrait&&!recovery&&!editCamera)rotate(side);
+  else draw()
 }
 function rotate(profile){
   if(!orbit)return;
   side=profile;$('angle').textContent=side?'Trois quarts':'Côté';
+  if(project?.portrait&&!recovery){
+    $('angle').textContent=side?'De face':'Trois quarts';
+    $('portraitZoom').textContent=closePortrait?'Buste':'Gros plan';
+    framePortrait(project,camera,orbit,side,closePortrait);draw();return
+  }
+  orbit.minDistance=.9;orbit.maxDistance=10;
   // Center the model above the console button.
   const animal=project&&!isBiped(project.profile),wide=hasWings(project?.profile)||isMechanical(project?.profile);
   const height=animal?project.height:1.8;
@@ -99,7 +110,7 @@ function initScene(){
   key.position.set(3,5,4);rim.position.set(-4,2,-3);scene.add(key,rim);
   grid=new T.GridHelper(16,54,0x93d8cf,0x93d8cf);
   grid.material.transparent=true;grid.material.opacity=.16;grid.position.y=-.008;scene.add(grid);
-  const ring=new T.Mesh(new T.RingGeometry(.56,.565,72),new T.MeshBasicMaterial({color:0x9ff4dc,side:T.DoubleSide,transparent:true,opacity:.65}));
+  ring=new T.Mesh(new T.RingGeometry(.56,.565,72),new T.MeshBasicMaterial({color:0x9ff4dc,side:T.DoubleSide,transparent:true,opacity:.65}));
   ring.rotation.x=-Math.PI*.5;scene.add(ring);
   shadow=new T.Mesh(new T.CircleGeometry(.51,48),new T.MeshBasicMaterial({color:0x0b1c25,transparent:true,opacity:.35,depthWrite:false}));
   shadow.rotation.x=-Math.PI*.5;shadow.scale.y=.61;scene.add(shadow);
@@ -132,11 +143,12 @@ function count(){
 }
 function filter(){
   const q=$('search').value;
+  const group=$('faceGroup').value;
   let found=0;
   for(const sec of sections){
     let n=0;
     for(const id of sec.ids){
-      const item=buttons.get(id);item.cell.hidden=!matches(id,sec.name,q);
+      const item=buttons.get(id);item.cell.hidden=!!group&&group!==sec.name||!matches(id,sec.name,q);
       if(!item.cell.hidden)n++;
     }
     sec.root.hidden=!n;sec.toggle.hidden=!!q;found+=n;
@@ -145,7 +157,7 @@ function filter(){
 }
 function search(open){
   press($('searchButton'),open);$('search').hidden=!open;
-  if(open)$('search').focus();
+  if(open){$('faceGroup').value='';filter();$('search').focus()}
   else{$('search').value='';filter()}
 }
 function change(next){
@@ -157,7 +169,7 @@ function switchTab(manual){
   press($('auto'),!manual);press($('manual'),manual);
   if(!manual&&helper){helper.visible=project.show=false;press($('bones'),false);draw()}
   if(manual&&buttons.has(active)){
-    search(false);
+    $('faceGroup').value='';search(false);
     requestAnimationFrame(()=>buttons.get(active).cell.scrollIntoView({block:'nearest'}))
   }
 }
@@ -174,8 +186,7 @@ function playList(){
   queue=namesFor(selection);press($('sequence'),true);$('sequence').textContent='Arrêter';
   select(queue.shift())
 }
-function previewStyle(id,n){
- const p=project;
+function previewStyle(id,n,p=project){
  const clip=styled(p,id,n);
  const tracks=clip.tracks.map(t=>{
    const name=p.bindings.get(t.bone+'/'+t.path)??p.joints[t.bone].uuid+(t.path==='rotation'?'.quaternion':'.position');
@@ -189,6 +200,11 @@ function previewStyle(id,n){
 function dismissStyle(){if(!$('styleTray').hidden)$('cancelStyle').click()}
 function projectForList(project){
   sections.length=0;buttons.clear();
+  const face=project.profile==='face',group=$('faceGroup');
+  $('total').hidden=face;group.hidden=!face;
+  group.replaceChildren();
+  if(face)group.append(new Option((ids.length-1)+' gestes + poses',''),...Object.keys(groups).map(name=>new Option(name,name)));
+  group.onchange=()=>search(false);
   $('selection').replaceChildren();$('presets').replaceChildren();
   for(const [name,items] of Object.entries(groups)){
     const root=document.createElement('div'),label=document.createElement('span'),toggle=document.createElement('button');
@@ -229,7 +245,7 @@ function projectForList(project){
     b.className='soft';const keys=set.split(' ');
     description.textContent=label;subtitle.textContent=keys.slice(0,5).map(k=>titles[k]).join(' · ')+'…';
     description.append(subtitle);b.append(description,document.createTextNode(String(keys.length)));
-    b.onclick=()=>{closeSheet();search(false);$('keep').checked=false;change(keys);playList()};
+    b.onclick=()=>{closeSheet();$('faceGroup').value='';search(false);$('keep').checked=false;change(keys);playList()};
     $('presets').append(b)
   }
   count()
@@ -289,9 +305,10 @@ function frameModel(p){
   const scale=!isBiped(p.profile)
     ? Math.min(1.7/Math.max(size.y,1e-12),2.64/Math.max(1e-12,size.x,size.z))
     : 1.8/Math.max(.00001,size.y);
-  p.height=size.y*scale;
+  p.height=size.y*scale;p.size=size.multiplyScalar(scale);
   pivot.add(model);pivot.scale.setScalar(scale);pivot.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
   model.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false});
+  if(p.profile==='face')p.portrait=portraitFrame(p);
   mixer=new T.AnimationMixer(model);mixer.addEventListener('finished',()=>{
     play=false;last=0;
     if(queue){
@@ -340,11 +357,17 @@ function showProfile(profile){
   const title=profiles[profile].title;
   $('profileName').textContent=title;
   $('profile').setAttribute('aria-label','Sync Morphologie · '+title);
+  const portrait=profile==='face'&&!recovery;
+  $('work').classList.toggle('portrait',portrait);
+  $('faceSettings').hidden=$('portraitZoom').hidden=!portrait;
+  $('consoleStart').hidden=portrait;
+  grid.visible=ring.visible=shadow.visible=!portrait;
   $('combat').hidden=!isBiped(profile)||!!recovery;$('park').hidden=!!recovery;
   if(recovery){
     mapPanel(recovery.source,profile,m=>prepare(()=>null,recovery.name,null,{r:{...recovery,m},mapped:true},profile));
     $('fitProfile').textContent=title;
-    $('why').textContent=orientationHint(profile,recovery.replace);
+    $('why').textContent=orientationHint(profile,recovery.replace)
+      +(recovery.m.faceBase?' La copie utilise la forme de base, sans les déformations d’origine.':'');
     $('retry').textContent=recovery.replace?'Créer une copie et animer':'Animer ce modèle';
     $('assisted').hidden=true
   }
@@ -387,16 +410,33 @@ function retry(assisted){
   if(r)prepare(()=>null,r.name,null,{r,assisted},r.profile)
 }
 async function prepare(input,name,opts=null,retryPose=null,preferred=null,changeBody=false){
-  dismissStyle();const key=++pending,demo=!input,redo=!!opts;
+  closeEditor?.();dismissStyle();const key=++pending,demo=!input,redo=!!opts;
   stopQueue();pause();notice();busy(redo?'Ajustement des articulations…':'Lecture du modèle…',redo?'Sync Squelette':'Sync Import');
   try{
     await nextPaint();if(key!==pending)return;
     const r=retryPose?.r;
     let profile=preferred??project?.profile??'human';
     const fixture=demo?sampleBody(profile):null;
-    let m=retryPose?.mapped?r.m:r?orient(r.m,r.x,r.y,r.z):redo||changeBody?project.m:
-      inspect(demo?fixture.buffer:(await expandGlb(await input(),MOTION_GLB_LIMIT)).buffer);
+    let m;
+    if(r)m=retryPose.mapped?r.m:orient(r.m,r.x,r.y,r.z);
+    else if(redo||changeBody)m=project.m;
+    else if(demo)m=inspect(fixture.buffer);
+    else{
+      const data=(await expandGlb(await input(),MOTION_GLB_LIMIT)).buffer;
+      if(profile==='face'&&hasFaceTargets(data)){
+        busy('Préparation de la forme de base…','Visage');
+        const base=inspect(await faceCopy(data));
+        m=staticCopy(base);m.faceBase=true;m.originalBuffer=data
+      }else{
+        try{m=inspect(data)}
+        catch(e){
+          if(hasFaceTargets(data))throw new Error('Choisis Visage avant d’importer ce GLB pour animer une copie de sa forme de base.');
+          throw e
+        }
+      }
+    }
     if(r?.m.originalBuffer)m.originalBuffer=r.m.originalBuffer;
+    if(r?.m.faceBase)m.faceBase=true;
     if(key!==pending)return;
     if(!redo&&!demo&&!r){
       // A tagged GLB restores its actual body type. A static mesh always
@@ -405,12 +445,12 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       const hint=suggestProfile(name,profile);
       if(!preferred&&!changeBody&&(!inferred||inferred==='quad')&&wild(hint))profile=hint;
       else if(!changeBody&&!inferred&&profile==='human')profile=hint;
-      if(!changeBody&&inferred){
+      if(!changeBody&&inferred&&profile!=='face'){
         profile=(wild(profile)&&inferred==='quad'||!m.doc.asset.extras?.sync30Profile)&&fitsProfile(m.bones,profile)?profile:inferred
       }
       const replace=!!m.bones.length&&!fitsProfile(m.bones,profile);
       if(replace||(!m.bones.length&&!changeBody)){
-        await recover(replace?staticCopy(m):m,name,profile,key,replace||!!m.sourceAnimations?.length,replace?m:null);
+        await recover(replace?staticCopy(m):m,name,profile,key,replace||!!m.sourceAnimations?.length||!!m.faceBase,replace?m:null);
         return
       }
     }
@@ -420,7 +460,7 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     if(retryPose?.assisted||(redo&&project.rig?.assisted))adjust.assisted=true;
     let rig;
     try{
-      rig=redo&&project.demo&&isBiped(profile)?project.rig:attach(m,profile,adjust,fixture)
+      rig=redo&&project.demo&&(isBiped(profile)||profile==='face')?project.rig:attach(m,profile,adjust,fixture)
     }catch(e){
       if(e.name!=='RigPoseError'||redo)throw e;
       if(!r)await recover(m,name,profile,key);
@@ -435,6 +475,14 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
       name,demo:redo?project.demo:demo,lift:opts?.lift??(similar?project.lift:true),
       show:!!(rig?.assisted||redo&&project.show),
       speed:redo||similar?project.speed:Object.fromEntries(cat.ids.map(k=>[k,1]))};
+    if(profile==='face'){
+      const stored=m.doc.asset.extras?.sync30Face;
+      p.face=faceOptions(opts?.face??stored);
+      if(!redo&&stored?.speed)for(const id of cat.ids){
+        const rate=stored.speed[id];
+        if(m.animations.includes(id)&&Number.isFinite(rate)&&rate>=.5&&rate<=1.75)p.speed[id]=rate
+      }
+    }
     busy('Préparation des '+cat.ids.length+' animations…');await nextPaint();if(key!==pending)return;
     if(!redo&&!changeBody&&!demo&&m.doc.asset.extras?.sync30Styles){
       // Studio metadata is optional. Only restore known actions and bounded indices.
@@ -474,14 +522,15 @@ async function prepare(input,name,opts=null,retryPose=null,preferred=null,change
     }else{
       ({groups,ids,titles,cyclic,packs,matches}=cat);
       if(!similar){
-        active=groundDemo(profile);side=false;
+        active=groundDemo(profile);side=false;closePortrait=false;
         selection=new Set(ids);$('keep').checked=!!m.animations.length;
       }
       projectForList(p);search(false);switchTab(!!rig?.assisted)
     }
     forgetURL();frameModel(p);
     if(cat.missing.length)notice(cat.missing.join(' '),true);
-    else if(rig?.warning)notice(rig.warning,true);
+    else if(profile==='face'&&!p.demo&&!redo&&rig)notice('Visage estimé. Vérifie les yeux et les lèvres dans Régler → Repères.',true);
+    else if(profile!=='face'&&rig?.warning)notice(rig.warning,true);
     else if(rig?.assisted)notice('Squelette assisté. Vérifie la pose dans Sync Manuel, puis Ajuster.',true)
   }catch(e){if(key===pending)error(e)}
   finally{if(key===pending)busy()}
@@ -633,6 +682,8 @@ function exportBuffer(p){
   }));
   const meta=JSON.parse(p.m.json);
   meta.asset.extras={...meta.asset.extras,sync30Styles:Object.fromEntries(namesFor(selection).map(id=>[id,p.styles[id]??0]))};
+  if(p.profile==='face')meta.asset.extras.sync30Face={...p.face,speed:Object.fromEntries(namesFor(selection).map(k=>[k,p.speed[k]]))};
+  else delete meta.asset.extras.sync30Face;
   const buffer=writeGLB({...p.m,json:JSON.stringify(meta)},p.rig,clips,$('keep').checked,p.profile);
   const check=inspect(buffer);
   if(!check.bones.length||clips.some(({name})=>!check.animations.includes(name))||check.index.length!==p.m.index.length||check.pos.length!==p.m.pos.length||
@@ -679,6 +730,27 @@ async function generate(){
     }
   }catch(e){native?.cancel();busy();error(e)}
 }
+function tuneFace(){
+  if(!project?.portrait||recovery||closeEditor)return;
+  dismissStyle();stopQueue();notice();
+  const p=project,original=active,savedPlay=play;
+  const saved=new Map(p.clips);
+  const cancel=()=>{
+    pause();mixer.stopAllAction();
+    for(const [key,clip] of p.clips)if(saved.get(key)!==clip)mixer.uncacheClip(clip);
+    p.clips=saved;closeEditor=null;editCamera=null;
+    orbit.enabled=true;helper.visible=p.show;select(original);rotate(side);if(!savedPlay)pause()
+  };
+  helper.visible=false;
+  try{
+    closeEditor=openFaceEditor(p,original,titles,{
+      render:view=>{editCamera=view;orbit.enabled=!view;draw()},
+      rest:()=>{pause();mixer.stopAllAction()},
+      preview:(id,face)=>previewStyle(id,p.styles[id]??0,{...p,face}),
+      finish:opts=>{cancel();if(opts)prepare(()=>null,p.name,opts)}
+    })
+  }catch(e){cancel();error(e)}
+}
 function startUI(){
   buildPicker($('families'),chooseProfile);
   $('profileFilter').oninput=()=>{
@@ -719,7 +791,17 @@ function startUI(){
       recover(m,p.name+'-copie',p.profile,++pending,true).catch(error)
     }catch(e){error(e)}
   };
-  $('reorient').onclick=()=>{closeSheet();prepare(()=>project.m.bin.buffer,project.name)};
+  $('reorient').onclick=()=>{
+    closeSheet();
+    if(project.portrait&&project.rig&&!project.demo){
+      const p=project;pause();stopQueue();notice();
+      recover(p.m,p.name,'face',++pending,!!(p.m.faceBase||p.m.sourceAnimations?.length)).catch(error)
+    }else prepare(()=>project.m.bin.buffer,project.name)
+  };
+  $('portraitZoom').onclick=()=>{closePortrait=!closePortrait;rotate(false)};
+  $('faceSettings').onclick=tuneFace;
+  $('faceReorient').onclick=()=>{closeEditor?.();$('reorient').click()};
+  $('faceRebind').onclick=()=>{closeEditor?.();$('rerig').click()};
   $('auto').onclick=()=>switchTab(false);
   $('manual').onclick=()=>switchTab(true);
   $('searchButton').onclick=()=>search($('search').hidden);
@@ -765,7 +847,7 @@ function startUI(){
     $('rate').textContent='× '+num(project.speed[active]);clock();forgetURL()
   };
   $('consoleStart').onclick=launch;
-  $('choose').onclick=generate;$('adjust').onclick=()=>openSheet('adjust');
+  $('choose').onclick=generate;$('adjust').onclick=()=>project?.portrait?tuneFace():openSheet('adjust');
   $('close').onclick=closeSheet;
   $('current').onclick=()=>{$('keep').checked=false;change([active])};
   $('none').onclick=()=>{$('keep').checked=false;change([])};
@@ -787,6 +869,7 @@ window.studioResume=()=>{frozen=false;living?.resume();controller?.resume();draw
 window.studioSaved=(ok,text)=>{if(living?.visible){living.saved(ok,text);return}busy();notice(text+(ok?compressionSummary:''),ok);compressionSummary=''};
 window.studioMessage=message=>{busy();notice(message)};
 window.studioBack=()=>{
+  if(closeEditor){closeEditor();return true}
   if(living?.visible){living.leave();return true}
   if(!$('styleTray').hidden){dismissStyle();return true}
   if(cancelSeries){cancelSeries();return true}

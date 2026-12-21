@@ -1,5 +1,7 @@
 import {catalogue,isMarine,isMechanical,isBiped} from './profiles.js';
 import {wild,specialBody} from './fauna.js';
+import {faceChoices} from './face-catalog.js';
+import {faceStyled} from './face-motion.js';
 import {make} from './pipeline.js';
 import {frame,editor,generate} from './living/species.js';
 import {motionsFor} from './living/behavior.js';
@@ -61,6 +63,7 @@ function category(p,id){
  return 'mood'
 }
 export function choices(p,id){
+ if(p==='face')return faceChoices(id);
  if(id==='slither'||p==='snake'&&id==='turn')return 'Ondulation|Furtive|Tête haute|Au ras du sol|Appui gauche|Appui droit|Élan|Retrait|Oblique|En S|Double vague|Ample|Courbe gauche|Courbe droite|Vigilante'.split('|');
  if(id==='pose')return poses[family(p)].split(' ').map(s=>s.replaceAll('-',' '));
  return variants[category(p,id)].split('|')
@@ -68,7 +71,10 @@ export function choices(p,id){
 export function studioCatalogue(profile,bones){
  const base=catalogue(profile),added={pose:'Pose fixe'};
  for(const [k,[label]] of Object.entries(extras[profile]??{}))added[k]=label;
- const groups={'Poses et spécialités':added,...base.groups};
+ const groups=profile==='face'?{...base.groups}:{'Poses et spécialités':added,...base.groups};
+ if(profile==='face'){
+   const first=Object.keys(groups)[0];groups[first]={...groups[first],...added}
+ }
  const missing=[];
  if(profile==='rabbit'&&!['_L','_R'].every(s=>bones.some(b=>b.name==='Ear'+s))){
    groups.Lapin={...groups.Lapin};delete groups.Lapin.alert;missing.push('Oreilles en alerte indisponible · associe Ear_L et Ear_R.')
@@ -164,11 +170,13 @@ function specialty(p,id,clip){
  }
 }
 export function initStyles(p){
+ if(p.profile==='face')return;
  p.skel=frame(p.bones);
  p.extent=Math.max(...p.m.box.max.map((v,k)=>v-p.m.box.min[k]));
  if(!isMechanical(p.profile)&&(!isMarine(p.profile)||p.profile==='turtle'))p.contact=contactSolver(p.m,p.rig??p.m.skinData,p.bones)
 }
 export function styled(p,action,n=0,speed=1,lift=p.lift,config=p.combat){
+ if(p.profile==='face')return faceStyled(p,action,n,speed);
  const profile=p.profile,still=action==='pose';
  const id=still?sources[family(profile)].split(' ')[n]:action;
  const base=extras[profile]?.[id]?.[1]??id;
