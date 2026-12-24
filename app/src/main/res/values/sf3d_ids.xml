@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="sf3d_quality_preview" />
+    <item type="id" name="sf3d_quality_balanced" />
+    <item type="id" name="sf3d_quality_detailed" />
+</resources>

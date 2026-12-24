@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { inspect } from './codec.js';
+import { inspect, LIMIT } from './codec.js';
 
 const pad=n=>Math.ceil(n/4)*4;
 
@@ -21,11 +21,11 @@ function axes(rx,ry,rz){
 export function orient(m,rx=0,ry=0,rz=0){
   if(m.bones.length || m.animations.length)throw new Error('Seul un modèle sans squelette peut être réorienté.');
   const order=axes(rx,ry,rz);
-  const d=JSON.parse(m.json), node=d.nodes[m.mesh], primitive=d.meshes[0].primitives[0];
-  const attrs=primitive.attributes;
+  const d=JSON.parse(m.json), node=d.nodes[m.mesh];
   const rotation=new Quaternion().fromArray(node.rotation??[0,0,0,1]).normalize();
   const scale=new Vector3().fromArray(node.scale??[1,1,1]);
   const bake=rotation.x!==0||rotation.y!==0||rotation.z!==0||scale.x!==1||scale.y!==1||scale.z!==1;
+  if(!bake&&order.every((x,k)=>x===k+1))return m;
   delete node.rotation;
   delete node.scale;
 
@@ -46,10 +46,15 @@ export function orient(m,rx=0,ry=0,rz=0){
     }
     return kept.get(id);
   }
-  const changed=new Set(['POSITION','NORMAL','TANGENT'].map(k=>attrs[k]).filter(i=>i!==undefined));
-  if(changed.size!==['POSITION','NORMAL','TANGENT'].filter(k=>k in attrs).length ||
-      Object.entries(attrs).some(([k,i])=>changed.has(i)&&!['POSITION','NORMAL','TANGENT'].includes(k)))
-    throw new Error('Attributs de maillage partagés incompatibles.');
+  const changed=new Map(),roles=new Map();
+  for(const {attributes} of d.meshes[0].primitives){
+    for(const [key,id] of Object.entries(attributes)){
+      const role=['POSITION','NORMAL','TANGENT'].includes(key)?key:'kept';
+      if(roles.has(id)&&roles.get(id)!==role)throw new Error('Attributs de maillage partagés incompatibles.');
+      roles.set(id,role);
+      if(role!=='kept')changed.set(id,key);
+    }
+  }
   const v=new Vector3(),xyz=[0,0,0];
   const offset=order.map(i=>Math.abs(i)-1),sign=order.map(Math.sign);
   for(const [id,a] of d.accessors.entries()){
@@ -57,7 +62,7 @@ export function orient(m,rx=0,ry=0,rz=0){
       a.bufferView=keep(a.bufferView);
       continue;
     }
-    const position=id===attrs.POSITION, tangent=id===attrs.TANGENT;
+    const position=changed.get(id)==='POSITION', tangent=changed.get(id)==='TANGENT';
     const size=tangent?4:3, view=oldViews[a.bufferView], stride=(view.byteStride??size*4)/4;
     const start=m.bin.byteOffset+(view.byteOffset??0)+(a.byteOffset??0);
     const from=new Float32Array(m.bin.buffer,start,(a.count-1)*stride+size);
@@ -91,7 +96,7 @@ export function orient(m,rx=0,ry=0,rz=0){
   d.buffers[0].byteLength=length;
   const json=new TextEncoder().encode(JSON.stringify(d)),meta=pad(json.length);
   const start=28+meta,size=start+length;
-  if(size>64*1024*1024)throw new Error('La copie réorientée dépasse 64 Mio.');
+  if(size>LIMIT)throw new Error('La copie réorientée dépasse 96 Mio.');
   const out=new Uint8Array(size),header=new DataView(out.buffer);
   [0x46546c67,2,size,meta,0x4e4f534a].forEach((value,i)=>header.setUint32(i*4,value,true));
   out.set(json,20);out.fill(32,20+json.length,20+meta);
