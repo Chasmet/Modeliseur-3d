@@ -40,7 +40,7 @@ public final class Sf3dActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),this::importPhoto);
     private final ActivityResultLauncher<String> saver=registerForActivityResult(new ActivityResultContracts.CreateDocument("model/gltf-binary"),this::exportTo);
     private final Object sinkLock=new Object();private FileOutputStream sink;private File part;private String job;private int expected,received;
-    @Override protected void onCreate(Bundle b){super.onCreate(b);pack=new Sf3dPack(getFilesDir());File dir=new File(getFilesDir(),"sf3d_workspace");dir.mkdirs();input=new File(dir,"input.png");prepared=new File(dir,"prepared.png");ready=false;
+    @Override protected void onCreate(Bundle b){super.onCreate(b);pack=new Sf3dPack(getNoBackupFilesDir());File dir=new File(getNoBackupFilesDir(),"sf3d_workspace");dir.mkdirs();input=new File(dir,"input.png");prepared=new File(dir,"prepared.png");ready=false;
         last=getSharedPreferences("sf3d",MODE_PRIVATE).getString("last","");
         ScrollView scroll=new ScrollView(this);pane=new LinearLayout(this);pane.setOrientation(LinearLayout.VERTICAL);int pad=dp(18);pane.setPadding(pad,pad,pad,pad);scroll.addView(pane);setContentView(scroll);
         TextView title=new TextView(this);title.setText("Sync SF3D · Bêta locale");title.setTextSize(25);title.setTypeface(null,android.graphics.Typeface.BOLD);pane.addView(title);
