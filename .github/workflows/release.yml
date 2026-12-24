@@ -4,7 +4,7 @@ run-name: ${{ github.event.head_commit.message || 'Modéliseur 3D — APK signé
 on:
   push:
     branches: [agent/trellis-third-tab-auto-update]
-    paths: ['tools/sync-action/**', 'tools/offline-models/**', 'tools/android-smoke/**', 'app/**', 'tools/viewer/**', 'gradle/**', '*.gradle', 'gradle.properties', 'gradlew*', 'signing/prepare_ci.py', 'signing/publish_source_snapshot.sh', '.github/workflows/release.yml']
+    paths: ['tools/sync-action/**', 'tools/sf3d/**', 'tools/offline-models/**', 'tools/android-smoke/**', 'app/**', 'tools/viewer/**', 'gradle/**', '*.gradle', 'gradle.properties', 'gradlew*', 'signing/prepare_ci.py', 'signing/publish_source_snapshot.sh', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -233,12 +233,29 @@ jobs:
         with:
           name: sync-action-arm64
           path: app/src/main/jniLibs/arm64-v8a
+      - name: Tester extraction et export SF3D
+        run: node --test tools/sf3d/mesh.test.mjs
+
       - name: Compiler avec Gradle
         run: |
           ./gradlew --no-daemon clean testDebugUnitTest lintDebug assembleDebug || {
             find app/build/reports -name 'lint-results-debug.txt' -print -exec cat {} \; 2>/dev/null || true
             exit 1
           }
+
+      - name: Optimiser la compression si nécessaire (signature conservée)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ "$(stat -c%s "$APK")" -gt 536870912 ]; then
+            python3 tools/sf3d/repack_apk.py "$APK" "$RUNNER_TEMP/repacked.apk"
+            "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f 4 "$RUNNER_TEMP/repacked.apk" "$RUNNER_TEMP/aligned.apk"
+            "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --ks "$MODELISEUR_DEBUG_KEYSTORE" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$RUNNER_TEMP/resigned.apk" "$RUNNER_TEMP/aligned.apk"
+            if [ "$(stat -c%s "$RUNNER_TEMP/resigned.apk")" -lt "$(stat -c%s "$APK")" ]; then
+              cp "$RUNNER_TEMP/resigned.apk" "$APK"
+            fi
+          fi
 
       - name: Vérifier l'APK et sa signature
         shell: bash
@@ -340,3 +357,12 @@ jobs:
           fi
           gh release edit "$TAG" --draft=false --latest
 
+          for _ in $(seq 1 12); do
+            RELEASE=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
+            if jq -e --arg tag "$TAG" --arg apk "$APK" '.tag_name==$tag and .draft==false and .prerelease==false and any(.assets[]; .name==$apk and .size>0 and .size<=536870912)' <<< "$RELEASE" >/dev/null; then
+              echo "Mise à jour vérifiée sur releases/latest."
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

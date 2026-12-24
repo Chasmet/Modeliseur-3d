@@ -35,7 +35,7 @@ public final class SyncUi {
         String[] names = {"TripoSR · Tripo AI et Stability AI", "Face Mesh · Google et MediaPipe",
                 "Depth Anything V2 Small", "IS-Net Anime, ONNX Runtime et AndroidX",
                 "Three.js · Affichage et animation 3D", "Meshoptimizer · Sync Compression sans perte",
-                "glTF Validator · The Khronos Group"};
+                "glTF Validator · The Khronos Group", "Stable Fast 3D · Powered by Stability AI"};
         String[][] files = {
                 {"models/TripoSR-NOTICE.txt", "models/TripoSR-LICENSE.txt"},
                 {"models/FaceMesh-NOTICE.txt", "models/FaceMesh-LICENSE.txt"},
@@ -43,7 +43,7 @@ public final class SyncUi {
                 {"THIRD_PARTY_NOTICES.txt","licenses/androidx-exifinterface-Apache-2.0.txt","licenses/onnx-runtime-MIT.txt"},
                 {"licenses/three-MIT.txt"},
                 {"licenses/meshoptimizer-MIT.txt"},
-                {"licenses/gltf-validator.txt"}
+                {"licenses/gltf-validator.txt"}, {"sf3d/NOTICE.txt", "sf3d/LICENSE.md", "licenses/onnx-runtime-MIT.txt"}
         };
         new AlertDialog.Builder(context).setTitle("Sync Crédits").setIcon(R.drawable.sync_credits)
                 .setItems(names, (dialog, index) -> {

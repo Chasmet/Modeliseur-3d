@@ -91,10 +91,10 @@ android {
 
     defaultConfig {
         applicationId 'com.chasmet.modeliseur3d'
-        minSdk 21
+        minSdk 24
         targetSdk 34
-        versionCode 95
-        versionName '6.31.0'
+        versionCode 96
+        versionName '6.32.0'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -228,7 +228,7 @@ dependencies {
     implementation 'androidx.work:work-runtime:2.9.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
-    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
 }
 
 // Optional desktop integration checks; no test runtime or fixture enters the APK.
@@ -252,6 +252,6 @@ if (providers.gradleProperty('offlineSmoke').isPresent()) {
     }
     dependencies {
         testImplementation 'org.robolectric:robolectric:4.14.1'
-        testRuntimeOnly 'com.microsoft.onnxruntime:onnxruntime:1.20.0'
+        testRuntimeOnly 'com.microsoft.onnxruntime:onnxruntime:1.32.0'
     }
 }
