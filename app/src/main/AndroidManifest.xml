@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -18,13 +18,14 @@
         android:required="true" />
 
     <application
+        android:name=".SyncApplication"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Sync 3D · Modéliseur 3D V6.19.0"
+        android:label="Sync 3D · Modéliseur 3D V6.32.0"
         android:supportsRtl="true"
         android:theme="@style/Theme.Modeliseur3D">
 
@@ -32,6 +33,11 @@
             android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled ChatGPT MCP receiver and on-device 3D reconstruction while the app screen is closed" />
+        </service>
+        <service android:name=".background.ManualGlbService" android:exported="false"
+            android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started local GLB reconstruction while the user leaves the manual workshop" />
         </service>
         <receiver android:name=".mcp.McpKeepAliveReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
@@ -49,8 +55,13 @@
             </intent-filter>
         </activity>
 
+        <provider android:name="ai.onnxruntime.TelemetryInitializer" tools:node="remove" />
+        <activity android:name=".Sf3dActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity
             android:name=".HomeActivity" android:screenOrientation="portrait" android:exported="false" />
+        <activity android:name=".manga.MangaActivity" android:exported="false"
+            android:label="@string/manga_title" android:screenOrientation="portrait"
+            android:theme="@style/Theme.Modeliseur3D.Offline" />
         <activity android:name=".AnimationStudioActivity" android:exported="false"
             android:theme="@style/Theme.Modeliseur3D.Offline"
             android:configChanges="orientation|screenSize|keyboardHidden" />
@@ -70,6 +81,7 @@
             android:screenOrientation="portrait" />
 
         <activity android:name=".mcp.PhoneMcpSettingsActivity" android:exported="false" />
+        <activity android:name=".CompressionActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".Offline3DActivity" android:theme="@style/Theme.Modeliseur3D.Offline" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".CloudModelViewerActivity" android:exported="false" />
