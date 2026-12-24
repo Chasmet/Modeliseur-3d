@@ -19,6 +19,40 @@ import static org.junit.Assert.*;
 @Config(sdk=28)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class Sf3dMaxWorkshopTest {
+    @Test public void visiblePhotoToolsAreIndependentOfAdvancedOptionsAndPack(){
+        try(var controller=Robolectric.buildActivity(Sf3dActivity.class).setup()){
+            Sf3dActivity screen=controller.get();
+            Button inspect=ReflectionHelpers.getField(screen,"inspect");
+            Button auto=ReflectionHelpers.getField(screen,"autoFace");
+            Button crop=ReflectionHelpers.getField(screen,"selectFace");
+            android.widget.Switch face=ReflectionHelpers.getField(screen,"face");
+            android.widget.Switch ai=ReflectionHelpers.getField(screen,"ai");
+            android.widget.Switch boost=ReflectionHelpers.getField(screen,"boost");
+            android.view.View advanced=ReflectionHelpers.getField(screen,"advanced");
+            android.view.View fit=ReflectionHelpers.getField(screen,"faceControls");
+            android.view.View details=ReflectionHelpers.getField(screen,"boostControls");
+            android.view.View tolerance=ReflectionHelpers.getField(screen,"toleranceBox");
+            assertEquals(android.view.View.GONE,advanced.getVisibility());
+            for(android.view.View v:new android.view.View[]{inspect,auto,crop,face,ai,boost}){
+                assertEquals(android.view.View.VISIBLE,v.getVisibility());
+                for(android.view.ViewParent parent=v.getParent();parent!=null;parent=parent.getParent())
+                    assertNotSame(advanced,parent);
+            }
+            assertTrue(inspect.getText().toString().contains("Détourer"));
+            assertFalse(inspect.isEnabled());
+            ai.setChecked(false);
+            assertEquals(android.view.View.VISIBLE,tolerance.getVisibility());
+            ai.setChecked(true);
+            assertEquals(android.view.View.GONE,tolerance.getVisibility());
+            face.setChecked(false);
+            assertEquals(android.view.View.GONE,fit.getVisibility());
+            assertEquals(android.view.View.VISIBLE,details.getVisibility());
+            face.setChecked(true);boost.setChecked(false);
+            assertEquals(android.view.View.GONE,details.getVisibility());
+            assertEquals(android.view.View.VISIBLE,fit.getVisibility());
+        }
+    }
+
     @Test public void freshlyRemovedPackIsInstallableAndQualityControlsWork(){
         try(var controller=Robolectric.buildActivity(Sf3dActivity.class).setup()){
             Sf3dActivity screen=controller.get();

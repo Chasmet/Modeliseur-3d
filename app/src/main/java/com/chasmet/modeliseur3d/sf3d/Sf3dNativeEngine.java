@@ -162,7 +162,7 @@ public final class Sf3dNativeEngine {
     private void copy(OrtSession.Result r,String key,float[] target,int start,int length)throws Exception{
         OnnxValue v=r.get(key).orElseThrow(()->new IOException("Sortie manquante : "+key));if(!(v instanceof OnnxTensor))throw new IOException("Tenseur invalide : "+key);FloatBuffer b=((OnnxTensor)v).getFloatBuffer();if(b==null||b.remaining()!=length)throw new IOException("Taille de sortie invalide : "+key);b.get(target,start,length);
     }
-    public boolean generate(Context ctx,Bitmap photo,Bitmap inference,TripoDetailRegion region,File temp)throws Exception{
+    public boolean generate(Context ctx,Bitmap photo,Bitmap inference,TripoDetailRegion region,File temp,TripoFaceRelief checkedFace)throws Exception{
         check();env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
         try(OnnxTensor planes=makePlanes(ctx,inference)){
             progress.begin(8);
@@ -173,7 +173,26 @@ public final class Sf3dNativeEngine {
                 progress.phase("Décodage des points");for(int i=0;i<count;i+=batch){check();int k=Math.min(batch,count-i);float[] pts=new float[k*3];for(int j=0;j<k;j++)Sf3dMesh.point(i+j,n,pts,j*3);
                     try(OnnxTensor p=input(pts,k,3);OrtSession.Result r=run(decoder,feeds("triplane",planes,"points",p),offsets==null?Collections.singleton("density"):new LinkedHashSet<>(Arrays.asList("density","offset")),Collections.emptyMap())){copy(r,"density",density,i,k);if(offsets!=null)copy(r,"offset",offsets,i*3,k*3);}progress.units(i+k,count);}
                 progress.begin(9);mesh=Sf3dMesh.extract(density,offsets,n,this::check);if(options.smooth)mesh.smooth();progress.units(1,1);
-                progress.begin(10);if(options.face&&region!=null){TripoFaceRelief face=TripoFaceLandmarks.optional(ctx,photo,region,new TripoSREngine.Progress(){public void update(String s){progress.note(s);}public void check(){Sf3dNativeEngine.this.check();}});if(face!=null)applied=Sf3dFaceEnhancer.fit(mesh,photo,region,face,options.detail);progress.note(applied?"Relief du visage appliqué · 468 repères":"Visage non confirmé sur le maillage ; détail photo conservé.");}progress.units(1,1);
+                progress.begin(10);
+                if(options.face&&options.detail>0){
+                    if(region==null){
+                        progress.note("Visage non détecté. Utilise Cadrer pour placer le visage.");
+                    }else{
+                        TripoFaceRelief face=checkedFace;
+                        if(face==null)face=TripoFaceLandmarks.optional(ctx,photo,region,new TripoSREngine.Progress(){
+                            public void update(String s){progress.note(s);}
+                            public void check(){Sf3dNativeEngine.this.check();}
+                        });
+                        if(face==null){
+                            progress.note("Repères du visage non confirmés. Ajuste le cadre avec Sync Zoom.");
+                        }else{
+                            applied=Sf3dFaceEnhancer.fit(mesh,photo,region,face,options.detail);
+                            progress.note(applied?"Relief du visage appliqué · 468 repères":
+                                    "Visage reconnu, relief non appliqué au maillage. Essaie la qualité Détaillé.");
+                        }
+                    }
+                }
+                progress.units(1,1);
                 progress.begin(11);colors=new float[mesh.positions.length];int vertices=mesh.positions.length/3;for(int i=0;i<vertices;i+=batch){check();int k=Math.min(batch,vertices-i);float[] pts=Arrays.copyOfRange(mesh.positions,i*3,(i+k)*3);
                     try(OnnxTensor p=input(pts,k,3);OrtSession.Result r=run(decoder,feeds("triplane",planes,"points",p),Collections.singleton("color"),Collections.emptyMap())){copy(r,"color",colors,i*3,k*3);}progress.units(i+k,vertices);}
             }
