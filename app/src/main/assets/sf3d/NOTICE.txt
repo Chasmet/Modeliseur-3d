@@ -1,0 +1,3 @@
+This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved.
+Powered by Stability AI.
+ONNX export by FraserB-dev, split FP16 variant c897e7189613b928f99e9cd6ab849d4d636d40af. Sync30 adds an experimental local Android WebGPU adapter and bounded marching-tetrahedra extraction, with vertex colors instead of the full SF3D material/UV pipeline. No model weights are embedded in the APK.
