@@ -1,16 +1,93 @@
 package com.chasmet.modeliseur3d.sf3d;
 
-/** Counts completed work, NOT elapsed time. Long indivisible ONNX calls never invent progress. */
+/** Completed work and timing for one generation. All UI reads use one immutable snapshot. */
 public final class Sf3dProgress {
     public static final String[] STAGES={"Préparation photo","Analyse IA","Préparation forme","Forme 1/4","Forme 2/4","Forme 3/4","Forme 4/4","Plans 3D","Champ 3D","Maillage","Visage et détails","Couleurs","Enregistrement GLB"};
     private static final int[] WEIGHTS={5,16,5,8,8,8,8,6,14,5,4,10,3};
-    private int stage=0,done=0,total=1;private long start,stepStart;
-    public Sf3dProgress(long now){start=now;stepStart=now;}
-    public void begin(int s,long now){if(s<stage||s>=STAGES.length)throw new IllegalArgumentException();stage=s;done=0;total=1;stepStart=now;}
-    public void units(int completed,int count){if(count<1||completed<0||completed>count||(completed/(double)count)<done/(double)total)throw new IllegalArgumentException();done=completed;total=count;}
-    public int percent(){int p=0;for(int i=0;i<stage;i++)p+=WEIGHTS[i];return p+(int)(WEIGHTS[stage]*(double)done/total);}
-    public int stagePercent(){return (int)(100d*done/total);}
-    public String label(){return (stage+1)+"/"+STAGES.length+" · "+STAGES[stage];}
+    private final long start;
+    private final long[] measured=new long[STAGES.length],history;
+    private int stage=0,done=0,total=1;
+    private long stepStart,lastEvent;
+    private boolean resumed;
+    private String phase="";
+
+    public Sf3dProgress(long now){this(now,new long[STAGES.length]);}
+    public Sf3dProgress(long now,long[] history){
+        if(history==null||history.length!=STAGES.length)throw new IllegalArgumentException("Historique invalide");
+        this.history=history.clone();
+        start=stepStart=lastEvent=now;
+    }
+    public synchronized void begin(int s,long now){
+        if(s<stage||s>=STAGES.length)throw new IllegalArgumentException("Étape invalide");
+        if(s>stage){
+            measured[stage]=Math.max(1,now-stepStart);
+            if(s>stage+1)resumed=true;
+        }
+        stage=s;done=0;total=1;stepStart=lastEvent=now;phase="";
+    }
+    public synchronized void resumed(long now){
+        resumed=true;
+        lastEvent=now;
+    }
+    public synchronized void phase(String message,long now){
+        String value=message==null?"":message.trim();
+        if(!phase.equals(value)){phase=value;lastEvent=now;}
+    }
+    public synchronized void units(int completed,int count){units(completed,count,lastEvent);}
+    public synchronized void units(int completed,int count,long now){
+        if(count<1||completed<0||completed>count||(long)completed*total<(long)done*count)
+            throw new IllegalArgumentException("Avancement invalide");
+        if((long)completed*total>(long)done*count)lastEvent=now;
+        done=completed;total=count;
+    }
+    /** Called only after the final GLB has been synced and renamed. */
+    public synchronized void committed(long now){
+        if(stage!=STAGES.length-1)throw new IllegalStateException("Enregistrement non commencé");
+        measured[stage]=Math.max(1,now-stepStart);
+        units(1,1,now);
+    }
+    public synchronized long[] successfulDurations(){
+        if(resumed||stage!=STAGES.length-1||done!=total)return null;
+        for(long duration:measured)if(duration<=0)return null;
+        return measured.clone();
+    }
+    private int permille(){
+        int p=0;for(int i=0;i<stage;i++)p+=10*WEIGHTS[i];
+        return p+(int)(10L*WEIGHTS[stage]*done/total);
+    }
+    public synchronized int percent(){return permille()/10;}
+    public synchronized int stagePercent(){return (int)(100L*done/total);}
+    public synchronized String label(){return (stage+1)+"/"+STAGES.length+" · "+STAGES[stage];}
     public long elapsed(long now){return Math.max(0,now-start);}
-    public long stageEta(long now){return done>0&&done<total?Math.max(0,(long)((now-stepStart)*(total-done)/(double)done)):-1;}
+    public synchronized long stageEta(long now){
+        return done>0&&done<total?Math.max(0,(long)((now-stepStart)*(double)(total-done)/done)):-1;
+    }
+    public synchronized Snapshot snapshot(long now){return new Snapshot(this,now);}
+    public static final class Snapshot {
+        public final int stage,permille,stagePercent,done,total;
+        public final long elapsed,stepElapsed,silent,stageEta,remaining;
+        public final String label,phase;
+        public final boolean resumed;
+        private Snapshot(Sf3dProgress p,long now){
+            stage=p.stage;permille=p.permille();stagePercent=p.stagePercent();done=p.done;total=p.total;
+            elapsed=p.elapsed(now);stepElapsed=Math.max(0,now-p.stepStart);silent=Math.max(0,now-p.lastEvent);
+            label=p.label();phase=p.phase;resumed=p.resumed;
+            // Do not extrapolate a countdown through an unreported native operation.
+            stageEta=silent<60000&&done>=2?p.stageEta(now):-1;
+            long estimate=0;
+            if(silent<60000&&(!resumed||stage>=7)){
+                for(int i=stage;i<p.history.length;i++){
+                    long d=p.history[i];
+                    if(d<=0||(i==stage&&stepElapsed>=d)){estimate=0;break;}
+                    estimate+=i==stage?d-stepElapsed:d;
+                }
+            }
+            remaining=estimate>0?estimate:-1;
+        }
+        public String taskLabel(){
+            if(done==0||total<=1)return label;
+            String detail=stage==7?" · "+done+"/"+total:"";
+            return label+detail+" · "+(stagePercent==0?"< 1":Integer.toString(stagePercent))+" % de l’étape";
+        }
+    }
 }

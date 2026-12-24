@@ -25,7 +25,7 @@
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Sync 3D · Modéliseur 3D V6.33.0"
+        android:label="Sync 3D · Modéliseur 3D V6.34.0"
         android:supportsRtl="true"
         android:theme="@style/Theme.Modeliseur3D">
 

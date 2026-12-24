@@ -7,22 +7,18 @@ import java.util.*;
 import java.util.concurrent.CancellationException;
 import javax.net.ssl.HttpsURLConnection;
 
-/** An optional, immutable package. Only public model/runtime files are downloaded; images never leave Android. */
+/** An optional, immutable package. Only public model files are downloaded; images never leave Android. */
 public final class Sf3dPack {
     private static final String MODELS="https://huggingface.co/FraserB-dev/stable-fast-3d-onnx/resolve/c897e7189613b928f99e9cd6ab849d4d636d40af/";
-    private static final String RUNTIME="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+    // Preserve the installation directory used in 6.32/6.33. No WebGPU runtime needed.
     public static final String VERSION="sf3d-c897e718-ortweb1311";
     private static final long RESERVE=512L*1024*1024;
     public static final class Entry {
         final String path,url,sha; final long bytes;
-        Entry(String dir,String name,long bytes,String sha){path=dir+"/"+name;url=(dir.equals("models")?MODELS:RUNTIME)+name;this.bytes=bytes;this.sha=sha;}
+        Entry(String dir,String name,long bytes,String sha){path=dir+"/"+name;url=MODELS+name;this.bytes=bytes;this.sha=sha;}
     }
     private static Entry model(String name,long bytes,String sha){return new Entry("models",name,bytes,sha);}
-    private static Entry runtime(String name,long bytes,String sha){return new Entry("runtime",name,bytes,sha);}
     private static final Entry[] ENTRIES={
-        runtime("ort.all.min.js",823379,"4f8c9e2241c34eda8515cee38b62ed9eb052c054a1e531591074459c8bd8ff97"),
-        runtime("ort-wasm-simd-threaded.jsep.mjs",47250,"7838b4b2e77d6f1a739cd0de800e7f18a089328b365e6af4d416a88a94fd7fd3"),
-        runtime("ort-wasm-simd-threaded.jsep.wasm",29520971,"5ab8361783822d02a57d1e97cf2514bceb451a628f2b29ae0d7b6e618201ff8f"),
         model("look_fp16.onnx",609125559,"bd3023f2cfd14da07059de64ddc809b1c5bd731fc90350f9161603e60757d983"),
         model("shape_prep_fp16.onnx",62398010,"e31bacd823ceeb170995aca81437c1d5cf7565ad01b6c23fa374ef868a023f63"),
         model("shape_block0_fp16.onnx",193444416,"cdccba3ce15036a7d2602c208e84dad032e569b8ede7a7aa91b6327e26f462f4"),
@@ -46,7 +42,15 @@ public final class Sf3dPack {
         if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("Stockage privé indisponible");
         long needed=0;Set<String> valid=new HashSet<>();for(Entry e:ENTRIES){p.check();File f=new File(folder,e.path);if(verified(f,e,p))valid.add(e.path);else{if(f.exists()&&!f.delete())throw new IOException("Fichier corrompu non effaçable");needed+=e.bytes;}}
         if(folder.getUsableSpace()<needed+RESERVE)throw new IOException("Espace insuffisant. Libère au moins "+((needed+RESERVE+1048575)/1048576)+" Mio.");
-        long done=0;for(Entry e:ENTRIES){p.check();if(!valid.contains(e.path))download(e,done,p);done+=e.bytes;}verify(p);
+        long done=0;
+        for(Entry e:ENTRIES){
+            p.check();
+            if(!valid.contains(e.path))download(e,done,p);
+            done+=e.bytes;
+            p.bytes(done,bytes());
+        }
+        // Every cached entry was checked above, every download is checked before rename.
+        if(!present())throw new IOException("Installation du pack incomplète.");
     }
     private void download(Entry e,long done,Progress p)throws Exception{
         File target=new File(folder,e.path);File parent=target.getParentFile();if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Dossier indisponible");File part=new File(target.getPath()+".part");
@@ -56,5 +60,16 @@ public final class Sf3dPack {
             if(count!=e.bytes||!e.sha.equals(hex(d.digest())))throw new IOException("Intégrité SHA-256 incorrecte : "+e.path);p.check();if(!part.renameTo(target))throw new IOException("Écriture du pack impossible");
         }finally{c.disconnect();if(part.exists())part.delete();}
     }
-    public void remove()throws IOException{for(Entry e:ENTRIES){File f=new File(folder,e.path);for(File x:new File[]{f,new File(f.getPath()+".part")})if(x.exists()&&!x.delete())throw new IOException("Fichier non effaçable : "+e.path);}}
+    public void remove()throws IOException{
+        for(String name:new String[]{"ort.all.min.js","ort-wasm-simd-threaded.jsep.mjs","ort-wasm-simd-threaded.jsep.wasm"}){
+            for(String suffix:new String[]{"",".part"}){
+                File f=new File(folder,"runtime/"+name+suffix);
+                if(f.exists()&&!f.delete())throw new IOException("Suppression impossible : "+name);
+            }
+        }
+        for(int i=0;i<5;i++){
+            File f=new File(folder,"models/sync34_tile"+i+".onnx");
+            if(f.exists()&&!f.delete())throw new IOException("Descripteur non effaçable");
+        }
+        for(Entry e:ENTRIES){File f=new File(folder,e.path);for(File x:new File[]{f,new File(f.getPath()+".part")})if(x.exists()&&!x.delete())throw new IOException("Fichier non effaçable : "+e.path);}}
 }
