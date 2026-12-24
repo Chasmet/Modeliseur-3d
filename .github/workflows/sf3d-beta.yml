@@ -30,6 +30,9 @@ jobs:
           retention-days: 2
   build:
     needs: sync-action
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -315,4 +318,3 @@ jobs:
           path: artifact/Modeliseur-3D-*.apk*
           if-no-files-found: error
           retention-days: 30
-
