@@ -37,17 +37,23 @@ public final class Sf3dMesh {
         final float[] d,o; final int n;final Map<Long,Integer> edges=new HashMap<>();
         float[] p=new float[3072];int[] i=new int[3072];int pc,ic;
         Builder(float[] d,float[] o,int n){this.d=d;this.o=o;this.n=n;}
-        int vertex(int a,int b){long key=((long)Math.min(a,b))*d.length+Math.max(a,b);Integer found=edges.get(key);if(found!=null)return found;
+        int vertex(int a,int b){
+            // A sample exactly on the isosurface belongs to all adjacent tetrahedra.
+            // Share the endpoint instead of emitting coincident disconnected copies.
+            if(d[a]==ISO)b=a;
+            else if(d[b]==ISO)a=b;
+            long key=((long)Math.min(a,b))*d.length+Math.max(a,b);Integer found=edges.get(key);if(found!=null)return found;
             int id=pc/3;if(id>=180000)throw new IllegalStateException("Maillage trop complexe : réduis la qualité");
             if(pc+3>p.length)p=Arrays.copyOf(p,Math.min(540000,p.length*2));float[] x=new float[3],y=new float[3];point(a,n,x,0);point(b,n,y,0);
-            float t=Math.max(0,Math.min(1,(ISO-d[a])/(d[b]-d[a]))),step=2*RADIUS/(n-1);
+            // Keep crossings distinct at float precision. The bound is 1/10000 of a cell edge.
+            float t=a==b?0f:Math.max(.0001f,Math.min(.9999f,(ISO-d[a])/(d[b]-d[a]))),step=2*RADIUS/(n-1);
             for(int k=0;k<3;k++){float v=x[k]*(1-t)+y[k]*t;if(o!=null)v+=(float)(Math.tanh(o[3*a+k])*(1-t)+Math.tanh(o[3*b+k])*t)*step*.25f;if(!Float.isFinite(v))throw new IllegalArgumentException("Sommet non fini");p[pc++]=v;}
             edges.put(key,id);return id;}
-        void tri(int a,int b,int c,float[] dir){if(a==b||b==c||a==c)return;float[] normal=cross(p,a,b,c);if(dot(normal,normal)<1e-16)return;if(ic>=1080000)throw new IllegalStateException("Maillage trop complexe : réduis la qualité");if(ic+3>i.length)i=Arrays.copyOf(i,Math.min(1080000,i.length*2));i[ic++]=a;if(dot(normal,dir)<0){i[ic++]=c;i[ic++]=b;}else{i[ic++]=b;i[ic++]=c;}}
+        void tri(int a,int b,int c,float[] dir){if(a==b||b==c||a==c)return;float[] normal=cross(p,a,b,c);if(dot(normal,normal)==0f)return;if(ic>=1080000)throw new IllegalStateException("Maillage trop complexe : réduis la qualité");if(ic+3>i.length)i=Arrays.copyOf(i,Math.min(1080000,i.length*2));i[ic++]=a;if(dot(normal,dir)<0){i[ic++]=c;i[ic++]=b;}else{i[ic++]=b;i[ic++]=c;}}
     }
     private static float dot(float[] a,float[] b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
     private static float[] cross(float[] p,int a,int b,int c){a*=3;b*=3;c*=3;float x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2];return new float[]{y*w-z*v,z*u-x*w,x*v-y*u};}
-    public float[] normals(){float[] n=new float[positions.length];for(int i=0;i<indices.length;i+=3){int a=indices[i],b=indices[i+1],c=indices[i+2];float[] t=cross(positions,a,b,c);for(int k=0;k<3;k++){n[3*a+k]+=t[k];n[3*b+k]+=t[k];n[3*c+k]+=t[k];}}for(int i=0;i<n.length;i+=3){float l=(float)Math.sqrt(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2]);if(l>1e-12){n[i]/=l;n[i+1]/=l;n[i+2]/=l;}else n[i+2]=1;}return n;}
+    public float[] normals(){float[] n=new float[positions.length];for(int i=0;i<indices.length;i+=3){int a=indices[i],b=indices[i+1],c=indices[i+2];float[] t=cross(positions,a,b,c);for(int k=0;k<3;k++){n[3*a+k]+=t[k];n[3*b+k]+=t[k];n[3*c+k]+=t[k];}}for(int i=0;i<n.length;i+=3){float l=(float)Math.sqrt(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2]);if(l>0f){n[i]/=l;n[i+1]/=l;n[i+2]/=l;}else n[i+2]=1;}return n;}
     public void smooth(){float[] sums=new float[positions.length];int[] counts=new int[positions.length/3];for(int i=0;i<indices.length;i+=3)for(int j=0;j<3;j++){int a=indices[i+j],b=indices[i+(j+1)%3];counts[a]++;for(int k=0;k<3;k++)sums[3*a+k]+=positions[3*b+k];}for(int i=0;i<counts.length;i++)if(counts[i]>0)for(int k=0;k<3;k++)positions[3*i+k]=positions[3*i+k]*.9f+.1f*sums[3*i+k]/counts[i];}
     private static JSONObject obj(Object... a)throws JSONException{JSONObject j=new JSONObject();for(int i=0;i<a.length;i+=2)j.put((String)a[i],a[i+1]);return j;}
     private static JSONArray arr(Object... a){JSONArray j=new JSONArray();for(Object o:a)j.put(o);return j;}
