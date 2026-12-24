@@ -6,7 +6,6 @@ import android.net.Uri;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import android.os.Bundle;
-import android.widget.TabHost;
 import android.widget.TextView;
 import com.chasmet.modeliseur3d.update.UpdateManager;
 import com.chasmet.modeliseur3d.mcp.McpConnectionService;
@@ -51,103 +50,39 @@ public final class HomeActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.initialize(this);
         com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("INFO","Ouverture de l’application "+UpdateManager.currentVersion(this));
-        setContentView(R.layout.activity_home);
-        SyncUi.icon(findViewById(R.id.settingsButton), R.drawable.sync_reglages, false);
-        SyncUi.icon(findViewById(R.id.quickSingle), R.drawable.sync_photo, true);
-        SyncUi.icon(findViewById(R.id.quickFusion), R.drawable.sync_fusion, true);
-        SyncUi.icon(findViewById(R.id.quickLast), R.drawable.sync_vue, false);
-        SyncUi.icon(findViewById(R.id.tabOpenGlbButton), R.drawable.sync_vue, false);
-        SyncUi.icon(findViewById(R.id.tabOpenAssetsButton), R.drawable.sync_collection, false);
-        SyncUi.icon(findViewById(R.id.mode25dButton), R.drawable.sync_relief, false);
-        SyncUi.icon(findViewById(R.id.mode3dButton), R.drawable.sync_profils, false);
-        SyncUi.icon(findViewById(R.id.offline3dButton), R.drawable.sync_ia, false);
-        SyncUi.icon(findViewById(R.id.sf3dButton), R.drawable.sync_ia, false);
-        SyncUi.icon(findViewById(R.id.singleImage3dButton), R.drawable.sync_photo, false);
-        SyncUi.icon(findViewById(R.id.fusion360Button), R.drawable.sync_fusion, false);
-        SyncUi.icon(findViewById(R.id.openGlbButton), R.drawable.sync_vue, false);
-        SyncUi.icon(findViewById(R.id.assets3dButton), R.drawable.sync_collection, false);
-        SyncUi.icon(findViewById(R.id.mcpConnectionButton), R.drawable.sync_lien, false);
-
-        ((TextView)findViewById(R.id.homeVersion)).setText("Sync 3D · "+UpdateManager.currentVersion(this));
-
-        findViewById(R.id.mcpConnectionButton).setOnClickListener(view -> {
-            boolean connect = !McpConnectionService.enabled(this);
-            McpConnectionService.setEnabled(this, connect);
-            boolean notificationPermissionNeeded = connect && android.os.Build.VERSION.SDK_INT >= 33
-                    && androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED;
-            if (notificationPermissionNeeded) {
-                androidx.core.app.ActivityCompat.requestPermissions(this,
-                        new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 803);
-            } else if (connect) {
-                requestBackgroundExemption();
-            }
-            connectionUi.removeCallbacks(refreshConnection);
-            refreshConnection.run();
-        });
-        TabHost tabs = findViewById(android.R.id.tabhost);
-        tabs.setup();
-        // Le lecteur GLB est un véritable onglet permanent, en première position.
-        tabs.addTab(tabs.newTabSpec("viewer").setIndicator(tabTitle("Sync Vue", R.drawable.sync_vue)).setContent(R.id.tabViewer));
-        tabs.addTab(tabs.newTabSpec("25d").setIndicator(tabTitle("Sync Relief", R.drawable.sync_relief)).setContent(R.id.tab25d));
-        tabs.addTab(tabs.newTabSpec("3d").setIndicator(tabTitle("Sync Profils", R.drawable.sync_profils)).setContent(R.id.tab3d));
-        tabs.addTab(tabs.newTabSpec("trellis").setIndicator(tabTitle("Sync IA", R.drawable.sync_ia)).setContent(R.id.tabTrellis));
-        tabs.addTab(tabs.newTabSpec("fusion360").setIndicator(tabTitle("Sync Fusion", R.drawable.sync_fusion)).setContent(R.id.tabFusion360));
-        findViewById(R.id.quickSingle).setOnClickListener(v -> findViewById(R.id.singleImage3dButton).performClick());
-        findViewById(R.id.quickFusion).setOnClickListener(v -> findViewById(R.id.fusion360Button).performClick());
-        android.content.SharedPreferences tabsPrefs = getPreferences(MODE_PRIVATE);
-        String rememberedTab = savedInstanceState != null
-                ? savedInstanceState.getString("homeTabTag", null)
-                : tabsPrefs.getString("homeTabTag", null);
-        // Présenter le nouveau lecteur au premier lancement de cette version.
-        if (!tabsPrefs.getBoolean("glbTabIntroShown", false)) {
-            rememberedTab = "viewer";
-        } else if (rememberedTab == null) {
-            // Ancienne version : l'IA locale était l'onglet par défaut.
-            rememberedTab = "trellis";
-        }
-        tabs.setCurrentTabByTag(rememberedTab);
-        tabsPrefs.edit().putBoolean("glbTabIntroShown", true).apply();
-        android.widget.HorizontalScrollView tabScroll = findViewById(R.id.homeTabsScroll);
-        Runnable scrollToActiveTab = () -> {
-            android.view.View current = tabs.getTabWidget().getChildAt(tabs.getCurrentTab());
-            if (current != null) {
-                tabScroll.smoothScrollTo(Math.max(0, current.getLeft() - 8), 0);
-            }
-        };
-        Runnable links = () -> {
-            boolean viewer="viewer".equals(tabs.getCurrentTabTag());
-            findViewById(R.id.openGlbButton).setVisibility(viewer?android.view.View.GONE:android.view.View.VISIBLE);
-            findViewById(R.id.assets3dButton).setVisibility(viewer?android.view.View.GONE:android.view.View.VISIBLE);
-        };
-        links.run();
-        tabs.setOnTabChangedListener(tag -> {
-            links.run();
-            tabsPrefs.edit().putString("homeTabTag", tag).apply();
-            tabScroll.post(scrollToActiveTab);
-        });
-        tabScroll.post(scrollToActiveTab);
-        findViewById(R.id.settingsButton).setOnClickListener(view -> startActivity(new Intent(this, SettingsActivity.class)));
-        findViewById(R.id.mode25dButton).setOnClickListener(view ->
-                startActivity(new Intent(this, MainActivityV52.class))
-        );
-        findViewById(R.id.mode3dButton).setOnClickListener(view ->
-                startActivity(new Intent(this, Manual3DActivity.class))
-        );
-        findViewById(R.id.offline3dButton).setOnClickListener(view -> startActivity(new Intent(this, Offline3DActivity.class)));
-        findViewById(R.id.singleImage3dButton).setOnClickListener(view -> startActivity(new Intent(this, Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_SINGLE_IMAGE,true)));
-        findViewById(R.id.sf3dButton).setOnClickListener(view -> startActivity(new Intent(this, Sf3dActivity.class)));
-        findViewById(R.id.fusion360Button).setOnClickListener(view -> startActivity(new Intent(this, Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_FUSION_360,true)));
-        findViewById(R.id.assets3dButton).setOnClickListener(view ->
-                startActivity(new Intent(this, Asset3DActivity.class))
-        );
-        android.view.View.OnClickListener openGlb = view ->
-                glbPicker.launch(new String[]{"model/gltf-binary", "application/octet-stream", "*/*"});
-        findViewById(R.id.openGlbButton).setOnClickListener(openGlb);
-        findViewById(R.id.tabOpenGlbButton).setOnClickListener(openGlb);
-        findViewById(R.id.tabOpenAssetsButton).setOnClickListener(view ->
-                startActivity(new Intent(this, Asset3DActivity.class)));
+        renderModernHome();
     }
+    private void open(Class<?> type){startActivity(new Intent(this,type));}
+    private void classic(){startActivity(new Intent(this,Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_SINGLE_IMAGE,true));}
+    private void fusion(){startActivity(new Intent(this,Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_FUSION_360,true));}
+    private void contour(){startActivity(new Intent(this,Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_CONTOUR,true));}
+    private void chooseGlb(){glbPicker.launch(new String[]{"model/gltf-binary","application/octet-stream","*/*"});}
+    private void renderModernHome(){
+        SyncDesign d=new SyncDesign(this);android.widget.LinearLayout root=d.column();root.setBackgroundColor(SyncDesign.BG);
+        android.widget.LinearLayout header=d.row();header.setBackgroundColor(SyncDesign.NAVY);d.pad(header,16,12);
+        header.addView(d.icon(R.drawable.sync_ia,0xff38dfc5,29));TextView version=d.text("Sync 3D · "+UpdateManager.currentVersion(this),20,SyncDesign.WHITE,true);version.setId(R.id.homeVersion);android.widget.LinearLayout.LayoutParams vp=new android.widget.LinearLayout.LayoutParams(0,-2,1);vp.leftMargin=d.dp(8);header.addView(version,vp);
+        android.widget.Button settings=d.action("Réglages",SyncDesign.NAVY,SyncDesign.WHITE,()->open(SettingsActivity.class));settings.setId(R.id.settingsButton);header.addView(settings,new android.widget.LinearLayout.LayoutParams(-2,-2));root.addView(header);
+        android.widget.LinearLayout body=d.column();d.pad(body,16,14);android.widget.ScrollView scroll=d.scroll(body);root.addView(scroll,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+        body.addView(d.text("Choisir un moteur",23,SyncDesign.INK,true));
+        android.widget.LinearLayout classic=d.engine("Sync 3D","Moteur classique · TripoSR","Stable",SyncDesign.TEAL,R.drawable.sync_photo,this::classic);classic.setId(R.id.singleImage3dButton);d.add(body,classic,12);
+        android.widget.LinearLayout max=d.engine("Sync 3D Max","Moteur avancé · Stable Fast 3D","Bêta",SyncDesign.VIOLET,R.drawable.sync_ia,()->open(Sf3dActivity.class));max.setId(R.id.sf3dButton);d.add(body,max,10);
+        d.add(body,d.text("Autres outils",20,SyncDesign.INK,true),20);
+        android.widget.LinearLayout r=d.row();android.widget.LinearLayout f=d.tool("Sync Fusion",R.drawable.sync_fusion,this::fusion);f.setId(R.id.fusion360Button);d.weight(r,f,0);d.weight(r,d.tool("Sync Contour",R.drawable.sync_relief,this::contour),10);d.add(body,r,10);
+        android.widget.LinearLayout r2=d.row();android.widget.LinearLayout view=d.tool("Sync Vue",R.drawable.sync_vue,this::chooseGlb);view.setId(R.id.openGlbButton);d.weight(r2,view,0);android.widget.LinearLayout library=d.tool("Sync Collection",R.drawable.sync_collection,()->open(Asset3DActivity.class));library.setId(R.id.assets3dButton);d.weight(r2,library,10);d.add(body,r2,10);
+        android.widget.Button recent=d.action("Revoir le dernier modèle",SyncDesign.WHITE,SyncDesign.TEAL,()->{});recent.setId(R.id.quickLast);recent.setVisibility(android.view.View.GONE);d.add(body,recent,10);
+        android.widget.LinearLayout advanced=d.column();advanced.setVisibility(android.view.View.GONE);android.widget.Button more=d.action("Plus d’outils et connexion",SyncDesign.BG,SyncDesign.TEAL,()->advanced.setVisibility(advanced.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));d.add(body,more,12);d.add(body,advanced,0);
+        android.widget.LinearLayout r3=d.row();android.widget.LinearLayout relief=d.tool("Sync Relief",R.drawable.sync_relief,()->open(MainActivityV52.class));relief.setId(R.id.mode25dButton);d.weight(r3,relief,0);android.widget.LinearLayout profiles=d.tool("Sync Profils",R.drawable.sync_profils,()->open(Manual3DActivity.class));profiles.setId(R.id.mode3dButton);d.weight(r3,profiles,10);d.add(advanced,r3,5);
+        android.widget.LinearLayout volume=d.tool("Sync Volume · Tous les modes",R.drawable.sync_ia,()->open(Offline3DActivity.class));volume.setId(R.id.offline3dButton);d.add(advanced,volume,10);
+        TextView mcpStatus=d.text("Sync Lien · MCP déconnecté",13,SyncDesign.MUTED,false);mcpStatus.setId(R.id.mcpHomeStatus);d.add(advanced,mcpStatus,10);
+        android.widget.Button mcp=d.action("Activer Sync Lien",SyncDesign.WHITE,SyncDesign.TEAL,this::toggleLink);mcp.setId(R.id.mcpConnectionButton);d.add(advanced,mcp,6);
+        TextView update=d.text("",13,SyncDesign.TEAL,true);update.setId(R.id.updateHomeStatus);d.add(body,update,10);
+        android.widget.LinearLayout nav=d.row();nav.setBackgroundColor(SyncDesign.NAVY);d.pad(nav,5,7);
+        addNav(d,nav,"Atelier",R.drawable.sync_ia,0xff6ef0d3,()->scroll.smoothScrollTo(0,0));addNav(d,nav,"Modèles",R.drawable.sync_vue,SyncDesign.WHITE,this::showModels);addNav(d,nav,"Réglages",R.drawable.sync_reglages,SyncDesign.WHITE,()->open(SettingsActivity.class));root.addView(nav);
+        setContentView(root);
+    }
+    private void addNav(SyncDesign d,android.widget.LinearLayout nav,String text,int icon,int color,Runnable click){android.widget.LinearLayout item=d.column();item.setGravity(android.view.Gravity.CENTER);item.addView(d.icon(icon,color,24));item.addView(d.text(text,11,color,true));d.pad(item,4,3);item.setContentDescription(text);item.setClickable(true);item.setFocusable(true);item.setOnClickListener(v->click.run());d.weight(nav,item,0);}
+    private void showModels(){String last=getSharedPreferences("offline_workshop",MODE_PRIVATE).getString("last","");java.io.File f=new java.io.File(getFilesDir(),"cloud_models/"+last+".glb");boolean has=last.matches("[a-f0-9]{32}")&&f.isFile();String[] labels=has?new String[]{"Revoir le dernier modèle","Ouvrir un GLB","Sync Collection"}:new String[]{"Ouvrir un GLB","Sync Collection"};new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Mes modèles").setItems(labels,(a,i)->{String value=labels[i];if(value.startsWith("Revoir"))startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last));else if(value.startsWith("Ouvrir"))chooseGlb();else open(Asset3DActivity.class);}).show();}
+    private void toggleLink(){boolean connect=!McpConnectionService.enabled(this);McpConnectionService.setEnabled(this,connect);boolean permission=connect&&android.os.Build.VERSION.SDK_INT>=33&&androidx.core.content.ContextCompat.checkSelfPermission(this,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED;if(permission)androidx.core.app.ActivityCompat.requestPermissions(this,new String[]{android.Manifest.permission.POST_NOTIFICATIONS},803);else if(connect)requestBackgroundExemption();connectionUi.removeCallbacks(refreshConnection);refreshConnection.run();}
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode==803 && McpConnectionService.enabled(this)) requestBackgroundExemption();
@@ -166,27 +101,6 @@ public final class HomeActivity extends AppCompatActivity {
         }
     }
 
-    private TextView tabTitle(String text, int icon) {
-        TextView title = new TextView(this);
-        title.setText(text); title.setTextSize(12); title.setTypeface(null, android.graphics.Typeface.BOLD);
-        title.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_selected},{}},
-                new int[]{android.graphics.Color.WHITE,0xFF121722}));
-        title.setGravity(android.view.Gravity.CENTER);
-        title.setMinWidth((int) (96 * getResources().getDisplayMetrics().density));
-        int inset = (int) (8 * getResources().getDisplayMetrics().density);
-        title.setPadding(inset, inset, inset, inset);
-        title.setMinHeight(inset*7);
-        SyncUi.icon(title, icon, true);
-        android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
-        for (boolean selected : new boolean[]{true,false}) {
-            android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
-            shape.setColor(selected ? 0xFF006C61 : 0xFFDEE5EF); shape.setCornerRadius(8 * getResources().getDisplayMetrics().density);
-            background.addState(selected ? new int[]{android.R.attr.state_selected} : new int[]{},shape);
-        }
-        title.setBackground(background);
-        title.setContentDescription(text);
-        return title;
-    }
     @Override protected void onStart() {
         super.onStart();
         if (McpConnectionService.enabled(this)) McpConnectionService.start(this);
@@ -198,10 +112,6 @@ public final class HomeActivity extends AppCompatActivity {
         super.onStop();
     }
 
-    @Override protected void onSaveInstanceState(Bundle state) {
-        state.putString("homeTabTag", ((TabHost) findViewById(android.R.id.tabhost)).getCurrentTabTag());
-        super.onSaveInstanceState(state);
-    }
     @Override protected void onResume() {
         super.onResume();
         String last=getSharedPreferences("offline_workshop",MODE_PRIVATE).getString("last","");

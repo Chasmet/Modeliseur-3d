@@ -32,7 +32,7 @@ public final class Sf3dPack {
         model("shape_out_fp16.onnx",127213480,"1af5752bc9bf2d08bd81ee2c11134af1ce5b35a664b9fa268d015006c1862970"),
         model("decoder_fp16.onnx",127912,"7360f0f526517da6ca1c3cd4dc0aab4f39ba7c07155232194586a8f7b28413e8")
     };
-    public interface Progress {void update(String msg);void check();}
+    public interface Progress {void update(String msg);void check();default void bytes(long done,long total){}}
     private final File folder;
     public Sf3dPack(File privateFiles){folder=new File(privateFiles,VERSION);}
     public static long bytes(){long n=0;for(Entry e:ENTRIES)n+=e.bytes;return n;}
@@ -41,7 +41,7 @@ public final class Sf3dPack {
     private static MessageDigest hash() throws Exception{return MessageDigest.getInstance("SHA-256");}
     private static String hex(byte[] data){StringBuilder s=new StringBuilder();for(byte b:data)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
     private static boolean verified(File f,Entry e,Progress p)throws Exception{if(!f.isFile()||f.length()!=e.bytes)return false;MessageDigest d=hash();try(InputStream in=new BufferedInputStream(new FileInputStream(f))){byte[] b=new byte[262144];int n;while((n=in.read(b))!=-1){p.check();d.update(b,0,n);}}return e.sha.equals(hex(d.digest()));}
-    public void verify(Progress p)throws Exception {for(Entry e:ENTRIES){p.update("Contrôle SHA-256 · "+e.path);if(!verified(new File(folder,e.path),e,p))throw new IOException("Fichier absent ou corrompu : "+e.path+". Réinstalle le moteur.");}}
+    public void verify(Progress p)throws Exception {long done=0;for(Entry e:ENTRIES){p.update("Contrôle SHA-256 · "+e.path);if(!verified(new File(folder,e.path),e,p))throw new IOException("Fichier absent ou corrompu : "+e.path+". Réinstalle le moteur.");done+=e.bytes;p.bytes(done,bytes());}}
     public void install(Progress p)throws Exception{
         if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("Stockage privé indisponible");
         long needed=0;Set<String> valid=new HashSet<>();for(Entry e:ENTRIES){p.check();File f=new File(folder,e.path);if(verified(f,e,p))valid.add(e.path);else{if(f.exists()&&!f.delete())throw new IOException("Fichier corrompu non effaçable");needed+=e.bytes;}}
@@ -52,7 +52,7 @@ public final class Sf3dPack {
         File target=new File(folder,e.path);File parent=target.getParentFile();if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Dossier indisponible");File part=new File(target.getPath()+".part");
         HttpsURLConnection c=(HttpsURLConnection)new URL(e.url).openConnection();c.setInstanceFollowRedirects(true);c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setRequestProperty("Accept-Encoding","identity");
         try{int status=c.getResponseCode();if(status!=200||!"https".equalsIgnoreCase(c.getURL().getProtocol()))throw new IOException("Téléchargement HTTP "+status);
-            MessageDigest d=hash();long count=0,last=0;try(InputStream in=new BufferedInputStream(c.getInputStream());FileOutputStream out=new FileOutputStream(part)){byte[] b=new byte[262144];int n;while((n=in.read(b))!=-1){p.check();count+=n;if(count>e.bytes)throw new IOException("Taille inattendue");out.write(b,0,n);d.update(b,0,n);if(count-last>4L*1024*1024){last=count;p.update("Téléchargement · "+((done+count)*100/bytes())+" % · "+e.path);}}out.getFD().sync();}
+            MessageDigest d=hash();long count=0,last=0;try(InputStream in=new BufferedInputStream(c.getInputStream());FileOutputStream out=new FileOutputStream(part)){byte[] b=new byte[262144];int n;while((n=in.read(b))!=-1){p.check();count+=n;if(count>e.bytes)throw new IOException("Taille inattendue");out.write(b,0,n);d.update(b,0,n);if(count-last>4L*1024*1024){last=count;p.update("Téléchargement · "+((done+count)*100/bytes())+" % · "+e.path);p.bytes(done+count,bytes());}}out.getFD().sync();}
             if(count!=e.bytes||!e.sha.equals(hex(d.digest())))throw new IOException("Intégrité SHA-256 incorrecte : "+e.path);p.check();if(!part.renameTo(target))throw new IOException("Écriture du pack impossible");
         }finally{c.disconnect();if(part.exists())part.delete();}
     }

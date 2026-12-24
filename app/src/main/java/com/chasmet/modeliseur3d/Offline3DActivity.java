@@ -25,6 +25,7 @@ import java.util.concurrent.*;
 public final class Offline3DActivity extends AppCompatActivity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     public static final String EXTRA_SINGLE_IMAGE="triposr_single_image";
+    public static final String EXTRA_CONTOUR="sync_contour";
     public static final String EXTRA_FUSION_360="triposr_fusion_360";
     public static final String EXTRA_MCP_COMMAND_ID="mcp_command_id";
     public static final String EXTRA_MCP_MODE="mcp_mode";
@@ -83,7 +84,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     private TextView toolTitle;
     private void updateToolTitle() {
         int position=engine.getSelectedItemPosition();
-        String name=fusion360?"Sync Fusion":position==2?"Sync Photo":position==1?"Sync Contour":"Sync Volume";
+        String name=fusion360?"Sync Fusion":position==2?"Sync 3D":position==1?"Sync Contour":"Sync Volume";
         if (!name.contentEquals(toolTitle.getText())) {
             toolTitle.setText(name);
             SyncUi.icon(toolTitle,fusion360?R.drawable.sync_fusion:position==2?R.drawable.sync_photo:
@@ -203,8 +204,8 @@ public final class Offline3DActivity extends AppCompatActivity {
         toolTitle.setTypeface(Typeface.DEFAULT_BOLD);
         projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("Nom du projet (facultatif)");projectName.setText(isMcp()?"ChatGPT "+mcpCommandId.substring(0,8):prefs().getString("projectName",""));p.addView(projectName);
         modeHelp=text(p,"",15);
-        engine=spinner(p,"Sync Volume · 4 vues","Sync Contour · rapide","Sync Photo · 1 image");
-        int requestedEngine=fusion360?0:getIntent().getBooleanExtra(EXTRA_SINGLE_IMAGE,false)?2:Math.max(0,Math.min(2,prefs().getInt("engine",0)));
+        engine=spinner(p,"Sync Volume · 4 vues","Sync Contour · rapide","Sync 3D · 1 image");
+        int requestedEngine=fusion360?0:getIntent().getBooleanExtra(EXTRA_CONTOUR,false)?1:getIntent().getBooleanExtra(EXTRA_SINGLE_IMAGE,false)?2:Math.max(0,Math.min(2,prefs().getInt("engine",0)));
         if(isMcp())requestedEngine=mcpMode.startsWith("silhouettes")?1:(mcpMode.endsWith("_single")?2:0);
         engine.setSelection(requestedEngine);
         updateToolTitle();
@@ -275,7 +276,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> v,View row,int pos,long id){updatePowerHint();}
             public void onNothingSelected(AdapterView<?> v){}
         });
-        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · Sync Photo");fineDetail.setChecked(prefs().getBoolean(fusion360?"fusionFine":"fineDetail",true));options.addView(fineDetail);
+        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · Sync 3D");fineDetail.setChecked(prefs().getBoolean(fusion360?"fusionFine":"fineDetail",true));options.addView(fineDetail);
         maximumPower=new CheckBox(this);maximumPower.setText("Puissance maximale · calcul plus long");maximumPower.setChecked(prefs().getBoolean("maximumPower",true));options.addView(maximumPower);
         tripoInputBoost=new CheckBox(this);tripoInputBoost.setText("Renforcer les détails avant le calcul local");tripoInputBoost.setChecked(fusion360?prefs().getBoolean("fusionBoostSafeV2",false):prefs().getBoolean("tripoInputBoost",true));options.addView(tripoInputBoost);
         adaptiveMesh=new CheckBox(this);adaptiveMesh.setText(fusion360?"Maillage HD adaptatif des quatre silhouettes · calcul plus long":"Précision 3D adaptative + finition des faces cachées · 100 % locale");adaptiveMesh.setChecked(prefs().getBoolean(fusion360?"fusionAdaptive":"adaptiveMesh",true));options.addView(adaptiveMesh);
@@ -621,7 +622,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 fineDetail.setChecked(true);photoFidelity.setProgress(100);buttons();
                 status.setText(headCompletion.isChecked()&&detailStrength.getProgress()>0
                         ?"Visage détecté. Les profils et les oreilles cachées seront estimés. Vérifie le cadre avant de générer."
-                        :"Visage trouvé sur le téléphone. Vérifie le cadre avec Sync Zoom, puis lance Sync Photo.");
+                        :"Visage trouvé sur le téléphone. Vérifie le cadre avec Sync Zoom, puis lance Sync 3D.");
             });
         });
     }
@@ -816,7 +817,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                         if(prefs().getString("detailCutoutKey","").equals(prefs().getString(key("cutoutKey",0),""))){
                             appliedRegion=requestedRegion;
                             if(requestedStrength>0)detailDepth=TripoDetailDepth.estimate(this,bitmaps[0],appliedRegion,new File(getFilesDir(),"offline-workshop-detail-depth.bin"),prefs().getString(key("cutoutKey",0),""),new TripoSREngine.Progress(){public void update(String value){message(value);}public void check(){checkpoint();}});
-                        }else message("Le détourage a changé : sélectionne à nouveau le gros plan. Génération Sync Photo standard pour cette image.");
+                        }else message("Le détourage a changé : sélectionne à nouveau le gros plan. Génération Sync 3D standard pour cette image.");
                     }
                     TripoFaceRelief face=fitFace&&detailDepth!=null
                             ?TripoFaceLandmarks.optional(this,bitmaps[0],appliedRegion,new TripoSREngine.Progress(){
