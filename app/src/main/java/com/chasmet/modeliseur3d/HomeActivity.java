@@ -61,6 +61,7 @@ public final class HomeActivity extends AppCompatActivity {
         SyncUi.icon(findViewById(R.id.mode25dButton), R.drawable.sync_relief, false);
         SyncUi.icon(findViewById(R.id.mode3dButton), R.drawable.sync_profils, false);
         SyncUi.icon(findViewById(R.id.offline3dButton), R.drawable.sync_ia, false);
+        SyncUi.icon(findViewById(R.id.sf3dButton), R.drawable.sync_ia, false);
         SyncUi.icon(findViewById(R.id.singleImage3dButton), R.drawable.sync_photo, false);
         SyncUi.icon(findViewById(R.id.fusion360Button), R.drawable.sync_fusion, false);
         SyncUi.icon(findViewById(R.id.openGlbButton), R.drawable.sync_vue, false);
@@ -135,6 +136,7 @@ public final class HomeActivity extends AppCompatActivity {
         );
         findViewById(R.id.offline3dButton).setOnClickListener(view -> startActivity(new Intent(this, Offline3DActivity.class)));
         findViewById(R.id.singleImage3dButton).setOnClickListener(view -> startActivity(new Intent(this, Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_SINGLE_IMAGE,true)));
+        findViewById(R.id.sf3dButton).setOnClickListener(view -> startActivity(new Intent(this, Sf3dActivity.class)));
         findViewById(R.id.fusion360Button).setOnClickListener(view -> startActivity(new Intent(this, Offline3DActivity.class).putExtra(Offline3DActivity.EXTRA_FUSION_360,true)));
         findViewById(R.id.assets3dButton).setOnClickListener(view ->
                 startActivity(new Intent(this, Asset3DActivity.class))
