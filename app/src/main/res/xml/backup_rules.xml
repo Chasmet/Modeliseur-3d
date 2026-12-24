@@ -3,4 +3,6 @@
     <exclude domain="file" path="phone_mcp/" />
     <exclude domain="sharedpref" path="phone_mcp.xml" />
     <exclude domain="sharedpref" path="mcp_local_bridge.xml" />
+        <exclude domain="sharedpref" path="manual_glb_job.xml" />
+        <exclude domain="sharedpref" path="manual_glb_background.xml" />
 </full-backup-content>

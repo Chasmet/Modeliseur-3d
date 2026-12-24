@@ -226,7 +226,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
       bird:[['attack_melee','Bec'],['wing_slap','Coup d’aile'],['look','Observer']],
       dragon:[['attack_melee','Bondir'],['bite','Mordre'],['tail_sweep','Queue']]
     };
-    pads.foot=[...common,...hits[profile],['crouch','Baisser']]
+    pads.foot=[...common,...(hits[profile]??[]),['crouch','Baisser']]
   }
   if(ape)pads.foot=[...common,['attack_melee','Gifle'],['ground_slam','Frapper le sol'],['chest_beat','Torse'],['grab','Accrocher']];
   if(winged)pads.fly=[...layouts.fly,['glide','Planer'],['flap','Battre'],[airAttack,profile==='bird'?'Piqué des serres':'Assaut aérien']];
@@ -275,7 +275,7 @@ export function openConsole({host,model,clips,onExit,load,combat={punch:'GDGD',k
   const scale=animal?Math.min(1.64/Math.max(.00001,size.y),2.62/span):1.8/Math.max(.00001,size.y);
   const height=size.y*scale;
   const strides={};
-  if(animal&&!marine&&!pilot&&bones.length)for(const id of ['walk','run','sprint'])strides[id]=animalStride(id,bones,baseProfile(profile))*scale;
+  if(animal&&!marine&&!pilot&&bones.length&&!['crab','snake'].includes(profile))for(const id of ['walk','run','sprint'])strides[id]=animalStride(id,bones,baseProfile(profile))*scale;
   anchor.scale.setScalar(scale);anchor.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
   const metrics=ape?primateMetrics(bones):null;
   const trees=ape?canopy(scene,metrics,scale,anchor):null;

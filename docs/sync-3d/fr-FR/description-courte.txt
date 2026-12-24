@@ -1,1 +1,0 @@
-Crée un modèle depuis tes photos, anime-le et exporte-le au format GLB.
