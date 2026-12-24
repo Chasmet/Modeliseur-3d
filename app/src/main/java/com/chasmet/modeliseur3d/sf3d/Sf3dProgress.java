@@ -2,7 +2,7 @@ package com.chasmet.modeliseur3d.sf3d;
 
 /** Completed work and timing for one generation. All UI reads use one immutable snapshot. */
 public final class Sf3dProgress {
-    public static final String[] STAGES={"Préparation photo","Analyse IA","Préparation forme","Forme 1/4","Forme 2/4","Forme 3/4","Forme 4/4","Plans 3D","Champ 3D","Maillage","Visage et détails","Couleurs","Enregistrement GLB"};
+    public static final String[] STAGES={"Préparation photo","Analyse IA","Préparation forme","Forme 1/4","Forme 2/4","Forme 3/4","Forme 4/4","Plans 3D","Champ 3D","Maillage","Visage et détails","Texture HD","Enregistrement GLB"};
     private static final int[] WEIGHTS={5,16,5,8,8,8,8,6,14,5,4,10,3};
     private final long start;
     private final long[] measured=new long[STAGES.length],history;

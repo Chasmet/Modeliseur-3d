@@ -62,7 +62,7 @@ public class Sf3dMaxWorkshopTest {
             assertEquals(1000,bar.getMax());assertEquals(0,bar.getProgress());
             assertTrue(action.isEnabled());assertTrue(action.getText().toString().contains("Installer"));
             quality.check(R.id.sf3d_quality_detailed);
-            assertEquals(Integer.valueOf(80),ReflectionHelpers.<Integer>getField(screen,"grid"));
+            assertEquals(Integer.valueOf(142),ReflectionHelpers.<Integer>getField(screen,"grid"));
             quality.check(R.id.sf3d_quality_preview);
             assertEquals(Integer.valueOf(48),ReflectionHelpers.<Integer>getField(screen,"grid"));
         }

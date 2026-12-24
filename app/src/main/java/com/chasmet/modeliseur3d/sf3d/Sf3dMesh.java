@@ -14,7 +14,7 @@ public final class Sf3dMesh {
     private Sf3dMesh(float[] p,int[] i){positions=p;indices=i;}
     public static void point(int i,int n,float[] p,int at){float s=2*RADIUS/(n-1);p[at]=-RADIUS+i%n*s;p[at+1]=-RADIUS+(i/n)%n*s;p[at+2]=-RADIUS+i/(n*n)*s;}
     public static Sf3dMesh extract(float[] density,float[] offsets,int n,Runnable check){
-        if(n<16||n>96||density.length!=n*n*n||(offsets!=null&&offsets.length!=3*density.length))throw new IllegalArgumentException("Grille SF3D invalide");
+        if(n<16||n>160||density.length!=n*n*n||(offsets!=null&&offsets.length!=3*density.length))throw new IllegalArgumentException("Grille SF3D invalide");
         for(float d:density)if(!Float.isFinite(d))throw new IllegalArgumentException("Densité non finie");
         Builder m=new Builder(density,offsets,n);
         int stride=n*n;int[] cube=new int[8],inside=new int[4],outside=new int[4];

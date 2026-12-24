@@ -19,6 +19,7 @@ import java.security.NoSuchAlgorithmException;
 public final class Sf3dCheckpoint {
     private static final String NAME = "sf3d-pre-output-v1.bin";
     private static final String PART = NAME + ".part";
+    private static final String PLANES = "sf3d-planes-v1.bin";
     private static final int MAGIC = 0x31434653; // SFC1 in little endian
     private static final int TRIPLANE = 27648 * 1024;
     private static final int CHUNK = 256 * 1024;
@@ -40,14 +41,22 @@ public final class Sf3dCheckpoint {
     }
 
     Sf3dCheckpoint(File cacheDir, float[] rgb, Runnable check, int elements) {
+        this(cacheDir,rgb,check,elements,false);
+    }
+
+    static Sf3dCheckpoint planes(File cacheDir,float[] rgb,Runnable check){
+        return new Sf3dCheckpoint(cacheDir,image(rgb),check,3*40*384*384,true);
+    }
+    boolean exists(){return file.isFile();}
+    private Sf3dCheckpoint(File cacheDir,float[] rgb,Runnable check,int elements,boolean planes) {
         if (elements < 1 || elements > TRIPLANE) throw new IllegalArgumentException("Invalid SF3D tensor size");
         this.cache = cacheDir;
-        this.file = new File(cacheDir, NAME);
-        this.temp = new File(cacheDir, PART);
+        this.file = new File(cacheDir, planes?PLANES:NAME);
+        this.temp = new File(cacheDir, (planes?PLANES:NAME)+".part");
         this.check = check;
         this.elements = elements;
         MessageDigest sha = digest();
-        sha.update(("shape_block3/v1:" + Sf3dPack.VERSION + "\n").getBytes(StandardCharsets.UTF_8));
+        sha.update(((planes?"shape_out/tiles-v1:":"shape_block3/v1:") + Sf3dPack.VERSION + "\n").getBytes(StandardCharsets.UTF_8));
         ByteBuffer bytes = chunk();
         for (int i = 0; i < rgb.length;) {
             check.run();
@@ -89,6 +98,8 @@ public final class Sf3dCheckpoint {
         synchronized (LOCK) {
             discard(new File(cacheDir, PART));
             discard(new File(cacheDir, NAME));
+            discard(new File(cacheDir, PLANES));
+            discard(new File(cacheDir, PLANES+".part"));
         }
     }
 

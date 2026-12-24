@@ -67,6 +67,8 @@ public final class Sf3dPack {
                 if(f.exists()&&!f.delete())throw new IOException("Suppression impossible : "+name);
             }
         }
+        File heads=new File(folder,"models/sync36_heads.onnx");
+        if(heads.exists()&&!heads.delete())throw new IOException("Décodeur non effaçable");
         for(int i=0;i<5;i++){
             File f=new File(folder,"models/sync34_tile"+i+".onnx");
             if(f.exists()&&!f.delete())throw new IOException("Descripteur non effaçable");

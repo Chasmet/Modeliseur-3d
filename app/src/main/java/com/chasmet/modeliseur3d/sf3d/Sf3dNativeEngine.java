@@ -135,8 +135,17 @@ public final class Sf3dNativeEngine {
         }
         if(done!=STEPS)throw new IOException("Plans 3D incomplets");
     }
-    private OnnxTensor makePlanes(Context ctx,Bitmap inference)throws Exception{
+    private FloatBuffer makePlanes(Context ctx,Bitmap inference)throws Exception{
         float[] pixels=rgb(inference);
+        Sf3dCheckpoint complete=Sf3dCheckpoint.planes(ctx.getCacheDir(),pixels,this::check);
+        if(complete.exists()){
+            progress.phase("Vérification des plans 3D conservés");
+            FloatBuffer cached=allocate(3*CHANNELS_OUT*OUT_STRIDE);
+            if(complete.restore(cached)){
+                progress.resumed();progress.begin(7);progress.phase("Plans 3D réutilisés");progress.units(1,1);
+                return cached;
+            }
+        }
         Sf3dCheckpoint checkpoint=new Sf3dCheckpoint(ctx.getCacheDir(),pixels,this::check);
         FloatBuffer features=allocate(3*PLANE);
         progress.phase("Vérification du point de reprise");
@@ -152,52 +161,120 @@ public final class Sf3dNativeEngine {
         FloatBuffer output=allocate(3*CHANNELS_OUT*OUT_STRIDE);
         try{
             tiles(ctx,features,output);
+            progress.phase("Sauvegarde des plans pour les prochains réglages");
+            if(!complete.save(output))com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("INFO","Max : plans non conservés en cache");
         }catch(OrtException failure){
             check();
             throw new IOException("Plans 3D : "+failure.getMessage(),failure);
         }
-        return OnnxTensor.createTensor(env,output,new long[]{3,CHANNELS_OUT,WIDTH,WIDTH});
+        return output;
     }
     private static float[] rgb(Bitmap source){Bitmap b=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);try{Canvas canvas=new Canvas(b);canvas.drawColor(Color.rgb(128,128,128));float s=512*.85f/Math.max(source.getWidth(),source.getHeight()),w=source.getWidth()*s,h=source.getHeight()*s;canvas.drawBitmap(source,null,new RectF((512-w)/2,(512-h)/2,(512+w)/2,(512+h)/2),new Paint(Paint.FILTER_BITMAP_FLAG));int[] px=new int[512*512];b.getPixels(px,0,512,0,0,512,512);float[] rgb=new float[px.length*3];for(int i=0;i<px.length;i++)for(int k=0;k<3;k++)rgb[3*i+k]=((px[i]>>(16-8*k))&255)/255f;return rgb;}finally{b.recycle();}}
     private void copy(OrtSession.Result r,String key,float[] target,int start,int length)throws Exception{
         OnnxValue v=r.get(key).orElseThrow(()->new IOException("Sortie manquante : "+key));if(!(v instanceof OnnxTensor))throw new IOException("Tenseur invalide : "+key);FloatBuffer b=((OnnxTensor)v).getFloatBuffer();if(b==null||b.remaining()!=length)throw new IOException("Taille de sortie invalide : "+key);b.get(target,start,length);
     }
+    private static final int DECODE_BATCH=4096;
+    private void batch(OrtSession decoder,Sf3dSampler sampler,Sf3dDetailField field,
+            int[] targets,int k,float[] xyz,float[] features)throws Exception{
+        if(k==0)return;
+        sampler.sample(xyz,k,features,this::check);
+        FloatBuffer f=FloatBuffer.wrap(features,0,k*Sf3dSampler.FEATURES);
+        LinkedHashSet<String> outputs=new LinkedHashSet<>(Arrays.asList("density","color"));
+        if(field.offset!=null)outputs.add("offset");
+        try(OnnxTensor samples=OnnxTensor.createTensor(env,f,new long[]{k,Sf3dSampler.FEATURES});
+                OrtSession.Result result=run(decoder,feeds("samples",samples),outputs,Collections.emptyMap())){
+            float[] d=new float[k],c=new float[k*3],o=field.offset==null?null:new float[k*3];
+            copy(result,"density",d,0,k);copy(result,"color",c,0,k*3);
+            if(o!=null)copy(result,"offset",o,0,k*3);
+            for(int i=0;i<k;i++){
+                int at=targets[i];if(!Float.isFinite(d[i]))throw new IOException("Densité non finie.");
+                field.density[at]=d[i];field.colors[at]=Sf3dDetailField.rgb(c[3*i],c[3*i+1],c[3*i+2]);
+                if(o!=null)System.arraycopy(o,3*i,field.offset,3*at,3);
+            }
+        }
+    }
+    private Sf3dDetailField decode(OrtSession decoder,Sf3dSampler sampler,int n,Sf3dDetailField coarse,
+            int completed,int total)throws Exception{
+        Sf3dDetailField field=new Sf3dDetailField(n,options.fine);
+        boolean[] mask=coarse==null?null:Sf3dDetailField.candidateCells(coarse,this::check);
+        float[] xyz=new float[DECODE_BATCH*3],features=new float[DECODE_BATCH*Sf3dSampler.FEATURES];int[] targets=new int[DECODE_BATCH];
+        int k=0;
+        for(int i=0;i<field.density.length;i++){
+            if((i&4095)==0)check();
+            if(mask!=null&&!field.exact(i,coarse,mask)){
+                field.interpolate(i,coarse);
+            }else{
+                targets[k]=i;Sf3dMesh.point(i,n,xyz,k*3);k++;
+            }
+            if(k==DECODE_BATCH||i==field.density.length-1||(i&16383)==16383){
+                batch(decoder,sampler,field,targets,k,xyz,features);k=0;
+                progress.units(completed+i+1,total);
+            }
+        }
+        return field;
+    }
+    private Sf3dSampler buildSampler(Context ctx,Bitmap inference)throws Exception{
+        return new Sf3dSampler(makePlanes(ctx,inference),this::check);
+    }
+    private static MeshData viewer(Sf3dMesh mesh){
+        float[] p=mesh.positions.clone(),n=mesh.normals();
+        for(int i=0;i<p.length;i+=3){float x=p[i],nx=n[i];p[i]=p[i+1];p[i+1]=p[i+2];p[i+2]=x;n[i]=n[i+1];n[i+1]=n[i+2];n[i+2]=nx;}
+        return new MeshData(p,n,new float[p.length/3*2],mesh.indices);
+    }
     public boolean generate(Context ctx,Bitmap photo,Bitmap inference,TripoDetailRegion region,File temp,TripoFaceRelief checkedFace)throws Exception{
         check();env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
-        try(OnnxTensor planes=makePlanes(ctx,inference)){
-            progress.begin(8);
-            progress.phase("Chargement du décodeur");
-            int n=options.grid,count=n*n*n,batch=2048;float[] density=new float[count],offsets=options.fine?new float[count*3]:null;
-            Sf3dMesh mesh;boolean applied=false;float[] colors;
-            try(OrtSession decoder=session("decoder")){
-                progress.phase("Décodage des points");for(int i=0;i<count;i+=batch){check();int k=Math.min(batch,count-i);float[] pts=new float[k*3];for(int j=0;j<k;j++)Sf3dMesh.point(i+j,n,pts,j*3);
-                    try(OnnxTensor p=input(pts,k,3);OrtSession.Result r=run(decoder,feeds("triplane",planes,"points",p),offsets==null?Collections.singleton("density"):new LinkedHashSet<>(Arrays.asList("density","offset")),Collections.emptyMap())){copy(r,"density",density,i,k);if(offsets!=null)copy(r,"offset",offsets,i*3,k*3);}progress.units(i+k,count);}
-                progress.begin(9);mesh=Sf3dMesh.extract(density,offsets,n,this::check);if(options.smooth)mesh.smooth();progress.units(1,1);
-                progress.begin(10);
-                if(options.face&&options.detail>0){
-                    if(region==null){
-                        progress.note("Visage non détecté. Utilise Cadrer pour placer le visage.");
-                    }else{
-                        TripoFaceRelief face=checkedFace;
-                        if(face==null)face=TripoFaceLandmarks.optional(ctx,photo,region,new TripoSREngine.Progress(){
-                            public void update(String s){progress.note(s);}
-                            public void check(){Sf3dNativeEngine.this.check();}
-                        });
-                        if(face==null){
-                            progress.note("Repères du visage non confirmés. Ajuste le cadre avec Sync Zoom.");
-                        }else{
-                            applied=Sf3dFaceEnhancer.fit(mesh,photo,region,face,options.detail);
-                            progress.note(applied?"Relief du visage appliqué · 468 repères":
-                                    "Visage reconnu, relief non appliqué au maillage. Essaie la qualité Détaillé.");
-                        }
-                    }
-                }
-                progress.units(1,1);
-                progress.begin(11);colors=new float[mesh.positions.length];int vertices=mesh.positions.length/3;for(int i=0;i<vertices;i+=batch){check();int k=Math.min(batch,vertices-i);float[] pts=Arrays.copyOfRange(mesh.positions,i*3,(i+k)*3);
-                    try(OnnxTensor p=input(pts,k,3);OrtSession.Result r=run(decoder,feeds("triplane",planes,"points",p),Collections.singleton("color"),Collections.emptyMap())){copy(r,"color",colors,i*3,k*3);}progress.units(i+k,vertices);}
+        Sf3dDetailField field;
+        progress.phase("Préparation du décodeur");
+        Sf3dSampler sampler=buildSampler(ctx,inference);
+        progress.begin(8);
+        int n=options.grid,base=48;
+        int total=base*base*base+(n>base?n*n*n:0);
+        try(OrtSession decoder=session(Sf3dTileModels.decoder(ctx,pack))){
+            progress.phase("Analyse de la surface 3D");
+            field=decode(decoder,sampler,base,null,0,total);
+            if(n>base){
+                progress.phase("Détails de surface · grille "+n+"³");
+                field=decode(decoder,sampler,n,field,base*base*base,total);
             }
-            Sf3dFaceEnhancer.photo(mesh,photo,colors,options.photo);
-            progress.begin(12);check();mesh.write(temp,colors,applied,this::check);check();return applied;
         }
+        sampler=null; // No more access to the 68 MiB planes during mesh and atlas creation.
+        progress.begin(9);progress.phase("Construction du maillage");
+        Sf3dMesh mesh=Sf3dMesh.extract(field.density,field.offset,field.side,this::check);
+        if(options.smooth)mesh.smooth();progress.units(1,1);
+        boolean applied=false;
+        progress.begin(10);
+        if(options.face&&options.detail>0){
+            if(region==null)progress.note("Visage non détecté. Utilise Cadrer pour placer le visage.");
+            else{
+                TripoFaceRelief face=checkedFace;
+                if(face==null)face=TripoFaceLandmarks.optional(ctx,photo,region,new TripoSREngine.Progress(){
+                    public void update(String s){progress.note(s);}
+                    public void check(){Sf3dNativeEngine.this.check();}
+                });
+                if(face==null)progress.note("Repères du visage non confirmés. Ajuste le cadre avec Sync Zoom.");
+                else{
+                    applied=Sf3dFaceEnhancer.fit(mesh,photo,region,face,options.detail);
+                    progress.note(applied?"Relief du visage appliqué · 468 repères":"Visage reconnu, relief non appliqué au maillage.");
+                }
+            }
+        }
+        progress.units(1,1);
+        progress.begin(11);progress.phase("Création des UV et de la texture HD");
+        int cell=n<=48?512:n<=95?768:1024;
+        TripoQualityOptions texture=new TripoQualityOptions(cell,options.photo,options.fine,false,false);
+        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeMax(viewer(mesh),field::surfaceColor,photo,texture,region);
+        try{
+            check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB avec texture PNG");
+            org.json.JSONObject provenance=new org.json.JSONObject()
+                    .put("engine","stable-fast-3d").put("appVersion","6.36.0")
+                    .put("appearance","uv-photo-atlas").put("faceReliefApplied",applied)
+                    .put("textureWidth",baked.texture.getWidth()).put("textureHeight",baked.texture.getHeight())
+                    .put("surfaceGrid",n);
+            ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
+            // The caller only publishes a fully committed file.
+            try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}
+            check();
+        }finally{baked.texture.recycle();}
+        return applied;
     }
 }
