@@ -1,0 +1,86 @@
+name: Livraison 6.32.0 APK personnel
+on:
+  push:
+    branches: [work/publish-sf3d-6320]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: release-personnelle-6320
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: '51638056341'
+      BUILD_SHA: '38752bcc63e402e007b761e2f5cfd27328dc321a'
+      TAG: v6.32.0
+      APK: Modeliseur-3D-6.32.0.apk
+      EXPECTED_CERT: '29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_SHA }}
+          persist-credentials: false
+      - name: Attendre le build signé et tous ses tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 660); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+            test "$(jq -r .head_sha <<< "$run")" = "$BUILD_SHA"
+            test "$(jq -r .head_branch <<< "$run")" = "work/sf3d-beta-6320"
+            if [ "$(jq -r .status <<< "$run")" = completed ]; then
+              test "$(jq -r .conclusion <<< "$run")" = success
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Compilation non achevée dans le délai ; aucune publication."
+          exit 1
+      - name: Télécharger uniquement l'artefact du build validé
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name Modeliseur-3D-6.32.0-APK-signe --dir artifact
+          cd artifact
+          sha256sum -c "$APK.sha256"
+          test "$(stat -c%s "$APK")" -le 536870912
+          unzip -t "$APK" >/dev/null
+      - name: Vérifier SDK, package, version et certificat permanent
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-34"
+          tools="$sdk/build-tools/34.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "artifact/$APK" | tee /tmp/cert.txt
+          grep -Fq "SHA-256 digest: $EXPECTED_CERT" /tmp/cert.txt
+          "$tools/aapt" dump badging "artifact/$APK" > /tmp/badging.txt
+          grep -Fq "package: name='com.chasmet.modeliseur3d' versionCode='96' versionName='6.32.0'" /tmp/badging.txt
+      - name: Publier la mise à jour personnelle sans toucher au Play Store
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$latest" = v6.31.0
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Tag déjà associé à une Release. Aucun remplacement."
+            exit 1
+          fi
+          sed 's/pas de remplacement de la release stable/activation de la mise à jour personnelle GitHub après validation du build/' release-notes/6.32.0.md > /tmp/notes.md
+          printf '\nAPK personnel avec SF3D expérimental facultatif. Installation sur la version précédente avec la signature habituelle. Pas de publication Google Play. Source du build : %s.\n' "$BUILD_SHA" >> /tmp/notes.md
+          gh release create "$TAG" "artifact/$APK" "artifact/$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --title "Modéliseur 3D 6.32.0 – SF3D expérimental" --notes-file /tmp/notes.md --draft
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          for _ in $(seq 1 12); do
+            release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
+            if jq -e --arg tag "$TAG" --arg apk "$APK" '.tag_name==$tag and .draft==false and .prerelease==false and any(.assets[]; .name==$apk and .size>0 and .size<=536870912)' <<< "$release" >/dev/null; then
+              echo "Mise à jour vérifiée sur releases/latest."
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
