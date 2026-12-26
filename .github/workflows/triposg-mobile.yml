@@ -69,9 +69,9 @@ jobs:
               assert p.stat().st_size==row["bytes"]
               with p.open("rb") as f: assert hashlib.file_digest(f,"sha256").hexdigest()==row["sha256"]
           PY
-          if gh release view sg-mobile-v1 >/dev/null 2>&1; then
+          if gh release view sg-mobile-v2 >/dev/null 2>&1; then
             echo "A release with this immutable pack identifier already exists. Refusing overwrite."
             exit 1
           fi
-          gh release create sg-mobile-v1 --draft --prerelease --latest=false --target "${GITHUB_SHA}" --title 'Sync SG Max — Android model pack alpha 1' --notes 'Qualified on desktop CPU, Android validation still required. Geometry only; visible texture projection. Not an APK.' build/sg-mobile/*
-          gh release edit sg-mobile-v1 --draft=false --prerelease --latest=false
+          gh release create sg-mobile-v2 --draft --prerelease --latest=false --target "${GITHUB_SHA}" --title 'Sync SG Max — Android model pack alpha 2' --notes 'Official RectifiedFlowScheduler, qualified on desktop CPU, Android validation still required. Requires Sync 3D 6.38.1 or later. Geometry only; visible texture projection. Not an APK.' build/sg-mobile/*
+          gh release edit sg-mobile-v2 --draft=false --prerelease --latest=false

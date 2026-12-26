@@ -1,15 +1,16 @@
 package com.chasmet.modeliseur3d.sf3d;
 
-/** FlowMatchEulerDiscreteScheduler, shift=1, 1000 training steps (TripoSG official config). */
+/** RectifiedFlowScheduler, shift=1, 1000 training steps (TripoSG official config). */
 public final class SgFlow {
     private SgFlow(){}
     public static float sigma(int step,int count){
         if(count<2||step<0||step>count)throw new IllegalArgumentException("Étape SG");
-        return step==count?0f:1f-.999f*step/(count-1);
+        return step==count?0f:(float)(1.0-(double)step/count);
     }
     public static void advance(float[] x,float[] unconditional,float[] conditional,int step,int count){
         if(x.length!=unconditional.length||x.length!=conditional.length)throw new IllegalArgumentException("Tenseurs SG");
-        float dt=sigma(step+1,count)-sigma(step,count);
+        // TripoSG predicts the reverse flow; unlike FlowMatchEuler the update is positive.
+        float dt=sigma(step,count)-sigma(step+1,count);
         for(int i=0;i<x.length;i++){
             float v=unconditional[i]+7f*(conditional[i]-unconditional[i]);
             x[i]+=dt*v;

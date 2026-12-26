@@ -12,11 +12,11 @@ import org.json.*;
 public final class SgPack {
     public static final String REVISION="2c1c516d22d58db486a058d98d31bb6177344e06";
     public static final String CODE_REVISION="a2fce33522cebc080247ad35ab811aeeedc19581";
-    private static final String URL_BASE="https://github.com/Chasmet/Modeliseur-3d/releases/download/sg-mobile-v1/";
+    private static final String URL_BASE="https://github.com/Chasmet/Modeliseur-3d/releases/download/sg-mobile-v2/";
     private static final long FILE_LIMIT=1950L*1024*1024, TOTAL_LIMIT=9L*1024*1024*1024, RESERVE=512L*1024*1024;
     private static final String MANIFEST="manifest.json";
     private final File folder;
-    public SgPack(File root){folder=new File(root,"triposg-mobile-v1");}
+    public SgPack(File root){folder=new File(root,"triposg-mobile-v2");}
     static Set<String> graphNames(){
         Set<String> s=new LinkedHashSet<>(Arrays.asList("encoder.onnx","dit_in.onnx","dit_out.onnx","vae_prepare.onnx","vae_query.onnx"));
         for(int i=0;i<21;i++)s.add(String.format(Locale.ROOT,"dit_%02d.onnx",i));
@@ -28,7 +28,7 @@ public final class SgPack {
     }
     static List<Entry> manifest(String json)throws Exception{
         JSONObject root=new JSONObject(json);
-        if(!"sync-triposg-mobile-v1".equals(root.getString("format"))
+        if(!"sync-triposg-mobile-v2".equals(root.getString("format"))
                 ||!REVISION.equals(root.getString("model_revision"))||!CODE_REVISION.equals(root.getString("code_revision"))
                 ||!"end_to_end_cpu".equals(root.getString("validation")))throw new IOException("Pack SG non qualifié.");
         Set<String> required=graphNames(),seen=new HashSet<>();List<Entry> entries=new ArrayList<>();

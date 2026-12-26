@@ -13,6 +13,7 @@ import onnxruntime as ort
 from onnxruntime.quantization import quantize_dynamic, QuantType
 from huggingface_hub import snapshot_download
 from transformers import Dinov2Model
+from triposg.schedulers.scheduling_rectified_flow import RectifiedFlowScheduler
 from triposg.models.transformers.triposg_transformer import TripoSGDiTModel
 from triposg.models.autoencoders.autoencoder_kl_triposg import TripoSGVAEModel
 from PIL import Image, ImageDraw
@@ -205,10 +206,15 @@ def reference_pixels(upstream):
 def qualify_profile(cond,tokens,count,side):
     zero=np.zeros_like(cond)
     x=torch.randn((1,tokens,64),generator=torch.Generator(device="cpu").manual_seed(42),dtype=torch.float32).numpy()
-    sigmas=np.concatenate([np.linspace(1.,.001,count,dtype=np.float32),[np.float32(0)]])
+    scheduler=RectifiedFlowScheduler(num_train_timesteps=1000, shift=1, use_dynamic_shifting=False)
+    scheduler.set_timesteps(count, device="cpu")
+    # Compare against the exact Java schedule, including the final zero.
+    expected=torch.tensor([1.-i/count for i in range(count+1)],dtype=torch.float32)
+    torch.testing.assert_close(scheduler.sigmas,expected,rtol=0,atol=1e-7)
+    print("Using official RectifiedFlowScheduler (positive reverse update)",flush=True)
     started=time.monotonic()
     for step in range(count):
-        h0=infer("dit_in.onnx",latent=x,timestep=np.array([sigmas[step]*1000],dtype=np.float32));h1=h0
+        h0=infer("dit_in.onnx",latent=x,timestep=scheduler.timesteps[step:step+1].numpy());h1=h0
         s0=[];s1=[]
         for i in range(21):
             rt=sess(f"dit_{i:02}.onnx")
@@ -217,7 +223,12 @@ def qualify_profile(cond,tokens,count,side):
             h0=rt.run(None,a)[0];h1=rt.run(None,b)[0];del rt,a,b
             if i<10:s0.append(h0);s1.append(h1)
         rt=sess("dit_out.onnx");u=rt.run(None,{"hidden":h0})[0];v=rt.run(None,{"hidden":h1})[0];del rt
-        x=x+(sigmas[step+1]-sigmas[step])*(u+7*(v-u))
+        guided=u+7*(v-u)
+        previous=x
+        x=scheduler.step(torch.from_numpy(guided),scheduler.timesteps[step],torch.from_numpy(previous),return_dict=False)[0].numpy()
+        # Android independently implements the official positive-direction update.
+        expected_x=previous+(expected[step].item()-expected[step+1].item())*guided
+        np.testing.assert_allclose(x,expected_x,rtol=1e-6,atol=2e-6)
         if not np.isfinite(x).all():raise RuntimeError("Invalid diffusion latent")
         print(f"SG qualification {tokens} tokens step {step+1}/{count} latent range {x.min():.4f} to {x.max():.4f}",flush=True)
     kv=infer("vae_prepare.onnx",latent=x)
@@ -262,7 +273,7 @@ def manifest(result, upstream):
         if p.is_file() and p.name!="manifest.json":
             if p.stat().st_size>1950*1024*1024:raise RuntimeError(f"Asset exceeds release limit: {p.name}")
             files.append(dict(name=p.name,bytes=p.stat().st_size,sha256=digest(p)))
-    (OUT/"manifest.json").write_text(json.dumps(dict(format="sync-triposg-mobile-v1",model_revision=MODEL_REV,
+    (OUT/"manifest.json").write_text(json.dumps(dict(format="sync-triposg-mobile-v2",model_revision=MODEL_REV,
           code_revision=CODE_REV,validation="end_to_end_cpu",qualification=result,files=files),indent=2))
 
 

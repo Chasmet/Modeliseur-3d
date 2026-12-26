@@ -5,14 +5,17 @@ import static org.junit.Assert.*;
 public class SgFlowTest {
     @Test public void scheduleMatchesOfficialShiftOne(){
         assertEquals(1f,SgFlow.sigma(0,12),.00001f);
-        assertEquals(.001f,SgFlow.sigma(11,12),.00001f);
+        assertEquals(1f/12,SgFlow.sigma(11,12),.00001f);
+        assertEquals(.5f,SgFlow.sigma(6,12),.00001f);
+        assertEquals(.5f,SgFlow.sigma(12,24),.00001f);
+        assertEquals(.02f,SgFlow.sigma(49,50),.00001f);
         assertEquals(0f,SgFlow.sigma(12,12),.00001f);
         for(int i=1;i<=12;i++)assertTrue(SgFlow.sigma(i,12)<SgFlow.sigma(i-1,12));
     }
     @Test public void guidanceAndEulerAccumulateAcrossAllRealSteps(){
         float[] x={2f},u={1f},c={2f};
         for(int i=0;i<12;i++)SgFlow.advance(x,u,c,i,12);
-        assertEquals(-6f,x[0],.0001f);
+        assertEquals(10f,x[0],.0001f);
     }
     @Test public void profilesAreNotAliasesForSf3d(){
         assertEquals(512,SgFlow.tokens(32));assertEquals(1024,SgFlow.tokens(64));assertEquals(2048,SgFlow.tokens(96));
