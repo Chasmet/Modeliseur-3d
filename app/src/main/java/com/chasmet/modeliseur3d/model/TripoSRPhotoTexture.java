@@ -196,6 +196,18 @@ public final class TripoSRPhotoTexture {
 
     static OfflineImageVolume.Result bake(MeshData mesh,TripoSRRefinedField field,Bitmap photo,String method,
             TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles){
+        return bakeColors(mesh,field::color,photo,method,options,region,head,profiles);
+    }
+    @FunctionalInterface public interface SurfaceColor {
+        int color(float x,float y,float z);
+    }
+    /** Max and Classic share the validated UV atlas, but retain their own learned colors. */
+    public static OfflineImageVolume.Result bakeMax(MeshData mesh,SurfaceColor color,Bitmap photo,
+            TripoQualityOptions options,TripoDetailRegion region){
+        return bakeColors(mesh,color,photo,"Stable Fast 3D · UV",options,region,null,false);
+    }
+    private static OfflineImageVolume.Result bakeColors(MeshData mesh,SurfaceColor field,Bitmap photo,String method,
+            TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles){
         int cell=options.effectiveTextureCell(),columns=region==null?3:4;
         Maps maps=new Maps(mesh);
         // Keep the original camera registration: ears and skull relaxation can
