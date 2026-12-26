@@ -15,13 +15,28 @@ public final class Sf3dFaceEnhancer {
     private static int cell(float u,float v){return u>=0&&u<1&&v>=0&&v<1?(int)(v*128)*128+(int)(u*128):-1;}
     private static float[] depth(Sf3dMesh m){float[] d=new float[128*128];Arrays.fill(d,Float.NEGATIVE_INFINITY);float[] p=m.positions;for(int i=0;i<p.length;i+=3){int k=cell(u(p,i),v(p,i));if(k>=0)d[k]=Math.max(d[k],p[i]);}return d;}
     public static boolean fit(Sf3dMesh mesh,Bitmap bitmap,TripoDetailRegion region,TripoFaceRelief face,float strength){
-        if(region==null||face==null||strength<=0)return false;float[] p=mesh.positions,normal=mesh.normals(),depth=depth(mesh),rot=p.clone(),uv=new float[p.length/3*2];Arrays.fill(uv,-1);
-        float sum=0;int hits=0;float xs=sx(bitmap),ys=sy(bitmap);
-        for(int i=0;i<p.length;i+=3){float a=u(p,i),b=v(p,i);int c=cell(a,b);rot[i]=p[i+1];rot[i+1]=p[i+2];rot[i+2]=p[i];if(c<0||normal[i]<.3f||p[i]<depth[c]-.035f)continue;
-            float x=(a-.5f)/xs+.5f,y=(b-.5f)/ys+.5f;if(region.contains(x,y)){uv[i/3*2]=(x-region.left)/(region.right-region.left);uv[i/3*2+1]=(y-region.top)/(region.bottom-region.top);sum+=p[i];hits++;}}
-        if(hits<24)return false;float width=(region.right-region.left)*xs*2*(DIST-sum/hits)*FOV;
-        if(!face.fit(rot,mesh.indices,uv,width,strength))return false;
-        for(int i=0;i<p.length;i+=3)p[i]=rot[i+2];return true;
+        if(region==null||face==null||strength<=0)return false;
+        float[] p=mesh.positions,normal=mesh.normals(),rot=p.clone(),uv=new float[p.length/3*2];
+        Arrays.fill(uv,-1);
+        for(int i=0;i<p.length;i+=3){
+            rot[i]=p[i+1];rot[i+1]=p[i+2];rot[i+2]=p[i];
+        }
+        // Use the exact same silhouette registration and visibility as bakeMax.
+        // Fitting only changes depth, preserving the front chart's XY coordinates.
+        MeshData front=new MeshData(rot,new float[rot.length],new float[uv.length],mesh.indices);
+        TripoSRPhotoTexture.FrontProjection camera=TripoSRPhotoTexture.frontProjection(front,bitmap,region);
+        float[] xy=new float[2];
+        int hits=0;
+        for(int i=0;i<rot.length;i+=3){
+            if(normal[i]<.3f || !camera.visible(rot[i],rot[i+1],rot[i+2])
+                    || !camera.source(rot[i],rot[i+1],xy) || !region.contains(xy[0],xy[1]))continue;
+            uv[i/3*2]=(xy[0]-region.left)/(region.right-region.left);
+            uv[i/3*2+1]=(xy[1]-region.top)/(region.bottom-region.top);
+            hits++;
+        }
+        if(hits<24 || !face.fit(rot,mesh.indices,uv,camera.width(region),strength))return false;
+        for(int i=0;i<p.length;i+=3)p[i]=rot[i+2];
+        return true;
     }
     /** Optional faithful photo color only on the visible front, soft at silhouette. */
     public static void photo(Sf3dMesh mesh,Bitmap bitmap,float[] color,float weight){

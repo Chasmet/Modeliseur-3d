@@ -227,7 +227,15 @@ public final class Sf3dNativeEngine {
         progress.phase("Préparation du décodeur");
         Sf3dSampler sampler=buildSampler(ctx,inference);
         progress.begin(8);
-        int n=options.grid,base=48;
+        int n=options.grid;
+        Runtime runtime=Runtime.getRuntime();
+        long freeHeap=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
+        if(n==160 && freeHeap<320L*1024*1024){
+            n=95;
+            progress.note("Mémoire limitée · grille réduite à 95³");
+        }
+        // Full density evaluation at 160, without a coarse surface mask.
+        int base=n==95?64:n;
         int total=base*base*base+(n>base?n*n*n:0);
         try(OrtSession decoder=session(Sf3dTileModels.decoder(ctx,pack))){
             progress.phase("Analyse de la surface 3D");
@@ -239,7 +247,9 @@ public final class Sf3dNativeEngine {
         }
         sampler=null; // No more access to the 68 MiB planes during mesh and atlas creation.
         progress.begin(9);progress.phase("Construction du maillage");
-        Sf3dMesh mesh=Sf3dMesh.extract(field.density,field.offset,field.side,this::check);
+        int[] meshGrid={n};
+        Sf3dMesh mesh=field.meshWithinBudget(this::check,side->meshGrid[0]=side);
+        if(meshGrid[0]!=n)progress.note("Maillage adapté à "+meshGrid[0]+"³ · couleurs conservées");
         if(options.smooth)mesh.smooth();progress.units(1,1);
         boolean applied=false;
         progress.begin(10);
@@ -266,10 +276,10 @@ public final class Sf3dNativeEngine {
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB avec texture PNG");
             org.json.JSONObject provenance=new org.json.JSONObject()
-                    .put("engine","stable-fast-3d").put("appVersion","6.36.0")
+                    .put("engine","stable-fast-3d").put("appVersion","6.37.1")
                     .put("appearance","uv-photo-atlas").put("faceReliefApplied",applied)
                     .put("textureWidth",baked.texture.getWidth()).put("textureHeight",baked.texture.getHeight())
-                    .put("surfaceGrid",n);
+                    .put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base);
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             // The caller only publishes a fully committed file.
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}

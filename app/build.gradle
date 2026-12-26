@@ -93,8 +93,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 24
         targetSdk 34
-        versionCode 100
-        versionName '6.36.0'
+        versionCode 102
+        versionName '6.37.1'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 

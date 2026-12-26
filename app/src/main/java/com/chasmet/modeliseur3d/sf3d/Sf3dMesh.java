@@ -29,11 +29,34 @@ public final class Sf3dMesh {
             }
         }}
         if(m.ic<12)throw new IllegalStateException("Aucun volume SF3D exploitable. Essaie une photo détourée différente.");
+        m.applyOffsets(check);
         int[] remap=new int[m.pc/3];Arrays.fill(remap,-1);float[] compact=new float[m.pc];int next=0;
         for(int i=0;i<m.ic;i++){int v=m.i[i];if(remap[v]<0){remap[v]=next;System.arraycopy(m.p,3*v,compact,3*next++,3);}m.i[i]=remap[v];}
         return new Sf3dMesh(Arrays.copyOf(compact,3*next),Arrays.copyOf(m.i,m.ic));
     }
+    static final class TooComplex extends IllegalStateException {
+        TooComplex(){super("Maillage trop complexe : réduis la qualité");}
+    }
     private static final class Builder{
+        float[] delta;
+        // Orient on the original lattice. Apply learned offsets only after checking
+        // all faces so that neighbouring tetrahedra keep a consistent winding.
+        void applyOffsets(Runnable check){
+            if(delta==null)return;
+            float[] candidate=new float[pc];
+            for(float gain=1;gain>=.0625f;gain*=.5f){
+                check.run();
+                for(int j=0;j<pc;j++)candidate[j]=p[j]+gain*delta[j];
+                boolean ok=true;
+                for(int t=0;t<ic;t+=3){
+                    if((t&16383)==0)check.run();
+                    int a=i[t],b=i[t+1],c=i[t+2];
+                    float[] before=cross(p,a,b,c),after=cross(candidate,a,b,c);
+                    if(!(dot(before,after)>.05f*dot(before,before))){ok=false;break;}
+                }
+                if(ok){p=candidate;return;}
+            }
+        }
         final float[] d,o; final int n;final Map<Long,Integer> edges=new HashMap<>();
         float[] p=new float[3072];int[] i=new int[3072];int pc,ic;
         Builder(float[] d,float[] o,int n){this.d=d;this.o=o;this.n=n;}
@@ -43,13 +66,15 @@ public final class Sf3dMesh {
             if(d[a]==ISO)b=a;
             else if(d[b]==ISO)a=b;
             long key=((long)Math.min(a,b))*d.length+Math.max(a,b);Integer found=edges.get(key);if(found!=null)return found;
-            int id=pc/3;if(id>=180000)throw new IllegalStateException("Maillage trop complexe : réduis la qualité");
+            int id=pc/3;if(id>=180000)throw new TooComplex();
             if(pc+3>p.length)p=Arrays.copyOf(p,Math.min(540000,p.length*2));float[] x=new float[3],y=new float[3];point(a,n,x,0);point(b,n,y,0);
             // Keep crossings distinct at float precision. The bound is 1/10000 of a cell edge.
             float t=a==b?0f:Math.max(.0001f,Math.min(.9999f,(ISO-d[a])/(d[b]-d[a]))),step=2*RADIUS/(n-1);
-            for(int k=0;k<3;k++){float v=x[k]*(1-t)+y[k]*t;if(o!=null)v+=(float)(Math.tanh(o[3*a+k])*(1-t)+Math.tanh(o[3*b+k])*t)*step*.25f;if(!Float.isFinite(v))throw new IllegalArgumentException("Sommet non fini");p[pc++]=v;}
+            if(o!=null && (delta==null||delta.length<p.length))
+                delta=delta==null?new float[p.length]:Arrays.copyOf(delta,p.length);
+            for(int k=0;k<3;k++){float v=x[k]*(1-t)+y[k]*t;if(o!=null)delta[pc]=(float)(Math.tanh(o[3*a+k])*(1-t)+Math.tanh(o[3*b+k])*t)*step*.25f;if(!Float.isFinite(v)||(o!=null&&!Float.isFinite(delta[pc])))throw new IllegalArgumentException("Sommet non fini");p[pc++]=v;}
             edges.put(key,id);return id;}
-        void tri(int a,int b,int c,float[] dir){if(a==b||b==c||a==c)return;float[] normal=cross(p,a,b,c);if(dot(normal,normal)==0f)return;if(ic>=1080000)throw new IllegalStateException("Maillage trop complexe : réduis la qualité");if(ic+3>i.length)i=Arrays.copyOf(i,Math.min(1080000,i.length*2));i[ic++]=a;if(dot(normal,dir)<0){i[ic++]=c;i[ic++]=b;}else{i[ic++]=b;i[ic++]=c;}}
+        void tri(int a,int b,int c,float[] dir){if(a==b||b==c||a==c)return;float[] normal=cross(p,a,b,c);if(dot(normal,normal)==0f)return;if(ic>=1080000)throw new TooComplex();if(ic+3>i.length)i=Arrays.copyOf(i,Math.min(1080000,i.length*2));i[ic++]=a;if(dot(normal,dir)<0){i[ic++]=c;i[ic++]=b;}else{i[ic++]=b;i[ic++]=c;}}
     }
     private static float dot(float[] a,float[] b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
     private static float[] cross(float[] p,int a,int b,int c){a*=3;b*=3;c*=3;float x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2];return new float[]{y*w-z*v,z*u-x*w,x*v-y*u};}
