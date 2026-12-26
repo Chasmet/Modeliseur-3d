@@ -191,15 +191,16 @@ public final class Sf3dActivity extends AppCompatActivity {
                     cpuBefore=cpu;cpuSampleAt=clock;
                 }
                 showProgress(v.permille);
-                status.setText(v.taskLabel());
-                String remaining=v.remaining>=1000?"Restant estimé · ~"+duration(v.remaining)
+                status.setText(v.thermalPaused?"Pause thermique · reprise automatique":v.taskLabel());
+                String remaining=v.thermalPaused?"":v.remaining>=1000?"Restant estimé · ~"+duration(v.remaining)
                         :v.stageEta>=1000?"Reste pour cette étape · ~"+duration(v.stageEta):"";
                 eta.setText("Total "+duration(v.elapsed)+" · Étape "+duration(v.stepElapsed)
                         +(remaining.isEmpty()?"":"\n"+remaining));
                 String phase=v.phase.isEmpty()?"Calcul local en cours":v.phase;
                 if(v.resumed)phase="Reprise locale · "+phase;
                 if(!cpuLabel.isEmpty())phase+="\n"+cpuLabel;
-                if(v.silent>=60000)phase+="\nAucun nouveau résultat depuis "+duration(v.silent)
+                if(v.thermalPaused)phase="Android signale une température élevée. Le calcul est conservé et reprendra automatiquement.\n"+v.taskLabel();
+                else if(v.silent>=60000)phase+="\nAucun nouveau résultat depuis "+duration(v.silent)
                         +". Le calcul peut encore tourner. Tu peux attendre ou annuler.";
                 diagnostic.setText(phase);
             }
@@ -546,7 +547,6 @@ public final class Sf3dActivity extends AppCompatActivity {
     private File result(String id){return new File(getFilesDir(),"cloud_models/"+id+".glb");}
     private void exportTo(Uri uri){if(uri==null||!last.matches("[a-f0-9]{32}"))return;File file=result(last);launch(()->{try(InputStream in=new FileInputStream(file);OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("Destination indisponible");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){check();out.write(b,0,n);}}note("GLB exporté.");});}
     private void generate(){if(!ready||!input.isFile())return;ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(manager!=null){ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();manager.getMemoryInfo(m);if(m.lowMemory||m.availMem<3L*1024*1024*1024){note("Max demande au moins 3 Gio libres au départ. Ferme les autres applications ou utilise Sync 3D.");return;}}
-        if(TripoComputePolicy.conservePower(this)){note("Économie d’énergie ou température élevée : laisse refroidir le téléphone.");return;}
         final int n=grid,t=tol();
         final float s=strength.getProgress()/100f,sharpen=sharpness.getProgress()/100f,photo=fidelity.getProgress()/100f;
         final boolean a=ai.isChecked(),enhance=boost.isChecked()&&sharpen>0,fit=face.isChecked()&&s>0,
@@ -565,6 +565,14 @@ public final class Sf3dActivity extends AppCompatActivity {
             for(int i=0;i<history.length;i++)history[i]=prefs.getLong(key+i,0);
             Sf3dProgress p=new Sf3dProgress(start,history);
             tracker=p;detailNote="";
+            // Battery saver and moderate thermal status must never cancel a user-requested Max job.
+            PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
+            Sf3dThermalGuard thermal=new Sf3dThermalGuard(
+                    ()->pm!=null&&Build.VERSION.SDK_INT>=29?pm.getCurrentThermalStatus():0,
+                    Sf3dActivity::now,Sf3dActivity.this::check,Thread::sleep,paused->{
+                        p.thermalPause(paused,now());
+                        DiagnosticLog.record("INFO",paused?"Max · pause thermique Android":"Max · reprise thermique automatique");
+                    });
             runOnUiThread(()->{
                 if(closed||cancelled||tracker!=p)return;
                 cpuSampleAt=now();cpuBefore=android.os.Process.getElapsedCpuTime();cpuLabel="";
@@ -575,8 +583,9 @@ public final class Sf3dActivity extends AppCompatActivity {
             if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Stockage indisponible");
             File temp=new File(dst.getPath()+".part");
             try{
+                thermal.check();
                 try{pack.verify(packProgress());}catch(IOException damaged){ready=false;throw damaged;}
-                check();p.phase("Préparation du fond",now());
+                thermal.check();p.phase("Préparation du fond",now());
                 Bitmap b=photoCache.load(this,t,a,feedback());Bitmap inference=b;
                 try{
                     p.phase("Préparation des détails de la photo",now());
@@ -587,13 +596,11 @@ public final class Sf3dActivity extends AppCompatActivity {
                     Sf3dNativeEngine.Progress callback=new Sf3dNativeEngine.Progress(){
                         @Override public void begin(int id){
                             check();
-                            if(TripoComputePolicy.conservePower(Sf3dActivity.this))
-                                throw new CancellationException("Température élevée ou économie d’énergie");
                             p.begin(id,now());
                             DiagnosticLog.record("INFO","Max · "+p.label()+" · "+p.elapsed(now())+" ms");
                         }
                         @Override public void units(int done,int total){check();p.units(done,total,now());}
-                        @Override public void check(){Sf3dActivity.this.check();}
+                        @Override public void check(){thermal.check();}
                         @Override public void note(String v){detailNote=v;p.phase(v,now());}
                         @Override public void phase(String text){
                             check();p.phase(text,now());

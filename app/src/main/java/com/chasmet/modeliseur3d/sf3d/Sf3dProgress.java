@@ -9,6 +9,7 @@ public final class Sf3dProgress {
     private int stage=0,done=0,total=1;
     private long stepStart,lastEvent;
     private boolean resumed;
+    private long thermalPauseStart=-1;
     private String phase="";
 
     public Sf3dProgress(long now){this(now,new long[STAGES.length]);}
@@ -24,6 +25,14 @@ public final class Sf3dProgress {
             if(s>stage+1)resumed=true;
         }
         stage=s;done=0;total=1;stepStart=lastEvent=now;phase="";
+    }
+    /** Freeze stage timing/ETA during a thermal wait without resetting data or progress. */
+    public synchronized void thermalPause(boolean paused,long now){
+        if(paused){if(thermalPauseStart<0)thermalPauseStart=now;}
+        else if(thermalPauseStart>=0){
+            stepStart+=Math.max(0,now-thermalPauseStart);
+            thermalPauseStart=-1;lastEvent=now;
+        }
     }
     public synchronized void resumed(long now){
         resumed=true;
@@ -67,15 +76,17 @@ public final class Sf3dProgress {
         public final int stage,permille,stagePercent,done,total;
         public final long elapsed,stepElapsed,silent,stageEta,remaining;
         public final String label,phase;
-        public final boolean resumed;
+        public final boolean resumed,thermalPaused;
         private Snapshot(Sf3dProgress p,long now){
             stage=p.stage;permille=p.permille();stagePercent=p.stagePercent();done=p.done;total=p.total;
-            elapsed=p.elapsed(now);stepElapsed=Math.max(0,now-p.stepStart);silent=Math.max(0,now-p.lastEvent);
+            thermalPaused=p.thermalPauseStart>=0;
+            long activeNow=thermalPaused?p.thermalPauseStart:now;
+            elapsed=p.elapsed(now);stepElapsed=Math.max(0,activeNow-p.stepStart);silent=Math.max(0,activeNow-p.lastEvent);
             label=p.label();phase=p.phase;resumed=p.resumed;
             // Do not extrapolate a countdown through an unreported native operation.
-            stageEta=silent<60000&&done>=2?p.stageEta(now):-1;
+            stageEta=!thermalPaused&&silent<60000&&done>=2?p.stageEta(now):-1;
             long estimate=0;
-            if(silent<60000&&(!resumed||stage>=7)){
+            if(!thermalPaused&&silent<60000&&(!resumed||stage>=7)){
                 for(int i=stage;i<p.history.length;i++){
                     long d=p.history[i];
                     if(d<=0||(i==stage&&stepElapsed>=d)){estimate=0;break;}

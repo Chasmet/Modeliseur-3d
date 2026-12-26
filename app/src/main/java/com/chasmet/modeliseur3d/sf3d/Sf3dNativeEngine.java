@@ -36,7 +36,8 @@ public final class Sf3dNativeEngine {
     private Map<String,OnnxTensor> feeds(Object... args){Map<String,OnnxTensor> m=new LinkedHashMap<>();for(int i=0;i<args.length;i+=2)m.put((String)args[i],(OnnxTensor)args[i+1]);return m;}
     private OrtSession.Result run(OrtSession s,Map<String,OnnxTensor> inputs,Set<String> outputs,Map<String,OnnxTensor> pins)throws Exception{
         check();try(OrtSession.RunOptions ro=new OrtSession.RunOptions()){
-            synchronized(this){check();active=ro;}
+            // A thermal pause must never hold this lock: cancel() also needs it.
+            synchronized(this){if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();active=ro;}
             try{return s.run(inputs,outputs,pins,ro);}finally{synchronized(this){active=null;}}
         }catch(OrtException e){check();throw e;}
     }
@@ -276,7 +277,7 @@ public final class Sf3dNativeEngine {
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB avec texture PNG");
             org.json.JSONObject provenance=new org.json.JSONObject()
-                    .put("engine","stable-fast-3d").put("appVersion","6.37.1")
+                    .put("engine","stable-fast-3d").put("appVersion","6.37.2")
                     .put("appearance","uv-photo-atlas").put("faceReliefApplied",applied)
                     .put("textureWidth",baked.texture.getWidth()).put("textureHeight",baked.texture.getHeight())
                     .put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base);
