@@ -27,7 +27,17 @@ public final class Sf3dActivity extends AppCompatActivity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler timer=new Handler(Looper.getMainLooper());
     private volatile boolean busy,cancelled,closed,ready;
-    private volatile Sf3dNativeEngine engine;
+    public static final String EXTRA_SG="triposg_mode";
+    private boolean sg;
+    private SgPack sgPack;
+    private volatile Runnable stopEngine;
+    private String title(){return sg?"Sync SG Max":"Sync 3D Max";}
+    private String key(){return sg?"triposg":"sf3d";}
+    private boolean packPresent(){return sg?sgPack.present():pack.present();}
+    private long packBytes(){return sg?sgPack.bytes():Sf3dPack.bytes();}
+    private void verifyPack()throws Exception{if(sg)sgPack.verify(packProgress());else pack.verify(packProgress());}
+    private void removePack()throws IOException{if(sg)sgPack.remove();else{Sf3dCheckpoint.clear(getCacheDir());pack.remove();}}
+    private void installEnginePack()throws Exception{if(sg)sgPack.install(packProgress());else pack.install(packProgress());}
     private volatile Thread running;
     private File input,prepared;private Sf3dPack pack;private String last="",cutKey="";
     private TripoDetailRegion region;private Bitmap displayed;
@@ -56,21 +66,22 @@ public final class Sf3dActivity extends AppCompatActivity {
     private static long now(){return SystemClock.elapsedRealtime();}
     private final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),this::importPhoto);
     private final ActivityResultLauncher<String> saver=registerForActivityResult(new ActivityResultContracts.CreateDocument("model/gltf-binary"),this::exportTo);
-    @Override public void onCreate(Bundle b){super.onCreate(b);ui=new SyncDesign(this);pack=new Sf3dPack(getNoBackupFilesDir());File dir=new File(getNoBackupFilesDir(),"sf3d_workspace");dir.mkdirs();input=new File(dir,"input.png");prepared=new File(dir,"prepared.png");last=getSharedPreferences("sf3d",0).getString("last","");
-        preferences=getSharedPreferences("sf3d_photo",0);
+    @Override public void onCreate(Bundle b){super.onCreate(b);sg=getIntent().getBooleanExtra(EXTRA_SG,false);ui=new SyncDesign(this);pack=new Sf3dPack(getNoBackupFilesDir());if(sg){sgPack=new SgPack(getNoBackupFilesDir());grid=64;}File dir=new File(getNoBackupFilesDir(),key()+"_workspace");dir.mkdirs();input=new File(dir,"input.png");prepared=new File(dir,"prepared.png");last=getSharedPreferences(key(),0).getString("last","");
+        preferences=getSharedPreferences(key()+"_photo",0);
         photoCache=new Sf3dPhotoCache(input,prepared);
         LinearLayout root=ui.column();root.setBackgroundColor(SyncDesign.BG);getWindow().setStatusBarColor(SyncDesign.NAVY);getWindow().setNavigationBarColor(SyncDesign.NAVY);
-        LinearLayout head=ui.row();head.setBackgroundColor(SyncDesign.NAVY);ui.pad(head,12,10);Button back=ui.action("‹",SyncDesign.NAVY,SyncDesign.WHITE,this::onBackPressed);back.setContentDescription("Retour");head.addView(back,new LinearLayout.LayoutParams(ui.dp(42),ui.dp(48)));LinearLayout titles=ui.column();titles.addView(ui.text("Sync 3D Max",23,SyncDesign.WHITE,true));titles.addView(ui.text("Stable Fast 3D · Calcul local",12,0xffc7e4ea,false));head.addView(titles,new LinearLayout.LayoutParams(0,-2,1));head.addView(ui.badge("BÊTA",0xff5d3c91,0xffeee5fc));root.addView(head);
+        LinearLayout head=ui.row();head.setBackgroundColor(SyncDesign.NAVY);ui.pad(head,12,10);Button back=ui.action("‹",SyncDesign.NAVY,SyncDesign.WHITE,this::onBackPressed);back.setContentDescription("Retour");head.addView(back,new LinearLayout.LayoutParams(ui.dp(42),ui.dp(48)));LinearLayout titles=ui.column();titles.addView(ui.text(title(),23,SyncDesign.WHITE,true));titles.addView(ui.text(sg?"TripoSG · Calcul local expérimental":"Stable Fast 3D · Calcul local",12,0xffc7e4ea,false));head.addView(titles,new LinearLayout.LayoutParams(0,-2,1));head.addView(ui.badge("BÊTA",0xff5d3c91,0xffeee5fc));root.addView(head);
         body=ui.column();ui.pad(body,14,12);scroll=ui.scroll(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout kit=ui.card();LinearLayout kr=ui.row();LinearLayout labels=ui.column();labels.addView(ui.text("Moteur Max",16,SyncDesign.INK,true));packState=ui.text("",13,SyncDesign.MUTED,false);labels.addView(packState);kr.addView(labels,new LinearLayout.LayoutParams(0,-2,1));manage=ui.action("Gérer",0xffe6edf2,SyncDesign.NAVY,this::managePack);kr.addView(manage);kit.addView(kr);ui.add(body,kit,0);
+        LinearLayout kit=ui.card();LinearLayout kr=ui.row();LinearLayout labels=ui.column();labels.addView(ui.text(sg?"Moteur SG":"Moteur Max",16,SyncDesign.INK,true));packState=ui.text("",13,SyncDesign.MUTED,false);labels.addView(packState);kr.addView(labels,new LinearLayout.LayoutParams(0,-2,1));manage=ui.action("Gérer",0xffe6edf2,SyncDesign.NAVY,this::managePack);kr.addView(manage);kit.addView(kr);ui.add(body,kit,0);
         photoTools();
-        LinearLayout q=ui.card();q.addView(ui.text("Qualité du modèle",17,SyncDesign.INK,true));quality=new RadioGroup(this);quality.setOrientation(RadioGroup.HORIZONTAL);quality.setGravity(Gravity.CENTER);String[] names={"Aperçu","Équilibré","Détaillé"};int[] grids={48,95,160};int[] ids={R.id.sf3d_quality_preview,R.id.sf3d_quality_balanced,R.id.sf3d_quality_detailed};for(int i=0;i<3;i++){RadioButton r=new RadioButton(this);r.setId(ids[i]);r.setText(names[i]);r.setTextSize(12);r.setTextColor(SyncDesign.INK);r.setButtonTintList(ColorStateList.valueOf(SyncDesign.TEAL));quality.addView(r,new RadioGroup.LayoutParams(0,ui.dp(48),1));}quality.check(R.id.sf3d_quality_balanced);q.addView(quality);qualityLabel=ui.text("95³ · recommandé · texture HD",13,SyncDesign.MUTED,false);q.addView(qualityLabel);quality.setOnCheckedChangeListener((g,id)->{int i=id==R.id.sf3d_quality_preview?0:id==R.id.sf3d_quality_balanced?1:id==R.id.sf3d_quality_detailed?2:-1;if(i>=0&&i<3){grid=grids[i];qualityLabel.setText(grid+"³ · "+(i==0?"essai rapide":i==1?"recommandé · texture HD":"calcul complet · 95³ si mémoire limitée"));}});ui.add(body,q,10);
-        LinearLayout settings=ui.card();advancedToggle=ui.action("Options avancées  ▾",0xffe6edf2,SyncDesign.NAVY,()->{boolean show=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(show?View.VISIBLE:View.GONE);advancedToggle.setText(show?"Options avancées  ▴":"Options avancées  ▾");});settings.addView(advancedToggle);advanced=ui.column();fine=toggle(advanced,"Détails fins du maillage",true);smooth=toggle(advanced,"Lissage léger",false);fidelity=slider(advanced,"Fidélité photo visible",100,100);power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text("Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
+        LinearLayout q=ui.card();q.addView(ui.text("Qualité du modèle",17,SyncDesign.INK,true));quality=new RadioGroup(this);quality.setOrientation(RadioGroup.HORIZONTAL);quality.setGravity(Gravity.CENTER);String[] names={"Aperçu","Équilibré","Détaillé"};int[] grids=sg?new int[]{32,64,96}:new int[]{48,95,160};int[] ids={R.id.sf3d_quality_preview,R.id.sf3d_quality_balanced,R.id.sf3d_quality_detailed};for(int i=0;i<3;i++){RadioButton r=new RadioButton(this);r.setId(ids[i]);r.setText(names[i]);r.setTextSize(12);r.setTextColor(SyncDesign.INK);r.setButtonTintList(ColorStateList.valueOf(SyncDesign.TEAL));quality.addView(r,new RadioGroup.LayoutParams(0,ui.dp(48),1));}quality.check(R.id.sf3d_quality_balanced);q.addView(quality);qualityLabel=ui.text(sg?sgQuality(grid):"95³ · recommandé · texture HD",13,SyncDesign.MUTED,false);q.addView(qualityLabel);quality.setOnCheckedChangeListener((g,id)->{int i=id==R.id.sf3d_quality_preview?0:id==R.id.sf3d_quality_balanced?1:id==R.id.sf3d_quality_detailed?2:-1;if(i>=0&&i<3){grid=grids[i];qualityLabel.setText(sg?sgQuality(grid):grid+"³ · "+(i==0?"essai rapide":i==1?"recommandé · texture HD":"calcul complet · 95³ si mémoire limitée"));}});ui.add(body,q,10);
+        LinearLayout settings=ui.card();advancedToggle=ui.action("Options avancées  ▾",0xffe6edf2,SyncDesign.NAVY,()->{boolean show=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(show?View.VISIBLE:View.GONE);advancedToggle.setText(show?"Options avancées  ▴":"Options avancées  ▾");});settings.addView(advancedToggle);advanced=ui.column();fine=toggle(advanced,"Détails fins du maillage",true);smooth=toggle(advanced,"Lissage léger",false);fidelity=slider(advanced,"Fidélité photo visible",100,100);power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la géométrie. Texture projetée de la photo, surfaces cachées de couleur neutre. Calcul expérimental plus lent.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
         LinearLayout progress=ui.card();progressCard=progress;LinearLayout sr=ui.row();sr.addView(ui.text("Suivi du calcul",17,SyncDesign.INK,true),new LinearLayout.LayoutParams(0,-2,1));percent=ui.text("0 %",22,SyncDesign.TEAL,true);sr.addView(percent);progress.addView(sr);bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgressTintList(ColorStateList.valueOf(SyncDesign.TEAL));ui.add(progress,bar,8);status=ui.text("Prêt à choisir une photo.",14,SyncDesign.INK,false);ui.add(progress,status,6);eta=ui.text("Temps restant : —",13,SyncDesign.MUTED,false);ui.add(progress,eta,4);diagnostic=ui.text("Le suivi indique les étapes terminées et le temps de calcul.",12,SyncDesign.MUTED,false);ui.add(progress,diagnostic,6);ui.add(body,progress,10);
-        LinearLayout previous=ui.card();previous.addView(ui.text("Dernier modèle Max",16,SyncDesign.INK,true));LinearLayout ar=ui.row();open=ui.action("Ouvrir",0xffe0f6ed,SyncDesign.TEAL,()->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));export=ui.action("Exporter GLB",0xffe6edf2,SyncDesign.NAVY,()->saver.launch("sync-max-"+last.substring(0,8)+".glb"));ui.weight(ar,open,0);ui.weight(ar,export,8);ui.add(previous,ar,6);ui.add(body,previous,10);
+        LinearLayout previous=ui.card();previous.addView(ui.text(sg?"Dernier modèle SG":"Dernier modèle Max",16,SyncDesign.INK,true));LinearLayout ar=ui.row();open=ui.action("Ouvrir",0xffe0f6ed,SyncDesign.TEAL,()->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));export=ui.action("Exporter GLB",0xffe6edf2,SyncDesign.NAVY,()->saver.launch((sg?"sync-sg-":"sync-max-")+last.substring(0,8)+".glb"));ui.weight(ar,open,0);ui.weight(ar,export,8);ui.add(previous,ar,6);ui.add(body,previous,10);
         actions=ui.column();ui.pad(actions,14,8);actions.setBackgroundColor(SyncDesign.NAVY);generate=ui.action("Générer le GLB",SyncDesign.TEAL,SyncDesign.WHITE,()->{if(ready)generate();else installPack();});cancel=ui.action("Annuler le calcul",0xff36495c,SyncDesign.WHITE,this::cancel);actions.addView(generate);ui.add(actions,cancel,4);root.addView(actions);setContentView(root);
         bindPhotoTools();
     }
+    private static String sgQuality(int grid){return SgFlow.tokens(grid)+" jetons · "+SgFlow.steps(grid)+" étapes · "+grid+"³";}
     private Switch toggle(LinearLayout p,String label,boolean checked){Switch s=new Switch(this);s.setText(label);s.setTextSize(14);s.setTextColor(SyncDesign.INK);s.setChecked(checked);s.setMinHeight(ui.dp(48));s.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{SyncDesign.TEAL,0xff8c9aaa}));p.addView(s);return s;}
     private void photoTools(){
         LinearLayout pic=ui.card();
@@ -143,7 +154,7 @@ public final class Sf3dActivity extends AppCompatActivity {
             preferences.edit().putBoolean("boost",a).apply();
             renderFace();
         });
-        ready=pack.present();
+        ready=packPresent();
         showPhoto();
         refresh();
         if(input.isFile()&&photoCache.ready(tol(),ai.isChecked()))showVariant(true);
@@ -213,12 +224,12 @@ public final class Sf3dActivity extends AppCompatActivity {
     }
     private static String duration(long ms){long s=ms/1000;return s>=60?(s/60)+" min "+(s%60)+" s":s+" s";}
     private void refresh(){
-        packState.setText((ready?"Installé · ":"À installer · ")+Math.round(Sf3dPack.bytes()/1e6)+" Mo");
+        packState.setText(sg&&!ready?"Pack Android à installer après validation":(ready?"Installé · ":"À installer · ")+Math.round(packBytes()/1e6)+" Mo");
         for(View v:new View[]{manage,choose,ai,tolerance,autoFace,selectFace,boost,face,strength,fine,smooth,fidelity,power,quality})v.setEnabled(!busy);
         for(int i=0;i<quality.getChildCount();i++)quality.getChildAt(i).setEnabled(!busy);
         autoFace.setEnabled(!busy&&input.isFile());selectFace.setEnabled(!busy&&input.isFile());
         generate.setEnabled(!busy&&(!ready||input.isFile()));
-        generate.setText(busy?"Opération en cours":ready?"Générer le GLB":"Installer le moteur Max");
+        generate.setText(busy?"Opération en cours":ready?"Générer le GLB":sg?"Installer le moteur SG":"Installer le moteur Max");
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(!cancelled);
         updateCutControls();
         boolean has=last.matches("[a-f0-9]{32}")&&result(last).isFile();
@@ -250,12 +261,12 @@ public final class Sf3dActivity extends AppCompatActivity {
                 String reason=e instanceof OutOfMemoryError?"Mémoire insuffisante. Ferme les autres applications."
                         :e.getMessage()==null?e.getClass().getSimpleName():DiagnosticLog.sanitize(e.getMessage());
                 failure=cancelled?"Opération annulée.":"Échec"+at+" · "+reason;
-                DiagnosticLog.record("ERREUR","Max"+at+" · "+e.getClass().getSimpleName());
+                DiagnosticLog.record("ERREUR",title()+at+" · "+e.getClass().getSimpleName());
             }finally{
                 Sf3dProgress p=tracker;
                 Sf3dProgress.Snapshot lastStep=p==null?null:p.snapshot(now());
                 final String error=failure;
-                tracker=null;engine=null;running=null;Thread.interrupted();
+                tracker=null;stopEngine=null;running=null;Thread.interrupted();
                 runOnUiThread(()->{
                     timer.removeCallbacks(tick);
                     if(closed)return;
@@ -279,7 +290,7 @@ public final class Sf3dActivity extends AppCompatActivity {
     private void cancel(){
         cancelled=true;timer.removeCallbacks(tick);cancel.setEnabled(false);
         status.setText("Arrêt demandé…");diagnostic.setText("En attente de la fin de l’opération en cours.");eta.setText("");
-        Sf3dNativeEngine e=engine;if(e!=null)e.cancel();Thread t=running;if(t!=null)t.interrupt();
+        Runnable e=stopEngine;if(e!=null)e.run();Thread t=running;if(t!=null)t.interrupt();
     }
     private Sf3dPack.Progress packProgress(){return new Sf3dPack.Progress(){
         public void update(String s){note(s);}
@@ -290,27 +301,27 @@ public final class Sf3dActivity extends AppCompatActivity {
             runOnUiThread(()->{if(!closed&&!cancelled&&tracker==null)showProgress(value);});
         }
     };}
-    private String license(){try(InputStream in=getAssets().open("sf3d/LICENSE.md");ByteArrayOutputStream o=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)o.write(b,0,n);return o.toString("UTF-8");}catch(IOException e){return "";}}
+    private String license(){if(sg)return "TripoSG : code et poids MIT ; DINOv2 et portions Diffusers Apache 2.0. Conversion locale indépendante, détourage IS-Net existant. Source : https://github.com/VAST-AI-Research/TripoSG";try(InputStream in=getAssets().open("sf3d/LICENSE.md");ByteArrayOutputStream o=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)o.write(b,0,n);return o.toString("UTF-8");}catch(IOException e){return "";}}
     private void managePack(){
-        new AlertDialog.Builder(this).setTitle("Moteur Sync 3D Max")
+        new AlertDialog.Builder(this).setTitle("Moteur "+title())
                 .setItems(new String[]{ready?"Vérifier l’intégrité du pack":"Installer le pack",
                         "Lire la licence","Supprimer uniquement le pack"},(d,i)->{
                     if(i==1){
-                        new AlertDialog.Builder(this).setTitle("Stability AI Community License")
+                        new AlertDialog.Builder(this).setTitle(sg?"Licence MIT / Apache 2.0":"Stability AI Community License")
                                 .setMessage(license()).setPositiveButton("Fermer",null).show();
                     }else if(i==2){
-                        new AlertDialog.Builder(this).setTitle("Supprimer le pack Max ?")
-                                .setMessage("Les photos, GLB et le moteur classique seront conservés. Le point de reprise Max sera effacé.")
+                        new AlertDialog.Builder(this).setTitle(sg?"Supprimer le pack SG ?":"Supprimer le pack Max ?")
+                                .setMessage(sg?"Les photos, GLB et les deux autres moteurs seront conservés.":"Les photos, GLB et le moteur classique seront conservés. Le point de reprise Max sera effacé.")
                                 .setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(x,y)->launch(()->{
                                     try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
-                                        check();ready=false;Sf3dCheckpoint.clear(getCacheDir());pack.remove();
-                                        note("Pack Max supprimé.");
+                                        check();ready=false;removePack();
+                                        note(sg?"Pack SG supprimé.":"Pack Max supprimé.");
                                     }
                                 })).show();
                     }else if(ready){
                         launch(()->{
                             try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
-                                check();pack.verify(packProgress());note("Pack vérifié SHA-256.");
+                                check();verifyPack();note("Pack vérifié SHA-256.");
                             }catch(IOException damaged){ready=false;throw damaged;}
                         });
                     }else installPack();
@@ -320,10 +331,10 @@ public final class Sf3dActivity extends AppCompatActivity {
         String terms=license();
         if(terms.isEmpty()){note("Licence indisponible. Installation bloquée.");return;}
         new AlertDialog.Builder(this).setTitle("Installation expérimentale")
-                .setMessage("Environ "+Math.round(Sf3dPack.bytes()/1e6)+" Mo à télécharger. Wi-Fi conseillé. Usage commercial soumis aux conditions de Stability AI.\n\n"+terms)
+                .setMessage((sg?"Le pack TripoSG doit être converti et qualifié pour Android avant publication. Le téléchargement sera gratuit, sans envoi de photo.":"Environ "+Math.round(packBytes()/1e6)+" Mo à télécharger. Wi-Fi conseillé. Usage commercial soumis aux conditions de Stability AI.")+"\n\n"+terms)
                 .setNegativeButton("Annuler",null).setPositiveButton("J’accepte pour le test",(x,y)->launch(()->{
                     try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
-                        check();ready=false;pack.install(packProgress());ready=true;
+                        check();ready=false;installEnginePack();ready=true;
                         note("Pack installé et vérifié. Utilisable hors connexion.");
                     }
                 })).show();
@@ -537,7 +548,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                 check();Bitmap b=OfflineImageImporter.decode(getContentResolver(),uri,1024);
                 try{check();save(b,input);}finally{b.recycle();}
                 photoCache.clear();
-                Sf3dCheckpoint.clear(getCacheDir());
+                if(!sg)Sf3dCheckpoint.clear(getCacheDir());
                 runOnUiThread(()->{if(!closed){setRegion(null,false,null);showPhoto();}});
                 note("Photo enregistrée sur le téléphone.");
             }
@@ -546,7 +557,7 @@ public final class Sf3dActivity extends AppCompatActivity {
     private static void save(Bitmap b,File dst)throws IOException{File part=new File(dst.getPath()+".part");try{try(FileOutputStream f=new FileOutputStream(part)){if(!b.compress(Bitmap.CompressFormat.PNG,100,f))throw new IOException("PNG invalide");f.getFD().sync();}if(!part.renameTo(dst))throw new IOException("Photo non enregistrée");}finally{part.delete();}}
     private File result(String id){return new File(getFilesDir(),"cloud_models/"+id+".glb");}
     private void exportTo(Uri uri){if(uri==null||!last.matches("[a-f0-9]{32}"))return;File file=result(last);launch(()->{try(InputStream in=new FileInputStream(file);OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("Destination indisponible");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){check();out.write(b,0,n);}}note("GLB exporté.");});}
-    private void generate(){if(!ready||!input.isFile())return;ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(manager!=null){ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();manager.getMemoryInfo(m);if(m.lowMemory||m.availMem<3L*1024*1024*1024){note("Max demande au moins 3 Gio libres au départ. Ferme les autres applications ou utilise Sync 3D.");return;}}
+    private void generate(){if(!ready||!input.isFile())return;ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(manager!=null){ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();manager.getMemoryInfo(m);if(m.lowMemory||m.availMem<3L*1024*1024*1024){note(title()+" demande au moins 3 Gio libres au départ. Ferme les autres applications ou utilise Sync 3D.");return;}}
         final int n=grid,t=tol();
         final float s=strength.getProgress()/100f,sharpen=sharpness.getProgress()/100f,photo=fidelity.getProgress()/100f;
         final boolean a=ai.isChecked(),enhance=boost.isChecked()&&sharpen>0,fit=face.isChecked()&&s>0,
@@ -560,10 +571,10 @@ public final class Sf3dActivity extends AppCompatActivity {
             OrtEnvironment.getEnvironment().setTelemetry(false);
             long start=now();
             long[] history=new long[Sf3dProgress.STAGES.length];
-            android.content.SharedPreferences prefs=getSharedPreferences("sf3d_eta_v4",0);
+            android.content.SharedPreferences prefs=getSharedPreferences(key()+"_eta_v4",0);
             String key=n+":"+threads+":";
             for(int i=0;i<history.length;i++)history[i]=prefs.getLong(key+i,0);
-            Sf3dProgress p=new Sf3dProgress(start,history);
+            Sf3dProgress p=new Sf3dProgress(start,history,sg?Sf3dProgress.SG_STAGES:Sf3dProgress.STAGES);
             tracker=p;detailNote="";
             // Battery saver and moderate thermal status must never cancel a user-requested Max job.
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
@@ -571,7 +582,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                     ()->pm!=null&&Build.VERSION.SDK_INT>=29?pm.getCurrentThermalStatus():0,
                     Sf3dActivity::now,Sf3dActivity.this::check,Thread::sleep,paused->{
                         p.thermalPause(paused,now());
-                        DiagnosticLog.record("INFO",paused?"Max · pause thermique Android":"Max · reprise thermique automatique");
+                        DiagnosticLog.record("INFO",paused?title()+" · pause thermique Android":title()+" · reprise thermique automatique");
                     });
             runOnUiThread(()->{
                 if(closed||cancelled||tracker!=p)return;
@@ -584,7 +595,7 @@ public final class Sf3dActivity extends AppCompatActivity {
             File temp=new File(dst.getPath()+".part");
             try{
                 thermal.check();
-                try{pack.verify(packProgress());}catch(IOException damaged){ready=false;throw damaged;}
+                try{verifyPack();}catch(IOException damaged){ready=false;throw damaged;}
                 thermal.check();p.phase("Préparation du fond",now());
                 Bitmap b=photoCache.load(this,t,a,feedback());Bitmap inference=b;
                 try{
@@ -597,28 +608,35 @@ public final class Sf3dActivity extends AppCompatActivity {
                         @Override public void begin(int id){
                             check();
                             p.begin(id,now());
-                            DiagnosticLog.record("INFO","Max · "+p.label()+" · "+p.elapsed(now())+" ms");
+                            DiagnosticLog.record("INFO",title()+" · "+p.label()+" · "+p.elapsed(now())+" ms");
                         }
                         @Override public void units(int done,int total){check();p.units(done,total,now());}
                         @Override public void check(){thermal.check();}
                         @Override public void note(String v){detailNote=v;p.phase(v,now());}
                         @Override public void phase(String text){
                             check();p.phase(text,now());
-                            DiagnosticLog.record("INFO","Max · "+p.label()+" · "+text);
+                            DiagnosticLog.record("INFO",title()+" · "+p.label()+" · "+text);
                         }
                         @Override public void resumed(){
                             check();p.resumed(now());
                             DiagnosticLog.record("INFO","Max · reprise d’un calcul compatible");
                         }
                     };
-                    engine=new Sf3dNativeEngine(pack,new Sf3dNativeEngine.Options(n,threads,preserve,smoothing,fit,s,photo),callback);
-                    boolean applied=engine.generate(this,b,inference,r,temp,landmarks);
+                    Sf3dNativeEngine.Options opts=new Sf3dNativeEngine.Options(n,threads,preserve,smoothing,fit,s,photo);
+                    boolean applied;
+                    if(sg){
+                        SgNativeEngine active=new SgNativeEngine(sgPack,opts,callback);stopEngine=active::cancel;
+                        applied=active.generate(this,b,inference,r,temp,landmarks);
+                    }else{
+                        Sf3dNativeEngine active=new Sf3dNativeEngine(pack,opts,callback);stopEngine=active::cancel;
+                        applied=active.generate(this,b,inference,r,temp,landmarks);
+                    }
                     check();
                     if(!temp.renameTo(dst))throw new IOException("Enregistrement GLB impossible");
                     String id=dst.getName().replace(".glb","");last=id;
-                    getSharedPreferences("sf3d",0).edit().putString("last",id).apply();
+                    getSharedPreferences(key(),0).edit().putString("last",id).apply();
                     getSharedPreferences("offline_workshop",0).edit().putString("last",id)
-                            .putString("lastQualityReport","Stable Fast 3D CPU bêta · texture UV HD").apply();
+                            .putString("lastQualityReport",sg?"TripoSG CPU expérimental · géométrie IA, texture photo":"Stable Fast 3D CPU bêta · texture UV HD").apply();
                     p.committed(now());
                     long[] durations=p.successfulDurations();
                     if(durations!=null){
@@ -627,7 +645,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                         e.apply();
                     }
                     long elapsed=p.elapsed(now());
-                    String summary=applied?"Relief du visage appliqué.":detailNote.isEmpty()?"Modèle Max prêt.":detailNote;
+                    String summary=applied?"Relief du visage appliqué.":detailNote.isEmpty()?"Modèle "+title()+" prêt.":detailNote;
                     DiagnosticLog.record("INFO","Max · GLB enregistré · "+elapsed+" ms");
                     runOnUiThread(()->{
                         if(closed)return;
@@ -641,5 +659,5 @@ public final class Sf3dActivity extends AppCompatActivity {
         }});
     }
     @Override public void onBackPressed(){if(busy){new AlertDialog.Builder(this).setTitle("Calcul en cours").setMessage("Annuler et revenir à l’accueil ?").setNegativeButton("Continuer",null).setPositiveButton("Annuler",(d,w)->{cancel();finish();}).show();}else super.onBackPressed();}
-    @Override protected void onDestroy(){closed=true;if(popup!=null)popup.dismiss();timer.removeCallbacksAndMessages(null);Sf3dNativeEngine e=engine;if(e!=null)e.cancel();Thread t=running;if(t!=null)t.interrupt();worker.shutdownNow();if(displayed!=null)displayed.recycle();super.onDestroy();}
+    @Override protected void onDestroy(){closed=true;if(popup!=null)popup.dismiss();timer.removeCallbacksAndMessages(null);Runnable e=stopEngine;if(e!=null)e.run();Thread t=running;if(t!=null)t.interrupt();worker.shutdownNow();if(displayed!=null)displayed.recycle();super.onDestroy();}
 }

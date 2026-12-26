@@ -206,6 +206,11 @@ public final class TripoSRPhotoTexture {
             TripoQualityOptions options,TripoDetailRegion region){
         return bakeColors(mesh,color,photo,"Stable Fast 3D · UV",options,region,null,false);
     }
+    /** TripoSG supplies learned geometry only: hidden colors are estimated by the caller. */
+    public static OfflineImageVolume.Result bakeSg(MeshData mesh,SurfaceColor color,Bitmap photo,
+            TripoQualityOptions options,TripoDetailRegion region){
+        return bakeColors(mesh,color,photo,"TripoSG · UV photo",options,region,null,false);
+    }
     private static OfflineImageVolume.Result bakeColors(MeshData mesh,SurfaceColor field,Bitmap photo,String method,
             TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles){
         int cell=options.effectiveTextureCell(),columns=region==null?3:4;

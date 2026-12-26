@@ -3,6 +3,8 @@ package com.chasmet.modeliseur3d.sf3d;
 /** Completed work and timing for one generation. All UI reads use one immutable snapshot. */
 public final class Sf3dProgress {
     public static final String[] STAGES={"Préparation photo","Analyse IA","Préparation forme","Forme 1/4","Forme 2/4","Forme 3/4","Forme 4/4","Plans 3D","Champ 3D","Maillage","Visage et détails","Texture HD","Enregistrement GLB"};
+    public static final String[] SG_STAGES={"Préparation photo","Analyse DINOv2","Latents SG","Diffusion SG 1/4","Diffusion SG 2/4","Diffusion SG 3/4","Diffusion SG 4/4","Décodage VAE","Champ SDF","Maillage","Visage et détails","Texture photo","Enregistrement GLB"};
+    private final String[] labels;
     private static final int[] WEIGHTS={5,16,5,8,8,8,8,6,14,5,4,10,3};
     private final long start;
     private final long[] measured=new long[STAGES.length],history;
@@ -13,7 +15,10 @@ public final class Sf3dProgress {
     private String phase="";
 
     public Sf3dProgress(long now){this(now,new long[STAGES.length]);}
-    public Sf3dProgress(long now,long[] history){
+    public Sf3dProgress(long now,long[] history){this(now,history,STAGES);}
+    public Sf3dProgress(long now,long[] history,String[] labels){
+        if(labels==null||labels.length!=STAGES.length)throw new IllegalArgumentException("Étapes invalides");
+        this.labels=labels.clone();
         if(history==null||history.length!=STAGES.length)throw new IllegalArgumentException("Historique invalide");
         this.history=history.clone();
         start=stepStart=lastEvent=now;
@@ -66,7 +71,7 @@ public final class Sf3dProgress {
     }
     public synchronized int percent(){return permille()/10;}
     public synchronized int stagePercent(){return (int)(100L*done/total);}
-    public synchronized String label(){return (stage+1)+"/"+STAGES.length+" · "+STAGES[stage];}
+    public synchronized String label(){return (stage+1)+"/"+STAGES.length+" · "+labels[stage];}
     public long elapsed(long now){return Math.max(0,now-start);}
     public synchronized long stageEta(long now){
         return done>0&&done<total?Math.max(0,(long)((now-stepStart)*(double)(total-done)/done)):-1;

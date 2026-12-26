@@ -66,6 +66,7 @@ public final class HomeActivity extends AppCompatActivity {
         body.addView(d.text("Choisir un moteur",23,SyncDesign.INK,true));
         android.widget.LinearLayout classic=d.engine("Sync 3D","Moteur classique · TripoSR","Stable",SyncDesign.TEAL,R.drawable.sync_photo,this::classic);classic.setId(R.id.singleImage3dButton);d.add(body,classic,12);
         android.widget.LinearLayout max=d.engine("Sync 3D Max","Moteur avancé · Stable Fast 3D","Bêta",SyncDesign.VIOLET,R.drawable.sync_ia,()->open(Sf3dActivity.class));max.setId(R.id.sf3dButton);d.add(body,max,10);
+        android.widget.LinearLayout sg=d.engine("Sync SG Max","TripoSG · moteur local en validation","Alpha",0xff9a5a18,R.drawable.sync_ia,()->startActivity(new Intent(this,Sf3dActivity.class).putExtra(Sf3dActivity.EXTRA_SG,true)));sg.setId(R.id.sg3dButton);d.add(body,sg,10);
         d.add(body,d.text("Autres outils",20,SyncDesign.INK,true),20);
         android.widget.LinearLayout r=d.row();android.widget.LinearLayout f=d.tool("Sync Fusion",R.drawable.sync_fusion,this::fusion);f.setId(R.id.fusion360Button);d.weight(r,f,0);d.weight(r,d.tool("Sync Contour",R.drawable.sync_relief,this::contour),10);d.add(body,r,10);
         android.widget.LinearLayout r2=d.row();android.widget.LinearLayout view=d.tool("Sync Vue",R.drawable.sync_vue,this::chooseGlb);view.setId(R.id.openGlbButton);d.weight(r2,view,0);android.widget.LinearLayout library=d.tool("Sync Collection",R.drawable.sync_collection,()->open(Asset3DActivity.class));library.setId(R.id.assets3dButton);d.weight(r2,library,10);d.add(body,r2,10);
