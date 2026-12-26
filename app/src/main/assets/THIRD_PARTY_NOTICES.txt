@@ -35,3 +35,8 @@ AndroidX ExifInterface 1.4.2 — Android Open Source Project / Google et contrib
 Licence Apache-2.0. Correction locale des huit orientations EXIF dans le troisième atelier.
 Source : https://android.googlesource.com/platform/frameworks/support/+/androidx-main/exifinterface/
 Licence embarquée : assets/licenses/androidx-exifinterface-Apache-2.0.txt
+
+Meshoptimizer 1.3.0 — Arseny Kapoulkine et contributeurs, licence MIT.
+Source : https://github.com/zeux/meshoptimizer
+Licence embarquée : assets/licenses/meshoptimizer-MIT.txt
+Compression locale des blocs GLB sans quantification, vérification après décompression. Aucune transmission réseau.
