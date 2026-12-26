@@ -11,6 +11,29 @@ final class Sf3dDetailField {
         if(n<16||n>160)throw new IllegalArgumentException("Résolution Max invalide");
         side=n;density=new float[n*n*n];offset=fine?new float[density.length*3]:null;colors=new int[density.length];
     }
+    // Retry only meshing, retaining full-resolution colours for the UV atlas.
+    Sf3dMesh meshWithinBudget(Runnable check,java.util.function.IntConsumer onGrid){
+        int n=side;
+        while(true){
+            check.run();
+            try{
+                Sf3dDetailField f=this;
+                if(n!=side){
+                    f=new Sf3dDetailField(n,offset!=null);
+                    for(int i=0;i<f.density.length;i++){
+                        if((i&4095)==0)check.run();
+                        f.interpolate(i,this);
+                    }
+                }
+                Sf3dMesh mesh=Sf3dMesh.extract(f.density,f.offset,n,check);
+                onGrid.accept(n);
+                return mesh;
+            }catch(Sf3dMesh.TooComplex full){
+                if(n<=48)throw full;
+                n=n>128?128:n>95?95:n>72?72:48;
+            }
+        }
+    }
     static int idx(int x,int y,int z,int n){return (z*n+y)*n+x;}
     static int rgb(float r,float g,float b){return 0xff000000|(srgb(r)<<16)|(srgb(g)<<8)|srgb(b);}
     private static int srgb(float v){if(!Float.isFinite(v))throw new IllegalArgumentException("Couleur IA non finie");v=Math.max(0,Math.min(1,v));return Math.max(0,Math.min(255,Math.round(255*(v<=.0031308f?12.92f*v:1.055f*(float)Math.pow(v,1/2.4)-.055f))));}
