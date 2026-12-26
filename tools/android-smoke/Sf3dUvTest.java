@@ -42,7 +42,15 @@ public class Sf3dUvTest {
                 JSONObject root=new JSONObject(new String(j,java.nio.charset.StandardCharsets.UTF_8));
                 JSONObject attr=root.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives").getJSONObject(0).getJSONObject("attributes");
                 assertTrue(attr.has("TEXCOORD_0"));assertTrue(root.has("images"));assertTrue(root.has("textures"));
+                assertFalse(root.has("extensionsUsed"));
+                JSONObject mat=root.getJSONArray("materials").getJSONObject(0);
+                assertFalse(mat.has("extensions"));
+                assertEquals("OPAQUE",mat.getString("alphaMode"));
+                assertTrue(attr.has("NORMAL"));
                 assertEquals("stable-fast-3d",root.getJSONObject("extras").getString("engine"));
+                ExternalViewerGlbExporter.write(file,result.mesh,result.texture,new JSONObject().put("engine","TripoSR"));
+                String classic=new String(java.nio.file.Files.readAllBytes(file.toPath()),java.nio.charset.StandardCharsets.ISO_8859_1);
+                assertTrue(classic.contains("KHR_materials_unlit"));
             }finally{file.delete();}
         }finally{result.texture.recycle();photo.recycle();}
     }
