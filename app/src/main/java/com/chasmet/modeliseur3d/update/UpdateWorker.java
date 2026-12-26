@@ -7,7 +7,7 @@ public final class UpdateWorker extends Worker {
     public UpdateWorker(@NonNull Context c,@NonNull WorkerParameters p){super(c,p);}
     @NonNull @Override public Result doWork(){
         if(!UpdateManager.automatic(getApplicationContext()))return Result.success();
-        try{UpdateManager.check(getApplicationContext());return Result.success();}
+        try{UpdateManager.checkAutomatically(getApplicationContext(),true);return Result.success();}
         catch(Exception ignored){return Result.retry();}
     }
 }

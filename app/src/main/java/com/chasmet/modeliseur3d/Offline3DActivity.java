@@ -16,6 +16,7 @@ import com.chasmet.modeliseur3d.performance.ProcessingPowerLock;
 import com.chasmet.modeliseur3d.update.UpdateManager;
 import com.chasmet.modeliseur3d.diagnostics.DiagnosticLog;
 import com.chasmet.modeliseur3d.mcp.McpBridgeSession;
+import com.chasmet.modeliseur3d.background.ManualGlbService;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -24,6 +25,7 @@ import java.util.concurrent.*;
 public final class Offline3DActivity extends AppCompatActivity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     public static final String EXTRA_SINGLE_IMAGE="triposr_single_image";
+    public static final String EXTRA_CONTOUR="sync_contour";
     public static final String EXTRA_FUSION_360="triposr_fusion_360";
     public static final String EXTRA_MCP_COMMAND_ID="mcp_command_id";
     public static final String EXTRA_MCP_MODE="mcp_mode";
@@ -82,7 +84,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     private TextView toolTitle;
     private void updateToolTitle() {
         int position=engine.getSelectedItemPosition();
-        String name=fusion360?"Sync Fusion":position==2?"Sync Photo":position==1?"Sync Contour":"Sync Volume";
+        String name=fusion360?"Sync Fusion":position==2?"Sync 3D":position==1?"Sync Contour":"Sync Volume";
         if (!name.contentEquals(toolTitle.getText())) {
             toolTitle.setText(name);
             SyncUi.icon(toolTitle,fusion360?R.drawable.sync_fusion:position==2?R.drawable.sync_photo:
@@ -96,6 +98,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private int photoLimit(){return fusion360||engine.getSelectedItemPosition()==2?TripoComputePolicy.imageLimit():1024;}
     private void stopWork(){
+        if(!busy&&!isMcp()&&ManualGlbService.active()){ManualGlbService.cancel(this);status.setText("Arrêt du calcul arrière-plan demandé…");return;}
         cancelled=true;
         Thread thread=runningThread;
         if(thread!=null)thread.interrupt();
@@ -201,8 +204,8 @@ public final class Offline3DActivity extends AppCompatActivity {
         toolTitle.setTypeface(Typeface.DEFAULT_BOLD);
         projectName=new EditText(this);projectName.setSingleLine(true);projectName.setHint("Nom du projet (facultatif)");projectName.setText(isMcp()?"ChatGPT "+mcpCommandId.substring(0,8):prefs().getString("projectName",""));p.addView(projectName);
         modeHelp=text(p,"",15);
-        engine=spinner(p,"Sync Volume · 4 vues","Sync Contour · rapide","Sync Photo · 1 image");
-        int requestedEngine=fusion360?0:getIntent().getBooleanExtra(EXTRA_SINGLE_IMAGE,false)?2:Math.max(0,Math.min(2,prefs().getInt("engine",0)));
+        engine=spinner(p,"Sync Volume · 4 vues","Sync Contour · rapide","Sync 3D · 1 image");
+        int requestedEngine=fusion360?0:getIntent().getBooleanExtra(EXTRA_CONTOUR,false)?1:getIntent().getBooleanExtra(EXTRA_SINGLE_IMAGE,false)?2:Math.max(0,Math.min(2,prefs().getInt("engine",0)));
         if(isMcp())requestedEngine=mcpMode.startsWith("silhouettes")?1:(mcpMode.endsWith("_single")?2:0);
         engine.setSelection(requestedEngine);
         updateToolTitle();
@@ -273,7 +276,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> v,View row,int pos,long id){updatePowerHint();}
             public void onNothingSelected(AdapterView<?> v){}
         });
-        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · Sync Photo");fineDetail.setChecked(prefs().getBoolean(fusion360?"fusionFine":"fineDetail",true));options.addView(fineDetail);
+        fineDetail=new CheckBox(this);fineDetail.setText(fusion360?"Préserver les détails fins · fusion 4 vues":"Préserver le détail fin · Sync 3D");fineDetail.setChecked(prefs().getBoolean(fusion360?"fusionFine":"fineDetail",true));options.addView(fineDetail);
         maximumPower=new CheckBox(this);maximumPower.setText("Puissance maximale · calcul plus long");maximumPower.setChecked(prefs().getBoolean("maximumPower",true));options.addView(maximumPower);
         tripoInputBoost=new CheckBox(this);tripoInputBoost.setText("Renforcer les détails avant le calcul local");tripoInputBoost.setChecked(fusion360?prefs().getBoolean("fusionBoostSafeV2",false):prefs().getBoolean("tripoInputBoost",true));options.addView(tripoInputBoost);
         adaptiveMesh=new CheckBox(this);adaptiveMesh.setText(fusion360?"Maillage HD adaptatif des quatre silhouettes · calcul plus long":"Précision 3D adaptative + finition des faces cachées · 100 % locale");adaptiveMesh.setChecked(prefs().getBoolean(fusion360?"fusionAdaptive":"adaptiveMesh",true));options.addView(adaptiveMesh);
@@ -437,7 +440,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         generate.setVisibility(busy?View.GONE:View.VISIBLE);
         elapsed.setVisibility(busy?View.VISIBLE:View.GONE);
         updatePowerHint();
-        generate.setEnabled(!busy&&(multiple?count==4:source().isFile()));inspect.setEnabled(!busy&&(multiple?count>0:source().isFile()));
+        generate.setEnabled(!busy&&!(!isMcp()&&ManualGlbService.active())&&(multiple?count==4:source().isFile()));inspect.setEnabled(!busy&&(multiple?count>0:source().isFile()));
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(busy&&!cancelled);
         open.setEnabled(!busy&&saved);export.setEnabled(!busy&&saved);gallery.setEnabled(!busy);retouchGlb.setEnabled(!busy&&!managed);
         animateGlb.setEnabled(!busy&&saved&&!managed);
@@ -619,7 +622,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 fineDetail.setChecked(true);photoFidelity.setProgress(100);buttons();
                 status.setText(headCompletion.isChecked()&&detailStrength.getProgress()>0
                         ?"Visage détecté. Les profils et les oreilles cachées seront estimés. Vérifie le cadre avant de générer."
-                        :"Visage trouvé sur le téléphone. Vérifie le cadre avec Sync Zoom, puis lance Sync Photo.");
+                        :"Visage trouvé sur le téléphone. Vérifie le cadre avec Sync Zoom, puis lance Sync 3D.");
             });
         });
     }
@@ -722,6 +725,7 @@ public final class Offline3DActivity extends AppCompatActivity {
     }
     private void generate(){
         if(busy || isDestroyed() || isFinishing())return;
+        if(!isMcp()&&ManualGlbService.active()){status.setText("Une génération arrière-plan est déjà en cours.");return;}
         int requested=quality.getSelectedItemPosition();
         int selected=isMcp()?requested:TripoComputePolicy.safeQuality(this,requested);
         int kind=shape.getSelectedItemPosition(),t=tolerance.getProgress()+8;boolean single=engine.getSelectedItemPosition()==2,learned=engine.getSelectedItemPosition()!=1,multiple=!single&&fourViews.isChecked(),useAi=ai.isChecked(),useDepth=!learned&&depthAi.isChecked()&&(multiple||kind!=2);float profileScale=.65f+depth.getProgress()*.007f;float thickness=.025f+depth.getProgress()*.0035f;
@@ -742,6 +746,27 @@ public final class Offline3DActivity extends AppCompatActivity {
         saveWorkshopSettings();
         if(learned&&!single&&!multiple){status.setText("Sync Volume utilise les quatre vues. Ajoute face, dos et les deux profils.");return;}
         if(multiple)for(int slot=0;slot<4;slot++)if(!source(slot).isFile()){status.setText("Ajoute la vue "+VIEWS[slot]+" avant de générer.");return;}
+        if(!isMcp()&&ManualGlbService.enabled(this)){
+            try{
+                org.json.JSONObject cfg=new org.json.JSONObject()
+                    .put("requested",requested).put("selected",selected).put("kind",kind).put("t",t)
+                    .put("single",single).put("learned",learned).put("multiple",multiple)
+                    .put("useAi",useAi).put("useDepth",useDepth).put("fusion360",fusion360)
+                    .put("smooth",smooth).put("useFusionDepth",useFusionDepth).put("boostInput",boostInput)
+                    .put("fitFace",fitFace).put("completeHead",completeHead)
+                    .put("profileScale",profileScale).put("thickness",thickness).put("requestedStrength",requestedStrength)
+                    .put("requestedRegion",requestedRegion==null?org.json.JSONObject.NULL:requestedRegion.json())
+                    .put("texture",finishOptions.textureCell).put("photoWeight",finishOptions.photoWeight)
+                    .put("fineDetail",finishOptions.preserveFineDetail).put("maximumPower",finishOptions.maximumPower)
+                    .put("adaptiveMeshing",finishOptions.adaptiveMeshing).put("project",savedProject).put("inputLimit",photoLimit());
+                File[] photos=new File[multiple?4:1],cutouts=new File[photos.length];
+                for(int i=0;i<photos.length;i++){photos[i]=source(i);cutouts[i]=cutout(i);}
+                ManualGlbService.submit(this,cfg,photos,cutouts,prefs());
+                status.setText("Calcul arrière-plan lancé. Tu peux quitter l’atelier.");
+                refreshBackground();
+            }catch(Exception e){status.setText(e.getMessage()==null?"Démarrage arrière-plan impossible.":e.getMessage());}
+            return;
+        }
         if(isMcp())mcpGenerating=true;
         message(isMcp()?"Commande ChatGPT : création du modèle avec le moteur local…":"Création du volume local…");work(()->{
             long started=android.os.SystemClock.elapsedRealtime();
@@ -792,7 +817,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                         if(prefs().getString("detailCutoutKey","").equals(prefs().getString(key("cutoutKey",0),""))){
                             appliedRegion=requestedRegion;
                             if(requestedStrength>0)detailDepth=TripoDetailDepth.estimate(this,bitmaps[0],appliedRegion,new File(getFilesDir(),"offline-workshop-detail-depth.bin"),prefs().getString(key("cutoutKey",0),""),new TripoSREngine.Progress(){public void update(String value){message(value);}public void check(){checkpoint();}});
-                        }else message("Le détourage a changé : sélectionne à nouveau le gros plan. Génération Sync Photo standard pour cette image.");
+                        }else message("Le détourage a changé : sélectionne à nouveau le gros plan. Génération Sync 3D standard pour cette image.");
                     }
                     TripoFaceRelief face=fitFace&&detailDepth!=null
                             ?TripoFaceLandmarks.optional(this,bitmaps[0],appliedRegion,new TripoSREngine.Progress(){
@@ -1043,12 +1068,38 @@ public final class Offline3DActivity extends AppCompatActivity {
         }
         edit.apply();
     }
+    private final android.os.Handler backgroundUi=new android.os.Handler(android.os.Looper.getMainLooper());
+    private String observedBackgroundState="";
+    private final Runnable backgroundTick=new Runnable(){
+        public void run(){if(!isDestroyed()){refreshBackground();backgroundUi.postDelayed(this,1000);}}
+    };
+    private void refreshBackground(){
+        if(isMcp()||status==null||busy)return;
+        String state=ManualGlbService.settings(this).getString("state","");
+        boolean active=ManualGlbService.active();
+        String message=ManualGlbService.status(this);
+        if(active){
+            observedBackgroundState="active";
+            status.setText("Arrière-plan · "+message);
+            generate.setEnabled(false);cancel.setVisibility(View.VISIBLE);cancel.setEnabled(true);
+            progress.setVisibility(View.VISIBLE);
+        }else if(!state.equals(observedBackgroundState)&&!message.isEmpty()){
+            observedBackgroundState=state;
+            lastId=prefs().getString("last","");
+            buttons();status.setText(message);
+        }
+    }
+    @Override protected void onResume(){
+        super.onResume();backgroundUi.removeCallbacks(backgroundTick);backgroundTick.run();
+    }
     @Override protected void onPause(){
+        backgroundUi.removeCallbacks(backgroundTick);
         saveWorkshopSettings();
         super.onPause();
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("selectedSlot",selectedSlot);super.onSaveInstanceState(state);}
     @Override protected void onDestroy(){
+        backgroundUi.removeCallbacks(backgroundTick);
         cancelled=true;
         if(elapsed!=null)elapsed.removeCallbacks(clock);
         if(detailDialog!=null&&detailDialog.isShowing())detailDialog.dismiss();
