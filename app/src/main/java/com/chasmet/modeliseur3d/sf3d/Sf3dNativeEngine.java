@@ -14,7 +14,7 @@ import java.util.concurrent.CancellationException;
  * Native inference never requires an outbound connection; opt out of ORT telemetry before sessions.
  * The decoder runs in bounded batches and all output files are committed by the caller. */
 public final class Sf3dNativeEngine {
-    public interface Progress {void begin(int stage);void units(int done,int total);void check();void note(String text);default void phase(String text){}default void resumed(){}}
+    public interface Progress {void begin(int stage);void units(int done,int total);void check();void note(String text);default void phase(String text){}default void resumed(){}default void retry(String reason){throw new IllegalStateException(reason);}}
     public static final class Options {
         public final int grid,threads; public final boolean fine,smooth,face;public final float detail,photo;
         public Options(int grid,int threads,boolean fine,boolean smooth,boolean face,float detail,float photo){this.grid=grid;this.threads=Math.max(1,Math.min(4,threads));this.fine=fine;this.smooth=smooth;this.face=face;this.detail=detail;this.photo=photo;}

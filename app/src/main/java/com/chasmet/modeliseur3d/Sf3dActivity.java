@@ -74,14 +74,14 @@ public final class Sf3dActivity extends AppCompatActivity {
         body=ui.column();ui.pad(body,14,12);scroll=ui.scroll(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout kit=ui.card();LinearLayout kr=ui.row();LinearLayout labels=ui.column();labels.addView(ui.text(sg?"Moteur SG":"Moteur Max",16,SyncDesign.INK,true));packState=ui.text("",13,SyncDesign.MUTED,false);labels.addView(packState);kr.addView(labels,new LinearLayout.LayoutParams(0,-2,1));manage=ui.action("Gérer",0xffe6edf2,SyncDesign.NAVY,this::managePack);kr.addView(manage);kit.addView(kr);ui.add(body,kit,0);
         photoTools();
-        LinearLayout q=ui.card();q.addView(ui.text("Qualité du modèle",17,SyncDesign.INK,true));quality=new RadioGroup(this);quality.setOrientation(RadioGroup.HORIZONTAL);quality.setGravity(Gravity.CENTER);String[] names={"Aperçu","Équilibré","Détaillé"};int[] grids=sg?new int[]{32,64,96}:new int[]{48,95,160};int[] ids={R.id.sf3d_quality_preview,R.id.sf3d_quality_balanced,R.id.sf3d_quality_detailed};for(int i=0;i<3;i++){RadioButton r=new RadioButton(this);r.setId(ids[i]);r.setText(names[i]);r.setTextSize(12);r.setTextColor(SyncDesign.INK);r.setButtonTintList(ColorStateList.valueOf(SyncDesign.TEAL));quality.addView(r,new RadioGroup.LayoutParams(0,ui.dp(48),1));}quality.check(R.id.sf3d_quality_balanced);q.addView(quality);qualityLabel=ui.text(sg?sgQuality(grid):"95³ · recommandé · texture HD",13,SyncDesign.MUTED,false);q.addView(qualityLabel);quality.setOnCheckedChangeListener((g,id)->{int i=id==R.id.sf3d_quality_preview?0:id==R.id.sf3d_quality_balanced?1:id==R.id.sf3d_quality_detailed?2:-1;if(i>=0&&i<3){grid=grids[i];qualityLabel.setText(sg?sgQuality(grid):grid+"³ · "+(i==0?"essai rapide":i==1?"recommandé · texture HD":"calcul complet · 95³ si mémoire limitée"));}});ui.add(body,q,10);
+        LinearLayout q=ui.card();q.addView(ui.text("Qualité du modèle",17,SyncDesign.INK,true));quality=new RadioGroup(this);quality.setOrientation(RadioGroup.HORIZONTAL);quality.setGravity(Gravity.CENTER);String[] names={"Aperçu","Équilibré","Détaillé"};int[] grids=sg?new int[]{48,64,128}:new int[]{48,95,160};int[] ids={R.id.sf3d_quality_preview,R.id.sf3d_quality_balanced,R.id.sf3d_quality_detailed};for(int i=0;i<3;i++){RadioButton r=new RadioButton(this);r.setId(ids[i]);r.setText(names[i]);r.setTextSize(12);r.setTextColor(SyncDesign.INK);r.setButtonTintList(ColorStateList.valueOf(SyncDesign.TEAL));quality.addView(r,new RadioGroup.LayoutParams(0,ui.dp(48),1));}quality.check(R.id.sf3d_quality_balanced);q.addView(quality);qualityLabel=ui.text(sg?sgQuality(grid):"95³ · recommandé · texture HD",13,SyncDesign.MUTED,false);q.addView(qualityLabel);quality.setOnCheckedChangeListener((g,id)->{int i=id==R.id.sf3d_quality_preview?0:id==R.id.sf3d_quality_balanced?1:id==R.id.sf3d_quality_detailed?2:-1;if(i>=0&&i<3){grid=grids[i];qualityLabel.setText(sg?sgQuality(grid):grid+"³ · "+(i==0?"essai rapide":i==1?"recommandé · texture HD":"calcul complet · 95³ si mémoire limitée"));}});ui.add(body,q,10);
         LinearLayout settings=ui.card();advancedToggle=ui.action("Options avancées  ▾",0xffe6edf2,SyncDesign.NAVY,()->{boolean show=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(show?View.VISIBLE:View.GONE);advancedToggle.setText(show?"Options avancées  ▴":"Options avancées  ▾");});settings.addView(advancedToggle);advanced=ui.column();fine=toggle(advanced,"Détails fins du maillage",true);smooth=toggle(advanced,"Lissage léger",false);fidelity=slider(advanced,"Fidélité photo visible",100,100);power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la géométrie. Texture projetée de la photo, surfaces cachées de couleur neutre. Calcul expérimental plus lent.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
         LinearLayout progress=ui.card();progressCard=progress;LinearLayout sr=ui.row();sr.addView(ui.text("Suivi du calcul",17,SyncDesign.INK,true),new LinearLayout.LayoutParams(0,-2,1));percent=ui.text("0 %",22,SyncDesign.TEAL,true);sr.addView(percent);progress.addView(sr);bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgressTintList(ColorStateList.valueOf(SyncDesign.TEAL));ui.add(progress,bar,8);status=ui.text("Prêt à choisir une photo.",14,SyncDesign.INK,false);ui.add(progress,status,6);eta=ui.text("Temps restant : —",13,SyncDesign.MUTED,false);ui.add(progress,eta,4);diagnostic=ui.text("Le suivi indique les étapes terminées et le temps de calcul.",12,SyncDesign.MUTED,false);ui.add(progress,diagnostic,6);ui.add(body,progress,10);
         LinearLayout previous=ui.card();previous.addView(ui.text(sg?"Dernier modèle SG":"Dernier modèle Max",16,SyncDesign.INK,true));LinearLayout ar=ui.row();open=ui.action("Ouvrir",0xffe0f6ed,SyncDesign.TEAL,()->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));export=ui.action("Exporter GLB",0xffe6edf2,SyncDesign.NAVY,()->saver.launch((sg?"sync-sg-":"sync-max-")+last.substring(0,8)+".glb"));ui.weight(ar,open,0);ui.weight(ar,export,8);ui.add(previous,ar,6);ui.add(body,previous,10);
         actions=ui.column();ui.pad(actions,14,8);actions.setBackgroundColor(SyncDesign.NAVY);generate=ui.action("Générer le GLB",SyncDesign.TEAL,SyncDesign.WHITE,()->{if(ready)generate();else installPack();});cancel=ui.action("Annuler le calcul",0xff36495c,SyncDesign.WHITE,this::cancel);actions.addView(generate);ui.add(actions,cancel,4);root.addView(actions);setContentView(root);
         bindPhotoTools();
     }
-    private static String sgQuality(int grid){return SgFlow.tokens(grid)+" jetons · "+SgFlow.steps(grid)+" étapes · "+grid+"³";}
+    private static String sgQuality(int grid){return SgFlow.tokens(grid)+" jetons · "+SgFlow.steps(grid)+" étapes · "+grid+"³ · "+(grid<=48?"aperçu réduit":"profil officiel complet (lent)");}
     private Switch toggle(LinearLayout p,String label,boolean checked){Switch s=new Switch(this);s.setText(label);s.setTextSize(14);s.setTextColor(SyncDesign.INK);s.setChecked(checked);s.setMinHeight(ui.dp(48));s.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{SyncDesign.TEAL,0xff8c9aaa}));p.addView(s);return s;}
     private void photoTools(){
         LinearLayout pic=ui.card();
@@ -130,7 +130,7 @@ public final class Sf3dActivity extends AppCompatActivity {
         faceControls=ui.column();
         strength=slider(faceControls,"Intensité du relief",100,preferences.getInt("strength",80));
         ui.add(portraits,faceControls,6);
-        boost=toggle(portraits,"Renforcer les détails photo",preferences.getBoolean("boost",true));
+        boost=toggle(portraits,sg?"Renforcer la texture visible":"Renforcer les détails photo",preferences.getBoolean("boost",true));
         boostControls=ui.column();
         sharpness=slider(boostControls,"Netteté",100,preferences.getInt("sharpness",80));
         portraits.addView(boostControls);
@@ -572,7 +572,7 @@ public final class Sf3dActivity extends AppCompatActivity {
             long start=now();
             long[] history=new long[Sf3dProgress.STAGES.length];
             android.content.SharedPreferences prefs=getSharedPreferences(key()+"_eta_v4",0);
-            String key=n+":"+threads+":";
+            String key=(sg?"sg-profile-v3:":"")+n+":"+threads+":";
             for(int i=0;i<history.length;i++)history[i]=prefs.getLong(key+i,0);
             Sf3dProgress p=new Sf3dProgress(start,history,sg?Sf3dProgress.SG_STAGES:Sf3dProgress.STAGES);
             tracker=p;detailNote="";
@@ -617,6 +617,9 @@ public final class Sf3dActivity extends AppCompatActivity {
                             check();p.phase(text,now());
                             DiagnosticLog.record("INFO",title()+" · "+p.label()+" · "+text);
                         }
+                        @Override public void retry(String reason){
+                            check();detailNote=reason;p.retrySg(reason,now());DiagnosticLog.record("INFO",title()+" · "+reason);
+                        }
                         @Override public void resumed(){
                             check();p.resumed(now());
                             DiagnosticLog.record("INFO","Max · reprise d’un calcul compatible");
@@ -626,7 +629,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                     boolean applied;
                     if(sg){
                         SgNativeEngine active=new SgNativeEngine(sgPack,opts,callback);stopEngine=active::cancel;
-                        applied=active.generate(this,b,inference,r,temp,landmarks);
+                        applied=active.generate(this,inference,b,r,temp,landmarks);
                     }else{
                         Sf3dNativeEngine active=new Sf3dNativeEngine(pack,opts,callback);stopEngine=active::cancel;
                         applied=active.generate(this,b,inference,r,temp,landmarks);

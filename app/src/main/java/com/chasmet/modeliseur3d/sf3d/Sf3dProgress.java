@@ -31,6 +31,11 @@ public final class Sf3dProgress {
         }
         stage=s;done=0;total=1;stepStart=lastEvent=now;phase="";
     }
+    /** Start an explicitly announced second SG attempt at the latent stage. */
+    public synchronized void retrySg(String reason,long now){
+        if(stage!=9)throw new IllegalStateException("Nouvelle tentative SG hors contrôle maillage");
+        stage=2;done=0;total=1;stepStart=lastEvent=now;phase=reason;resumed=true;
+    }
     /** Freeze stage timing/ETA during a thermal wait without resetting data or progress. */
     public synchronized void thermalPause(boolean paused,long now){
         if(paused){if(thermalPauseStart<0)thermalPauseStart=now;}
