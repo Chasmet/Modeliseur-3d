@@ -27,3 +27,10 @@ Topologie https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modu
 SHA-256 de la source 8bac80443397e113f41a8b565ea72c59390bc031d9defab289dba7bc0c54e618.
 Seuls les indices de 898 faces sont conservés, base zéro, entiers 16 bits en
 ordre réseau, encodés en base64. Aucun sommet canonique ne remplace le visage.
+# glTF Validator
+
+L’atelier Sync Compression embarque `gltf-validator` 2.0.0-dev.3.10, publié par The Khronos Group sous licence Apache-2.0. Le validateur analyse localement le GLB décompressé et produit les erreurs et avertissements de conformité. Les extensions dont la couverture est partielle restent signalées.
+
+Source : https://github.com/KhronosGroup/glTF-Validator
+
+La licence complète et les notices des composants du paquet sont copiées depuis la dépendance verrouillée vers `assets/licenses/gltf-validator.txt` à chaque compilation et consultables dans Sync Crédits.
