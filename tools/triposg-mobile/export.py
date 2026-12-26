@@ -44,7 +44,7 @@ def sess(name):
 
 
 def export(name, module, args, names, axes, quant=True):
-    """One block at a time; exporter and ORT never load the complete fp32 ONNX DiT."""
+    """Preserve FP32 exactly where quantization fails the numerical quality gate."""
     module.eval()
     out = OUT / name
     raw = TMP / name
@@ -52,36 +52,51 @@ def export(name, module, args, names, axes, quant=True):
         direct = module(*args).detach().cpu().numpy()
         torch.onnx.export(module, args, str(raw), input_names=names, output_names=["result"],
                           dynamic_axes=axes or None, opset_version=17, do_constant_folding=True)
+    feeds = {n: a.detach().cpu().numpy() for n,a in zip(names,args)}
+
+    def compare():
+        rt=sess(name)
+        actual=rt.run(None,feeds)[0]
+        if actual.shape!=direct.shape or not np.isfinite(actual).all() or not np.isfinite(direct).all():
+            raise RuntimeError(f"Incompatible graph {name}")
+        norm=np.linalg.norm(direct.ravel())*np.linalg.norm(actual.ravel())
+        cosine=float(np.sum(direct*actual)/max(float(norm),1e-10))
+        err=float(np.linalg.norm(direct-actual)/max(float(np.linalg.norm(direct)),1e-6))
+        del rt,actual
+        gc.collect()
+        return cosine,err
+
+    def full_precision():
+        # The FP32 image encoder is ~1.2GB, still below the per-file release limit.
+        # Keep it exact: both INT4 and INT8 lost too much DINO feature information.
+        for p in OUT.glob(name+"*"):p.unlink()
+        shutil.copyfile(raw,out)
+        for p in TMP.glob(name+".data"):shutil.copyfile(p,OUT/p.name)
+
+    mode="fp32"
     if quant:
-        # The first INT4 pack lost 37.5% relative precision in the image encoder.
-        # Use per-channel signed INT8 for the real model's learned projections.
         quantize_dynamic(str(raw),str(out),per_channel=True,weight_type=QuantType.QInt8,
                          op_types_to_quantize=["MatMul"],use_external_data_format=True)
         graph=onnx.load(str(out),load_external_data=False)
-        if not any(n.op_type in ("MatMulInteger","DynamicQuantizeLinear") for n in graph.graph.node):
-            raise RuntimeError(f"No INT8 projection in {name}")
+        has_int8=any(n.op_type in ("MatMulInteger","DynamicQuantizeLinear") for n in graph.graph.node)
         del graph
+        cosine,err=compare()
+        if has_int8 and cosine>=.99 and err<=.12:
+            mode="int8"
+        else:
+            print(f"INT8 rejected {name}: cosine={cosine:.5f} error={err:.5f}; retaining FP32",flush=True)
+            full_precision()
+            cosine,err=compare()
     else:
-        shutil.copyfile(raw,out)
-    raw.unlink()
-    for path in TMP.glob(name + "*"):
-        path.unlink()
+        full_precision()
+        cosine,err=compare()
+    # Do not lower the numerical gate for the unquantized reference.
+    if mode=="fp32" and (cosine<.999 or err>.02):
+        raise RuntimeError(f"FP32 export parity gate {name}: cosine={cosine:.5f}, error={err:.5f}")
+    print(f"PASS {name} mode={mode} cosine={cosine:.5f} relative_error={err:.5f}",flush=True)
+    for p in TMP.glob(name+"*"):p.unlink()
+    del direct
     gc.collect()
-    # The real, loaded ONNX is checked, not just the presence of a file.
-    rt = sess(name)
-    feeds = {n: a.detach().cpu().numpy() for n, a in zip(names, args)}
-    actual = rt.run(None, feeds)[0]
-    if actual.shape != direct.shape or not np.isfinite(actual).all() or not np.isfinite(direct).all():
-        raise RuntimeError(f"Incompatible graph {name}")
-    norm = np.linalg.norm(direct.ravel()) * np.linalg.norm(actual.ravel())
-    cosine = float(np.sum(direct * actual) / max(float(norm), 1e-10))
-    err = float(np.linalg.norm(direct - actual) / max(float(np.linalg.norm(direct)), 1e-6))
-    if cosine < .99 or err > .12:
-        raise RuntimeError(f"Parity gate {name}: cosine={cosine:.4f}, error={err:.4f}")
-    print(f"PASS {name} cosine={cosine:.5f} relative_error={err:.5f}", flush=True)
-    del rt, direct, actual
-    gc.collect()
-
 
 class Encoder(nn.Module):
     def __init__(self, m): super().__init__(); self.m = m
@@ -125,12 +140,12 @@ class VaeQuery(nn.Module):
         return -self.out(self.norm(self.block(q, encoder_hidden_states=features)))
 
 
-def convert():
+def convert(upstream):
     OUT.mkdir(parents=True, exist_ok=True); TMP.mkdir(parents=True, exist_ok=True)
     # DINOv2 large, exactly the encoder distributed with the SG checkpoint.
     p = get_component("image_encoder_dinov2")
     encoder = Dinov2Model.from_pretrained(str(p), local_files_only=True, attn_implementation="eager").eval()
-    export("encoder.onnx", Encoder(encoder), (torch.randn(1,3,224,224),), ["pixels"], {})
+    export("encoder.onnx", Encoder(encoder), (torch.from_numpy(reference_pixels(upstream).copy()),), ["pixels"], {}, False)
     del encoder; gc.collect(); shutil.rmtree(p)
 
     p = get_component("transformer")
@@ -228,7 +243,7 @@ def qualify(upstream):
     for tokens,count,side in [(512,12,32),(1024,24,32),(2048,50,48)]:
         result=qualify_profile(cond,tokens,count,side)
         if result is not None:
-            return dict(result,quantization="int8-per-channel",source="official_example_hjswed",reference_image="hjswed.png")
+            return dict(result,quantization="mixed-int8-fp32-parity-gated",source="official_example_hjswed",reference_image="hjswed.png")
         print(f"No valid surface for {tokens} tokens, testing higher fidelity",flush=True)
     raise RuntimeError("No valid learned SDF surface at any supported profile")
 
@@ -258,5 +273,5 @@ if __name__=="__main__":
     group.add_argument("--qualify-only",action="store_true")
     group.add_argument("--convert-only",action="store_true")
     args=parser.parse_args()
-    if not args.qualify_only:convert()
+    if not args.qualify_only:convert(args.upstream)
     if not args.convert_only:manifest(qualify(args.upstream),args.upstream)

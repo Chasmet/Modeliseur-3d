@@ -32,12 +32,12 @@ jobs:
           git clone https://github.com/VAST-AI-Research/TripoSG.git /tmp/triposg
           git -C /tmp/triposg checkout a2fce33522cebc080247ad35ab811aeeedc19581
           curl --fail --location --retry 3 https://www.apache.org/licenses/LICENSE-2.0.txt -o /tmp/triposg/APACHE-2.0.txt
-      - name: Récupérer uniquement des graphes INT8 déjà convertis
+      - name: Récupérer les graphes mixtes déjà convertis
         id: sg_graphs
         uses: actions/cache/restore@v4
         with:
           path: build/sg-mobile
-          key: sg-mobile-int8-v2-2c1c516
+          key: sg-mobile-mixed-v3-2c1c516
       - name: Convertir les vrais poids MIT et vérifier chaque graphe
         if: steps.sg_graphs.outputs.cache-hit != 'true'
         env:
@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/sg-mobile
-          key: sg-mobile-int8-v2-2c1c516
+          key: sg-mobile-mixed-v3-2c1c516
       - name: Qualifier la génération réelle sur l'image de référence
         env:
           PYTHONPATH: /tmp/triposg
