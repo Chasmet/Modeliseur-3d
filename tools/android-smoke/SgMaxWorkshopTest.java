@@ -34,10 +34,10 @@ public class SgMaxWorkshopTest {
             tint.setChecked(true);
             RadioGroup quality=ReflectionHelpers.getField(screen,"quality");
             assertEquals(R.id.sf3d_quality_balanced,quality.getCheckedRadioButtonId());
-            int[][] profiles={{R.id.sf3d_quality_balanced,64,2048,50},
-                {R.id.sf3d_quality_preview,48,1024,24},
+            int[][] profiles={{R.id.sf3d_quality_balanced,64,1024,10},
+                {R.id.sf3d_quality_preview,48,1024,10},
                 {R.id.sf3d_quality_detailed,128,2048,50},
-                {R.id.sf3d_quality_balanced,64,2048,50}};
+                {R.id.sf3d_quality_balanced,64,1024,10}};
             for(int[] profile:profiles){
                 quality.check(profile[0]);
                 assertEquals(Integer.valueOf(profile[1]),ReflectionHelpers.<Integer>getField(screen,"grid"));

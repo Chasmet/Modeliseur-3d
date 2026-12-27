@@ -31,7 +31,9 @@ public final class SgCheckpoint {
         file=new File(cache,FILE);
         length=SgFlow.tokens(grid)*64;steps=SgFlow.steps(grid);
         key=identity(pixels,w,h,grid,packDigest);
-        alternate=grid==64||grid==128?identity(pixels,w,h,grid==64?128:64,packDigest):null;
+        int sibling=grid==48?64:grid==64?48:-1;
+        alternate=sibling>0&&SgFlow.tokens(sibling)==SgFlow.tokens(grid)&&SgFlow.steps(sibling)==steps
+                ?identity(pixels,w,h,sibling,packDigest):null;
     }
     private byte[] identity(int[] pixels,int w,int h,int grid,String packDigest){
         MessageDigest sha=hash();
@@ -48,7 +50,7 @@ public final class SgCheckpoint {
         return sha.digest();
     }
     State read(){return read(key);}
-    // 64 and 128 differ only after diffusion. Only share a complete first-seed
+    // 48 and 64 differ only after diffusion. Only share a complete first-seed
     // latent: a retry can be specific to mesh rejection on the original grid.
     State completedSibling(){
         if(alternate==null)return null;

@@ -36,7 +36,7 @@ public class SgCheckpointTest {
     }
 
     @Test public void refusesStaleOrDamagedCache()throws IOException{
-        float[] x=new float[2048*64];SgCheckpoint point=cache(64);
+        float[] x=new float[1024*64];SgCheckpoint point=cache(64);
         assertTrue(point.save(0,2,x));
         assertNull(cache(128).read());assertNull(cache(48).read());
         assertNull(new SgCheckpoint(dir,PHOTO,2,2,64,"new model").read());
@@ -50,7 +50,7 @@ public class SgCheckpointTest {
         }
     }
     @Test public void progressAfterEveryPossibleRestart(){
-        for(int steps:new int[]{24,50})for(int first=0;first<=steps;first++){
+        for(int steps:new int[]{10,24,50})for(int first=0;first<=steps;first++){
             Sf3dProgress p=new Sf3dProgress(0,new long[13],Sf3dProgress.SG_STAGES);
             long now=0;
             for(int i=1;i<=2;i++){p.begin(i,++now);p.units(1,1,++now);}
@@ -73,7 +73,7 @@ public class SgCheckpointTest {
     @Test public void rejectsImpossibleState(){
         SgCheckpoint checkpoint=cache(48);float[] x=new float[1024*64];
         assertFalse(checkpoint.save(0,0,x));assertFalse(checkpoint.save(2,1,x));
-        assertFalse(checkpoint.save(0,25,x));assertFalse(checkpoint.save(0,2,new float[64]));
+        assertFalse(checkpoint.save(0,SgFlow.steps(48)+1,x));assertFalse(checkpoint.save(0,2,new float[64]));
         assertNull(checkpoint.read());
     }
 }

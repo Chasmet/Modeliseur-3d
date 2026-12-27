@@ -16,6 +16,22 @@ public class SgMeshQualityTest {
         return Sf3dMesh.extract(d,null,n,()->{});
     }
     private static float[] viewer(Sf3dMesh m){float[] p=m.positions.clone();for(int i=0;i<p.length;i+=3){float a=p[i];p[i]=p[i+1];p[i+1]=p[i+2];p[i+2]=a;}return p;}
+    @Test public void isolatedSpeckDoesNotChangeCharacter(){
+        Sf3dMesh body=humanoid();float[] p=viewer(body);
+        int n=p.length/3;
+        float[] withDust=Arrays.copyOf(p,p.length+9);
+        System.arraycopy(new float[]{.4f,0,0,.402f,0,0,.4f,.002f,0},0,withDust,p.length,9);
+        int[] f=Arrays.copyOf(body.indices,body.indices.length+3);
+        for(int i=0;i<3;i++)f[body.indices.length+i]=n+i;
+        SgMeshQuality.Report r=SgMeshQuality.check(withDust,f,2f,()->{});
+        assertEquals(2,r.components);assertNotNull(r.debris);
+        for(int i=0;i<n+3;i++)assertEquals(i>=n,r.debris[i]);
+        assertNull(SgMeshQuality.check(withDust,f,1f,()->{}).debris);
+        Sf3dMesh kept=body.excluding(r.debris,()->{});
+        assertEquals(body.indices.length,kept.indices.length);
+        for(int i=0;i<body.indices.length;i++)for(int k=0;k<3;k++)
+            assertEquals(body.positions[body.indices[i]*3+k],kept.positions[kept.indices[i]*3+k],0f);
+    }
     @Test public void acceptsCoherentTallCompleteShape(){
         Sf3dMesh m=humanoid();SgMeshQuality.Report r=SgMeshQuality.check(viewer(m),m.indices,2f,()->{});
         assertTrue(r.triangles>256);assertEquals(1,r.components);assertTrue(r.mainAreaFraction>.99f);

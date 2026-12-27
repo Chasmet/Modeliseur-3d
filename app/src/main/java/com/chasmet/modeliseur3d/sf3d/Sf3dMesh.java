@@ -12,6 +12,26 @@ public final class Sf3dMesh {
     private static final int[][] TETS={{0,1,3,7},{0,3,2,7},{0,2,6,7},{0,6,4,7},{0,4,5,7},{0,5,1,7}};
     private static final float RADIUS=.87f, ISO=10;
     private Sf3dMesh(float[] p,int[] i){positions=p;indices=i;}
+    /** Remove complete, disconnected components only. Retained positions are exact. */
+    Sf3dMesh excluding(boolean[] drop,Runnable check){
+        if(drop==null)return this;
+        int[] ids=new int[indices.length],remap=new int[positions.length/3];
+        int used=0,n=0;
+        for(int i=0;i<indices.length;i+=3){
+            if((i&4095)==0)check.run();
+            if(drop[indices[i]])continue;
+            for(int j=i;j<i+3;j++){
+                int k=indices[j];
+                if(drop[k])throw new IllegalStateException("Fragment SG relié à la surface");
+                if(remap[k]==0)remap[k]=++n;
+                ids[used++]=remap[k]-1;
+            }
+        }
+        float[] p=new float[n*3];
+        for(int j=0;j<remap.length;j++)if(remap[j]!=0)
+            System.arraycopy(positions,3*j,p,3*(remap[j]-1),3);
+        return new Sf3dMesh(p,Arrays.copyOf(ids,used));
+    }
     public static void point(int i,int n,float[] p,int at){float s=2*RADIUS/(n-1);p[at]=-RADIUS+i%n*s;p[at+1]=-RADIUS+(i/n)%n*s;p[at+2]=-RADIUS+i/(n*n)*s;}
     public static Sf3dMesh extract(float[] density,float[] offsets,int n,Runnable check){
         if(n<16||n>160||density.length!=n*n*n||(offsets!=null&&offsets.length!=3*density.length))throw new IllegalArgumentException("Grille SF3D invalide");

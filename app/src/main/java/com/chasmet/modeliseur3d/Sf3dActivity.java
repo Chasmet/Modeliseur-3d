@@ -85,7 +85,7 @@ public final class Sf3dActivity extends AppCompatActivity {
         actions=ui.column();ui.pad(actions,14,8);actions.setBackgroundColor(SyncDesign.NAVY);generate=ui.action("Générer le GLB",SyncDesign.TEAL,SyncDesign.WHITE,()->{if(ready)generate();else installPack();});cancel=ui.action("Annuler le calcul",0xff36495c,SyncDesign.WHITE,this::cancel);actions.addView(generate);ui.add(actions,cancel,4);root.addView(actions);setContentView(root);
         bindPhotoTools();
     }
-    private static String sgQuality(int grid){return SgFlow.tokens(grid)+" jetons · "+SgFlow.steps(grid)+" étapes · "+grid+"³ · "+(grid<=48?"aperçu réduit":"calcul complet (lent)");}
+    private static String sgQuality(int grid){return SgFlow.tokens(grid)+" jetons · "+SgFlow.steps(grid)+" étapes · "+grid+"³ · "+(grid<=48?"aperçu":grid==64?"TripoSG optimisé":"calcul complet (lent)");}
     private Switch toggle(LinearLayout p,String label,boolean checked){Switch s=new Switch(this);s.setText(label);s.setTextSize(14);s.setTextColor(SyncDesign.INK);s.setChecked(checked);s.setMinHeight(ui.dp(48));s.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{SyncDesign.TEAL,0xff8c9aaa}));p.addView(s);return s;}
     private void photoTools(){
         LinearLayout pic=ui.card();
@@ -577,7 +577,7 @@ public final class Sf3dActivity extends AppCompatActivity {
             long start=now();
             long[] history=new long[Sf3dProgress.STAGES.length];
             android.content.SharedPreferences prefs=getSharedPreferences(key()+"_eta_v4",0);
-            String key=(sg?"sg-profile-v3-fast:":"")+n+":"+threads+":";
+            String key=(sg?"sg-v3-1024-10:":"")+n+":"+threads+":";
             for(int i=0;i<history.length;i++)history[i]=prefs.getLong(key+i,0);
             Sf3dProgress p=new Sf3dProgress(start,history,sg?Sf3dProgress.SG_STAGES:Sf3dProgress.STAGES);
             tracker=p;detailNote="";
