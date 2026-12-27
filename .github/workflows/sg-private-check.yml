@@ -15,7 +15,7 @@ jobs:
         sample: [1, 2, 3, 4, 5]
     env:
       MODELISEUR_MAVEN_MIRROR: 'true'
-      SG_QA_ROOT: ${{ runner.temp }}/sg-check
+      SG_QA_ROOT: ${{ github.workspace }}/build/sg-check
       SAMPLE: ${{ matrix.sample }}
       RETURN_PUBLIC: fd14d8319dfb2a119c8ba18d7f3953643a42208a42c34772febeb40a196b5718
     steps:
@@ -94,7 +94,7 @@ jobs:
         if: always() && steps.key.outcome == 'success'
         with:
           name: sg-check-${{ matrix.sample }}
-          path: ${{ runner.temp }}/sg-check/result.enc
+          path: ${{ github.workspace }}/build/sg-check/result.enc
           if-no-files-found: error
           retention-days: 7
       - name: Nettoyage des entrées temporaires
