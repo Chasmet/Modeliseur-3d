@@ -1,0 +1,100 @@
+name: TripoSG V3 · comparaison 6.38.2 et 6.38.3 sur cinq entrées privées
+on:
+  push:
+    branches: [qa/sg-speed-6383]
+    paths: ['tools/sg-speed/**', '.github/workflows/sg-speed.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5]
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      SG_QA_ROOT: ${{ github.workspace }}/build/sg-check
+      SAMPLE: ${{ matrix.sample }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Préparer une clé éphémère pour ce calcul
+        id: key
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/qa-python"
+          "$RUNNER_TEMP/qa-python/bin/pip" install --quiet PyNaCl==1.6.2
+          pub=$("$RUNNER_TEMP/qa-python/bin/python" tools/sg-speed/sealed.py start)
+          echo "pub=$pub" >> "$GITHUB_OUTPUT"
+          echo "$pub" > "$RUNNER_TEMP/public.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-${{ matrix.sample }}-${{ steps.key.outputs.pub }}
+          path: ${{ runner.temp }}/public.txt
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Charger et contrôler le pack mobile V3 publié
+        run: |
+          set -euo pipefail
+          mkdir -p "$SG_QA_ROOT/triposg-mobile-v3"
+          cd "$SG_QA_ROOT/triposg-mobile-v3"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/sg-mobile-v3"
+          curl -fsSL --retry 4 "$base/manifest.json" -o manifest.json
+          echo "bdf3ef712dd7ffff3a868c158ff5ab913cc5fc4f9661139cd6a10db8e24344ce  manifest.json" | sha256sum -c -
+          export base
+          jq -r '.files[].name' manifest.json | xargs -P 4 -n 1 bash -c 'curl -fsSL --retry 4 "$base/$0" -o "$0"'
+          jq -r '.files[] | .sha256 + "  " + .name' manifest.json | sha256sum -c -
+      - name: Vérifier les modèles annexes et le moteur de référence 6.38.2
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.2/Modeliseur-3D-6.38.2.apk" -o "$RUNNER_TEMP/app.apk"
+          echo "c683c39530fcdc1352936b895d1a32b0ba79206d8bd8941e0065d4bc0cfa168e  $RUNNER_TEMP/app.apk" | sha256sum -c -
+          unzip -o "$RUNNER_TEMP/app.apk" assets/models/isnet_anime_fp32.onnx assets/models/face_mesh_468.onnx -d app/src/main
+          echo "6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba  app/src/main/assets/models/isnet_anime_fp32.onnx" | sha256sum -c -
+          echo "900ddb0198ee7c17d018d1920d85ba886031fcb3521bf8327c2335dd5fd6be6b  app/src/main/assets/models/face_mesh_468.onnx" | sha256sum -c -
+          rm -- "$RUNNER_TEMP/app.apk"
+          ref=0dcf08d34ce045c67fa700c356f118f735c112a6
+          source=app/src/main/java/com/chasmet/modeliseur3d/sf3d/SgNativeEngine.java
+          curl -fsSL --retry 4 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$ref/$source" -o "$RUNNER_TEMP/original.java"
+          test "$(git hash-object "$RUNNER_TEMP/original.java")" = 708a90bef13cfeeb299c03d7f936543ea713886a
+          sed 's/SgNativeEngine/SgReferenceEngine/g' "$RUNNER_TEMP/original.java" > tools/android-smoke/SgReferenceEngine.java
+          cp tools/sg-speed/SgSpeedTest.java tools/android-smoke/
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:compileDebugUnitTestJavaWithJavac
+      - name: Réception de l’entrée chiffrée
+        env:
+          PUBLIC_ID: ${{ steps.key.outputs.pub }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for i in {1..100}; do
+            if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/qa-input/$PUBLIC_ID.bin?ref=$GITHUB_REF_NAME" > "$SG_QA_ROOT/transfer.bin" 2>/dev/null; then
+              "$RUNNER_TEMP/qa-python/bin/python" tools/sg-speed/sealed.py open
+              exit 0
+            fi
+            sleep 12
+          done
+          exit 1
+      - name: Comparer les deux premières étapes réelles avec reprise
+        run: |
+          set -euo pipefail
+          umask 077
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.SgSpeedTest
+          grep -q '^SG_PASS ' "$SG_QA_ROOT/metrics.txt"
+      - name: Afficher les mesures et supprimer les données temporaires
+        if: always()
+        run: |
+          set -euo pipefail
+          if test -f "$SG_QA_ROOT/metrics.txt"; then
+            grep -E '^SG_(START|STEP|COMPARE|PASS) ' "$SG_QA_ROOT/metrics.txt" || true
+          fi
+          rm -rf -- "$SG_QA_ROOT"
