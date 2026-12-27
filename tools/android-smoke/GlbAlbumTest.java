@@ -17,7 +17,13 @@ import static org.robolectric.Shadows.shadowOf;
 public class GlbAlbumTest {
     Application app;
     GlbAlbum store;
-    @Before public void init(){app=RuntimeEnvironment.getApplication();store=new GlbAlbum(app);}
+    @Before public void init(){app=RuntimeEnvironment.getApplication();store=new GlbAlbum(app);
+        com.chasmet.modeliseur3d.update.UpdateManager.prefs(app).edit().putBoolean("automatic",false).commit();
+        try { androidx.work.WorkManager.getInstance(app); }
+        catch(IllegalStateException e) {
+            androidx.work.WorkManager.initialize(app,new androidx.work.Configuration.Builder().build());
+        }
+    }
     byte[] fixture(boolean clip){
         String json="{\"asset\":{\"version\":\"2.0\"},\"meshes\":[{}]"+(clip?",\"animations\":[{\"name\":\"Marche\"}]":"")+"}";
         while(json.length()%4!=0)json+=" ";
