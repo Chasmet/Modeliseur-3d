@@ -20,7 +20,10 @@ public final class UpdateManager {
     private UpdateManager() {}
     public static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences("apk_updates",Context.MODE_PRIVATE); }
     public static boolean automatic(Context c) { return prefs(c).getBoolean("automatic",true); }
-    public static String pendingVersion(Context c) { return prefs(c).getString("pending",""); }
+    public static String pendingVersion(Context c) {
+        String version=prefs(c).getString("pending","");
+        return !version.isEmpty() && ReleaseInfo.newer(version,currentVersion(c)) ? version : "";
+    }
     public static String currentVersion(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName; }
         catch(PackageManager.NameNotFoundException e) { return "inconnue"; }
@@ -31,6 +34,22 @@ public final class UpdateManager {
         Constraints constraints=new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
         work.enqueueUniquePeriodicWork("modeliseur-apk-check",ExistingPeriodicWorkPolicy.KEEP,
                 new PeriodicWorkRequest.Builder(UpdateWorker.class,12,TimeUnit.HOURS).setConstraints(constraints).build());
+    }
+    public static void onForeground(Context context) {
+        Context app=context.getApplicationContext();
+        if(!automatic(app)) return;
+        executor.execute(() -> {
+            try { checkAutomatically(app,false); }
+            catch(Exception ignored) { /* check() persists the error for diagnostics. */ }
+        });
+    }
+    // The first WorkManager run can coincide with launching the app. Check
+    // freshness inside the same lock as check(), never on the main thread.
+    static synchronized void checkAutomatically(Context c, boolean worker) throws Exception {
+        if(!automatic(c)) return;
+        long checked=prefs(c).getLong("checked",0);
+        long attempted=worker?0:prefs(c).getLong("attempted",0);
+        if(ReleaseInfo.foregroundDue(System.currentTimeMillis(),checked,attempted)) check(c);
     }
     private static HttpURLConnection connection(URL url) throws IOException {
         if(!"https".equals(url.getProtocol()) || url.getUserInfo()!=null) throw new IOException("Lien HTTPS invalide.");
@@ -47,15 +66,20 @@ public final class UpdateManager {
     }
     public static synchronized ReleaseInfo check(Context c) throws Exception {
         com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.initialize(c);
+        long now=System.currentTimeMillis();
+        prefs(c).edit().putLong("attempted",now).putLong("homeCheckMs",now).apply();
         HttpURLConnection conn=connection(new URL(LATEST)); conn.setRequestProperty("Accept","application/vnd.github+json");
+        conn.setUseCaches(false);
+        conn.setRequestProperty("Cache-Control","no-cache");
+        conn.setConnectTimeout(12_000); conn.setReadTimeout(20_000);
         try {
             int code=conn.getResponseCode();
             if(code==404) throw new IOException("Aucune Release publique disponible. Impossible de confirmer que l’application est à jour.");
             if(code!=200) throw new IOException(code==403 || code==429 ? "Limite GitHub atteinte. Réessaye plus tard." : "Vérification indisponible (HTTP "+code+").");
             ReleaseInfo info=parse(new JSONObject(new String(body(conn.getInputStream(),1024*1024),StandardCharsets.UTF_8)),currentVersion(c));
-            prefs(c).edit().putString("pending",info==null?"":info.version).putLong("checked",System.currentTimeMillis()).apply();
             String state=info==null?"Application à jour":"Nouvelle version "+info.version;
-            prefs(c).edit().putString("check_status",state).apply();
+            prefs(c).edit().putString("pending",info==null?"":info.version)
+                    .putLong("checked",System.currentTimeMillis()).putString("check_status",state).apply();
             com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("OK","GitHub Releases : "+state);
             return info;
         } catch(Exception error){prefs(c).edit().putString("check_status",com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.sanitize(error.getMessage())).apply();com.chasmet.modeliseur3d.diagnostics.DiagnosticLog.record("ERREUR","Vérification GitHub Releases",error);throw error;} finally { conn.disconnect(); }
@@ -116,6 +140,8 @@ public final class UpdateManager {
         } finally {if(conn!=null)conn.disconnect();part.delete();}
     }
     public static File readyDownload(Context context) throws Exception {
+        // Avoid hashing an obsolete ~500 MB archive before every release check.
+        if(!ReleaseInfo.newer(prefs(context).getString("ready_version",""),currentVersion(context)))return null;
         File file=new File(new File(context.getCacheDir(),"updates"),"modeliseur-update.apk");
         long bytes=prefs(context).getLong("ready_bytes",0);
         String hash=prefs(context).getString("ready_sha256","");

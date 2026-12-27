@@ -93,6 +93,15 @@ public final class ExternalViewerGlbExporter {
             try{
                 org.json.JSONObject root=new org.json.JSONObject(json);
                 root.getJSONObject("asset").put("generator","Modéliseur 3D "+provenance.optString("appVersion","inconnue")+" Android");
+                if ("stable-fast-3d".equals(provenance.optString("engine"))) {
+                    org.json.JSONObject material=root.getJSONArray("materials").getJSONObject(0);
+                    material.remove("extensions");
+                    root.remove("extensionsUsed");
+                    material.put("name","Sync 3D Max · éclairage dynamique");
+                    // The atlas is opaque. Keep the existing non-metallic, matte defaults.
+                    material.put("alphaMode","OPAQUE");
+                    material.remove("alphaCutoff");
+                }
                 root.put("extras",provenance);json=root.toString();
             }catch(org.json.JSONException e){throw new IOException("Métadonnées GLB invalides.",e);}
         }
