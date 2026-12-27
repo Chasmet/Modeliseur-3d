@@ -13,7 +13,8 @@ public final class SgMeshQuality {
     public static final class Report {
         public final int vertices,triangles,components;
         public final float mainAreaFraction,mainSpan,frontAspect;
-        Report(int v,int t,int c,float a,float s,float aspect){vertices=v;triangles=t;components=c;mainAreaFraction=a;mainSpan=s;frontAspect=aspect;}
+        final boolean[] debris;
+        Report(int v,int t,int c,float a,float s,float aspect,boolean[] debris){this.debris=debris;vertices=v;triangles=t;components=c;mainAreaFraction=a;mainSpan=s;frontAspect=aspect;}
         public String summary(){return String.format(Locale.FRANCE,"%d triangles · %d volume(s) · principal %.0f %%",triangles,components,mainAreaFraction*100);}
     }
     private static int root(int[] p,int i){while(i!=p[i]){p[i]=p[p[i]];i=p[i];}return i;}
@@ -54,6 +55,20 @@ public final class SgMeshQuality {
             SgSilhouette.Report q=SgSilhouette.evaluate(v,faces,parent,main,area,mask,cancel);
             if(q.rejected())throw new Rejected("contour du sujet incomplet (couverture "+Math.round(100*q.recall)+" %).");
         }
-        return new Report(n,triangles,components,share,span,aspect);
+        // Only after the raw geometry passes. Never hide a disconnected body
+        // or delete joined details, even if a finger is a single triangle wide.
+        boolean[] debris=null;
+        if(sourceAspect>=1.45f&&components>1&&share>=.95f){
+            for(int i=0;i<n;i++)if(i!=main&&counts[i]>0&&area[i]<.005*area[main]){
+                int j=3*i;
+                float length=Math.max(high[j]-low[j],Math.max(high[j+1]-low[j+1],high[j+2]-low[j+2]));
+                if(length<.075f*span){
+                    if(debris==null)debris=new boolean[n];
+                    debris[i]=true;
+                }
+            }
+            if(debris!=null)for(int i=0;i<n;i++)debris[i]=debris[root(parent,i)];
+        }
+        return new Report(n,triangles,components,share,span,aspect,debris);
     }
 }

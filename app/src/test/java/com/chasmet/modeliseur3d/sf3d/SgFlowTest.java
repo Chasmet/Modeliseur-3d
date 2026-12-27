@@ -18,8 +18,8 @@ public class SgFlowTest {
         assertEquals(10f,x[0],.0001f);
     }
     @Test public void profilesAreNotAliasesForSf3d(){
-        assertEquals(1024,SgFlow.tokens(48));assertEquals(2048,SgFlow.tokens(64));assertEquals(2048,SgFlow.tokens(128));
-        assertEquals(24,SgFlow.steps(48));assertEquals(50,SgFlow.steps(64));assertEquals(50,SgFlow.steps(128));
+        assertEquals(1024,SgFlow.tokens(48));assertEquals(1024,SgFlow.tokens(64));assertEquals(2048,SgFlow.tokens(128));
+        assertEquals(10,SgFlow.steps(48));assertEquals(10,SgFlow.steps(64));assertEquals(50,SgFlow.steps(128));
     }
     @Test(expected=IllegalStateException.class) public void rejectsInvalidNetworkResult(){
         SgFlow.advance(new float[]{0},new float[]{Float.NaN},new float[]{0},0,12);

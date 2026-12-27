@@ -13,7 +13,7 @@ import java.util.concurrent.CancellationException;
 /** TripoSG, not SF3D: DINOv2 -> 21-block rectified flow -> VAE SDF -> GLB.
  * Sessions are loaded sequentially to bound the native memory peak. */
 public final class SgNativeEngine {
-    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=256;
+    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=768;
     private static final float BOUND=1.005f;
     private final SgPack pack;private final Sf3dNativeEngine.Options options;private final Sf3dNativeEngine.Progress progress;
     private OrtEnvironment env;private OrtSession.RunOptions active;private volatile boolean cancelled;
@@ -196,13 +196,15 @@ public final class SgNativeEngine {
         xyz[at]=-BOUND+((index/side)%side)*s;xyz[at+1]=-BOUND+(index/(side*side))*s;xyz[at+2]=-BOUND+(index%side)*s;
     }
     private float[] evaluate(OrtSession model,OnnxTensor kv,int side,boolean[] mask,Sf3dDetailField coarse,int completed,int total,float sign)throws Exception{
-        int count=side*side*side;float[] values=new float[count],xyz=new float[QUERY*3];int[] targets=new int[QUERY];int k=0;Sf3dDetailField target=coarse==null?null:new Sf3dDetailField(side,false);
+        // Keep the maximum attention matrix bounded even on the reference profile.
+        int batch=options.grid==64?QUERY:256;
+        int count=side*side*side;float[] values=new float[count],xyz=new float[batch*3];int[] targets=new int[batch];int k=0;Sf3dDetailField target=coarse==null?null:new Sf3dDetailField(side,false);
         for(int i=0;i<count;i++){
             if((i&4095)==0)check();
             if(target!=null&&!target.exact(i,coarse,mask)){
                 target.interpolate(i,coarse);values[i]=target.density[i];
             }else{targets[k]=i;points(i,side,xyz,k*3);k++;}
-            if(k==QUERY||(i==count-1&&k>0)){
+            if(k==batch||(i==count-1&&k>0)){
                 float[] d=query(model,kv,xyz,k);
                 for(int j=0;j<k;j++)values[targets[j]]=sign==0?d[j]:10+sign*d[j];
                 k=0;
@@ -268,7 +270,7 @@ public final class SgNativeEngine {
         if(saved==null||saved.completed!=steps)cond=encode(inference,subject);
         else progress.phase("Calcul SG déjà terminé · réutilisation");
         progress.units(1,1);
-        int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;
+        int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;float refinement=0;
         for(int attempt=saved==null?0:saved.attempt;attempt<2;attempt++){
             seed=42+attempt;
             if(attempt>0&&saved==null)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
@@ -306,10 +308,9 @@ public final class SgNativeEngine {
                     if(ex.getMessage()!=null&&ex.getMessage().startsWith("Aucun volume SF3D"))throw new SgMeshQuality.Rejected("aucune surface détectée.");
                     throw ex;
                 }
-                // Validate in final GLB axes, before face operations or texture projection.
-                float[] pos=mesh.positions.clone();
-                for(int i=0;i<pos.length;i+=3){float a=pos[i];pos[i]=pos[i+1];pos[i+1]=pos[i+2];pos[i+2]=a;}
-                report=SgMeshQuality.check(pos,mesh.indices,subject.aspect(),mask,this::check);
+                SgSurface.Result surface=SgSurface.choose(mesh,f,subject.aspect(),mask,this::check);
+                mesh=surface.mesh;report=surface.report;refinement=surface.amount;
+                progress.note("Surface SG · correction "+refinement+" · score "+surface.score);
                 if(computed){check();fields.save(f);}
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
@@ -329,12 +330,12 @@ public final class SgNativeEngine {
         progress.units(1,1);
         progress.begin(11);progress.phase(harmonize?"Texture de face et estimation des teintes cachées":"Texture de face · dos neutre");
         // TripoSG is a geometry model, not a neural texture generator. Never claim hidden colors are learned.
-        TripoQualityOptions tex=new TripoQualityOptions(grid<=32?512:grid<=64?768:1024,options.photo,options.fine,false,false);
+        TripoQualityOptions tex=new TripoQualityOptions(grid<=32?512:grid<=48?768:1024,options.photo,options.fine,false,false);
         OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(viewer(mesh),(a,b,c)->0xffa4a4a4,photo,tex,region,harmonize);
         boolean estimated=baked.method.contains("teintes cachées estimées");
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("referenceProfile",tokens==2048&&steps==50);
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50);
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}

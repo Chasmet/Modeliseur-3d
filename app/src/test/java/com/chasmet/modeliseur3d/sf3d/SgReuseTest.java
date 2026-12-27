@@ -14,20 +14,20 @@ public class SgReuseTest {
     @Before public void init()throws IOException{dir=Files.createTempDirectory("sg-fast").toFile();}
     @After public void cleanup(){SgCheckpoint.clear(dir);assertTrue(dir.delete());}
     @Test public void onlyShareCompatibleFinalFlow(){
-        float[] x=new float[2048*64];x[1234]=1.75f;
-        for(int grid:new int[]{64,128}){
-            SgCheckpoint point=checkpoint(grid),other=checkpoint(grid==64?128:64);
-            assertTrue(point.save(0,49,x));
+        float[] x=new float[1024*64];x[1234]=1.75f;
+        for(int grid:new int[]{48,64}){
+            SgCheckpoint point=checkpoint(grid),other=checkpoint(grid==64?48:64);
+            assertTrue(point.save(0,9,x));
             assertNull(other.completedSibling());
-            assertTrue(point.save(1,50,x));
+            assertTrue(point.save(1,10,x));
             assertNull(other.completedSibling());
-            assertTrue(point.save(0,50,x));
+            assertTrue(point.save(0,10,x));
             assertNull(other.read());
             assertArrayEquals(x,other.completedSibling().latent,0f);
-            assertNull(checkpoint(48).completedSibling());
+            assertNull(checkpoint(128).completedSibling());
             int[] changed=pixels.clone();changed[0]^=1;
-            assertNull(new SgCheckpoint(dir,changed,2,2,grid==64?128:64,"pack-v3").completedSibling());
-            assertNull(new SgCheckpoint(dir,pixels,2,2,grid==64?128:64,"new-pack").completedSibling());
+            assertNull(new SgCheckpoint(dir,changed,2,2,grid==64?48:64,"pack-v3").completedSibling());
+            assertNull(new SgCheckpoint(dir,pixels,2,2,grid==64?48:64,"new-pack").completedSibling());
         }
     }
     @Test public void cachedFieldExactAndDisposable()throws IOException{
