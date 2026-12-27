@@ -577,9 +577,9 @@ public final class Sf3dActivity extends AppCompatActivity {
             long start=now();
             long[] history=new long[Sf3dProgress.STAGES.length];
             android.content.SharedPreferences prefs=getSharedPreferences(key()+"_eta_v4",0);
-            String key=(sg?"sg-v3-1024-10:":"")+n+":"+threads+":";
+            String key=(sg?"sg-v3-6385:":"")+n+":"+threads+":";
             for(int i=0;i<history.length;i++)history[i]=prefs.getLong(key+i,0);
-            Sf3dProgress p=new Sf3dProgress(start,history,sg?Sf3dProgress.SG_STAGES:Sf3dProgress.STAGES);
+            Sf3dProgress p=new Sf3dProgress(start,history,sg?Sf3dProgress.SG_STAGES:Sf3dProgress.STAGES,n);
             tracker=p;detailNote="";
             // Battery saver and moderate thermal status must never cancel a user-requested Max job.
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);

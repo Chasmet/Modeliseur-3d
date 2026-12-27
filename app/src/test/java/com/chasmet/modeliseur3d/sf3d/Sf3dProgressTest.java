@@ -51,4 +51,20 @@ public class Sf3dProgressTest {
             assertEquals(100,retry.percent());assertNull(retry.successfulDurations());
         }
     }
+
+    @Test public void sgWeightsReflectRealPassesAndFinishAtCommit(){
+        for(int grid:new int[]{48,64,128}){
+            Sf3dProgress p=new Sf3dProgress(0,new long[13],Sf3dProgress.SG_STAGES,grid);
+            p.begin(3,10);assertEquals(8,p.percent());
+            int n=SgFlow.steps(grid);
+            for(int q=1;q<=4;q++){
+                p.begin(3+q,10+q);
+                int done=SgFlow.units(0,(q*n+3)/4,n),total=SgFlow.units(0,n,n);
+                assertEquals(8+Math.round(80f*done/total),p.percent());
+            }
+            assertEquals(88,p.percent());
+            p.begin(12,100);assertEquals(99,p.percent());
+            p.committed(200);assertEquals(100,p.percent());
+        }
+    }
 }

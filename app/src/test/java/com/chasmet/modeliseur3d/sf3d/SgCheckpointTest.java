@@ -50,7 +50,7 @@ public class SgCheckpointTest {
         }
     }
     @Test public void progressAfterEveryPossibleRestart(){
-        for(int steps:new int[]{10,24,50})for(int first=0;first<=steps;first++){
+        for(int steps:new int[]{SgFlow.steps(64),24,50})for(int first=0;first<=steps;first++){
             Sf3dProgress p=new Sf3dProgress(0,new long[13],Sf3dProgress.SG_STAGES);
             long now=0;
             for(int i=1;i<=2;i++){p.begin(i,++now);p.units(1,1,++now);}
@@ -59,8 +59,8 @@ public class SgCheckpointTest {
             for(int step=first;step<steps;step++){
                 int q=step*4/steps,a=(q*steps+3)/4,b=((q+1)*steps+3)/4;
                 if(q!=previous){p.begin(3+q,++now);previous=q;}
-                for(int n=1;n<=43;n++){
-                    p.units(43*(step-a)+n,43*(b-a),++now);
+                for(int n=1;n<=SgFlow.units(step,step+1,steps);n++){
+                    p.units(SgFlow.units(a,step,steps)+n,SgFlow.units(a,b,steps),++now);
                     assertTrue(p.percent()>=percent);
                     percent=p.percent();
                 }
