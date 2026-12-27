@@ -1,0 +1,72 @@
+name: Publier le pack indépendant TripoSG v3 vérifié
+on:
+  push:
+    branches: [agent/trellis-third-tab-auto-update]
+    paths: ['tools/sg-approved/v3.json']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: sg-v3-pack
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exiger des rapports réussis sur le même lot de graphes
+        run: |
+          set -euo pipefail
+          jq -e '.tests|length>=2' tools/sg-approved/v3.json
+          while read -r run sha; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" '.conclusion=="success" and .head_sha==$sha'
+          done < <(jq -r '.tests[]|[.id,.sha]|@tsv' tools/sg-approved/v3.json)
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/sg-release-check
+          key: sg-fp16-constants-v1-2c1c516
+          fail-on-cache-miss: true
+      - name: Vérifier les 26 graphes, la licence et le manifeste qualifié
+        run: |
+          python - <<'PY'
+          import json, pathlib, hashlib
+          p=pathlib.Path("build/sg-release-check")
+          c=p/"candidate.json"
+          assert hashlib.sha256(c.read_bytes()).hexdigest()=="0f1b723265157689779114a813cc5299160a17a3944ad4542d85a77f130c41c6"
+          m=json.loads(c.read_bytes())
+          assert m["validation"]=="unqualified" and m["format"]=="sync-triposg-mobile-v3"
+          assert len(m["files"])==27 and len(list(p.glob("*.onnx")))==26 and (p/"LICENSE.txt").is_file()
+          assert set(x.name for x in p.iterdir())=={"candidate.json"}|{x["name"] for x in m["files"]}
+          for row in m["files"]:
+              f=p/row["name"]
+              assert f.parent==p and f.stat().st_size==row["bytes"] and not f.is_symlink()
+              with f.open("rb") as h:
+                  assert hashlib.file_digest(h,"sha256").hexdigest()==row["sha256"]
+          m["validation"]="end_to_end_cpu"
+          payload=json.dumps(m,indent=2).encode()
+          assert hashlib.sha256(payload).hexdigest()=="bdf3ef712dd7ffff3a868c158ff5ab913cc5fc4f9661139cd6a10db8e24344ce"
+          (p/"manifest.json").write_bytes(payload)
+          c.unlink()
+          PY
+      - name: Publier exclusivement le pack de modèles et vérifier les téléchargements publics
+        run: |
+          set -euo pipefail
+          if gh release view sg-mobile-v3 >/dev/null 2>&1; then
+            echo "Pack existant. Remplacement interdit."
+            exit 1
+          fi
+          gh release create sg-mobile-v3 --draft --prerelease --latest=false --target "$GITHUB_SHA" --title 'Sync SG Max · pack de calcul v3' --notes 'Pack local TripoSG de 5,02 Go pour Sync 3D 6.38.2. Calcul sur CPU vérifié hors téléphone. Géométrie seule, texture projetée par l’application. Installation depuis Sync SG Max.' build/sg-release-check/*
+          gh release edit sg-mobile-v3 --draft=false --prerelease --latest=false
+          ROOT="https://github.com/$GITHUB_REPOSITORY/releases/download/sg-mobile-v3"
+          cd build/sg-release-check
+          for asset in *; do
+            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 -o ../public-check "$ROOT/$asset"
+            cmp "$asset" ../public-check
+            rm ../public-check
+            echo "PUBLIC OK $asset"
+          done
