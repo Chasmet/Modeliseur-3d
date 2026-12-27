@@ -27,6 +27,8 @@ public final class StudioHubActivity extends AppCompatActivity {
                 startActivity(new Intent(this, AnimationStudioActivity.class)));
         findViewById(R.id.hubManga).setOnClickListener(v ->
                 startActivity(new Intent(this, com.chasmet.modeliseur3d.manga.MangaActivity.class)));
+        findViewById(R.id.hubAlbum).setOnClickListener(v ->
+                startActivity(new Intent(this, GlbAlbumActivity.class)));
         findViewById(R.id.hubCompress).setOnClickListener(v ->
                 startActivity(new Intent(this, CompressionActivity.class)));
         findViewById(R.id.hubSettings).setOnClickListener(v ->

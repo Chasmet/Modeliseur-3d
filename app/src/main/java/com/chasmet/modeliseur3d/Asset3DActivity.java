@@ -188,6 +188,7 @@ public final class Asset3DActivity extends AppCompatActivity
                             }
                         })
                 );
+                GlbAlbum.retain(this,file,item.getName());
                 runOnUiThread(() -> {
                     String verb = item.isGenerated() ? "généré" : "téléchargé";
                     setBusy(false, item.getName() + " " + verb + " : "

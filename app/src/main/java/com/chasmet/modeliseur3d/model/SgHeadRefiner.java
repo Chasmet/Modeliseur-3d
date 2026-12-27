@@ -102,7 +102,7 @@ public final class SgHeadRefiner {
             ids=next;p=q;
         }
         check.run();
-        if(!TripoHeadShape.apply(head,p,ids,strength,true))return source;
+        if(!TripoHeadShape.apply(head,p,ids,strength,true,1.9f))return source;
         float[] normals=OfflineMeshFinisher.normals(p,ids);
         int[] offsets=new int[p.length/3+1],incident=new int[ids.length];
         for(int i:ids)offsets[i+1]++;

@@ -159,6 +159,10 @@ try {
         pause.textContent='Pause';
         requestFrame();
       };
+      if(new URLSearchParams(location.search).get('play')==='1'){
+        select.value='0';
+        select.onchange();
+      }
       mixer.addEventListener('finished',()=>{pause.textContent='Rejouer';});
       pause.onclick=()=>{
         if(!action)return;

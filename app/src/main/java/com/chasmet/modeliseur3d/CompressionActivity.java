@@ -295,6 +295,7 @@ public final class CompressionActivity extends AppCompatActivity {
                 readback=readSavedDocument(target,name);
                 failure="La taille ou le SHA-256 du fichier relu diffère. Export non validé ; original conservé.";
                 if(!expected.matches(readback.fingerprint))throw new IOException("La copie relue diffère.");
+                GlbAlbum.retain(this,f,"Compression · "+name);
                 Source verified=readback;readback=null;
                 runOnUiThread(()->{
                     if(closed){discard(verified.file);return;}

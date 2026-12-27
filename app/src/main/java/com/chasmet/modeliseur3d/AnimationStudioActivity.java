@@ -630,6 +630,8 @@ public final class AnimationStudioActivity extends AppCompatActivity {
                         StudioDocument.verifySaved(file, copy);
                     }
                 }
+                if(!scene && format!=Kind.GODOT)
+                    GlbAlbum.retain(this,file,format==Kind.GAME?"Scène animée":"Sync Motion · "+documentName(target));
                 ok = true;
             } catch (IOException | RuntimeException e) { ok = false; }
             finally { discard(file); }
@@ -717,4 +719,3 @@ public final class AnimationStudioActivity extends AppCompatActivity {
         super.onDestroy();
     }
 }
-

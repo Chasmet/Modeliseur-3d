@@ -93,7 +93,7 @@ public final class CloudModelViewerActivity extends AppCompatActivity {
                 return forbidden();
             }
         });
-        view.loadUrl("https://" + HOST + "/viewer/index.html?id=" + modelId);
+        view.loadUrl("https://" + HOST + "/viewer/index.html?id=" + modelId + (getIntent().getBooleanExtra("autoplay",false) ? "&play=1" : ""));
     }
 
     private static WebResourceResponse forbidden() {
