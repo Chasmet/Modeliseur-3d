@@ -11,9 +11,9 @@ import java.util.*;
 import java.util.concurrent.CancellationException;
 
 /** TripoSG, not SF3D: DINOv2 -> 21-block rectified flow -> VAE SDF -> GLB.
- * Sessions are loaded sequentially to bound the native memory peak. */
+ * At most one extra graph may be prepared, within an explicit RAM budget. */
 public final class SgNativeEngine {
-    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=768;
+    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=1024;
     private static final float BOUND=1.005f;
     private final SgPack pack;private final Sf3dNativeEngine.Options options;private final Sf3dNativeEngine.Progress progress;
     private OrtEnvironment env;private OrtSession.RunOptions active;private volatile boolean cancelled;
@@ -32,7 +32,12 @@ public final class SgNativeEngine {
     public synchronized void cancel(){cancelled=true;if(active!=null)try{active.setTerminate(true);}catch(OrtException ignored){}}
     private void check(){if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();progress.check();}
     private OrtSession session(String name)throws Exception{
-        check();try(OrtSession.SessionOptions o=new OrtSession.SessionOptions()){
+        check();return openSession(name);
+    }
+    private OrtSession openSession(String name)throws Exception{
+        if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();
+        try(OrtSession.SessionOptions o=new OrtSession.SessionOptions()){
+            o.addConfigEntry("session.intra_op.allow_spinning","0");
             o.setIntraOpNumThreads(options.threads);o.setInterOpNumThreads(1);o.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL);
             o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT);o.setMemoryPatternOptimization(false);o.setCPUArenaAllocator(false);
             return env.createSession(pack.graph(name).getAbsolutePath(),o);
@@ -123,19 +128,21 @@ public final class SgNativeEngine {
     }
     /** Both streams traverse identical blocks. A paired pass shares each loaded
      * graph, not its activations. On low-memory devices keep only one stack. */
-    private void pass(float[] x,OnnxTensor[] conditions,float[][] predictions,int first,int end,
+    private void pass(SgBlockPipeline<OrtSession> blocks,float[] x,OnnxTensor[] conditions,float[][] predictions,int first,int end,
                       int n,int step,int steps,int base,int total)throws Exception{
         int count=(n+1)*WIDTH;
         String phase="Diffusion SG · "+(step+1)+"/"+steps+" · ";
         try(Stream a=new Stream(conditions[first]);Stream b=end-first==2?new Stream(conditions[1]):null){
             OrtSession.Result common=start(x,n,SgFlow.sigma(step,steps)*1000);
             try{
-                int unit=base+first*21;
+                int unit=base;
                 for(int i=0;i<21;i++){
                     check();
                     String block=" · bloc "+(i+1)+"/21";
                     progress.phase(phase+(first==0?"sans photo":"avec photo")+block);
-                    try(OrtSession m=session(String.format(Locale.ROOT,"dit_%02d.onnx",i))){
+                    try(OrtSession m=blocks.take(i)){
+                        check();
+                        blocks.prepare(i+1);
                         OnnxTensor initial=i==0?output(common,count):null;
                         a.advance(m,initial,i,count);
                         progress.units(++unit,total);
@@ -162,6 +169,15 @@ public final class SgNativeEngine {
         am.getMemoryInfo(info);
         return SgMemory.canPair(n,info.availMem,info.threshold,info.lowMemory);
     }
+    private boolean preload(Context ctx,int n){
+        if(n!=1024||options.threads<3)return false;
+        if(forcePair)return true;
+        ActivityManager manager=(ActivityManager)ctx.getSystemService(Context.ACTIVITY_SERVICE);
+        if(manager==null||manager.isLowRamDevice())return false;
+        ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(info);
+        return SgMemory.canPreload(n,info.availMem,info.threshold,info.lowMemory);
+    }
     private void diffusion(Context ctx,float[] x,float[] cond,int n,int steps,int first,int attempt,SgCheckpoint resume)throws Exception{
         int prev=-1;
         try(OnnxTensor zero=tensor(new float[COND],1,257,1024);OnnxTensor image=tensor(cond,1,257,1024)){
@@ -169,17 +185,24 @@ public final class SgNativeEngine {
             for(int step=first;step<steps;step++){
                 check();int q=step*4/steps,a=(q*steps+3)/4,b=((q+1)*steps+3)/4;
                 if(q!=prev){progress.begin(3+q);prev=q;}
-                int base=43*(step-a),total=43*(b-a);
+                int base=SgFlow.units(a,step,steps),total=SgFlow.units(a,b,steps);
                 float[][] predictions=new float[2][];
-                if(paired(ctx,n))pass(x,conditions,predictions,0,2,n,step,steps,base,total);
-                else{
-                    pass(x,conditions,predictions,0,1,n,step,steps,base,total);
-                    pass(x,conditions,predictions,1,2,n,step,steps,base,total);
+                boolean guide=SgFlow.guided(step,steps);
+                try(SgBlockPipeline<OrtSession> blocks=new SgBlockPipeline<>(
+                        i->openSession(String.format(Locale.ROOT,"dit_%02d.onnx",i)),preload(ctx,n))){
+                    if(!guide){
+                        pass(blocks,x,conditions,predictions,1,2,n,step,steps,base,total);
+                        predictions[0]=predictions[1];
+                    }else if(paired(ctx,n))pass(blocks,x,conditions,predictions,0,2,n,step,steps,base,total);
+                    else{
+                        pass(blocks,x,conditions,predictions,0,1,n,step,steps,base,total);
+                        pass(blocks,x,conditions,predictions,1,2,n,step,steps,base+21,total);
+                    }
                 }
                 check();
                 SgFlow.advance(x,predictions[0],predictions[1],step,steps);
                 if(!resume.save(attempt,step+1,x))progress.note("Point de reprise indisponible · calcul poursuivi");
-                progress.units(base+43,total);
+                progress.units(base+(guide?43:22),total);
             }
         }
     }
@@ -231,8 +254,8 @@ public final class SgNativeEngine {
         return out;
     }
     private Sf3dDetailField field(float[] features,int tokens,int grid)throws Exception{
-        // Dense 48/64 base: avoid missing arms, fingers and other thin structures in a 32³ field.
-        int side=Math.min(grid,64),total=side*side*side+(grid>side?grid*grid*grid:0);
+        // Query every near-surface cell plus its halo at full resolution.
+        int side=grid==64?40:Math.min(grid,64),total=side*side*side+(grid>side?grid*grid*grid:0);
         Sf3dDetailField coarse=new Sf3dDetailField(side,false);
         try(OrtSession m=session("vae_query.onnx");OnnxTensor kv=tensor(features,1,tokens,1024)){
             float[] raw=evaluate(m,kv,side,null,null,0,total,0);float sign=orientation(raw,side);
@@ -335,7 +358,7 @@ public final class SgNativeEngine {
         boolean estimated=baked.method.contains("teintes cachées estimées");
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50);
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50);
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}
