@@ -26,10 +26,28 @@ public class SgMaxWorkshopTest {
             assertEquals(1000,ReflectionHelpers.<ProgressBar>getField(screen,"bar").getMax());
             for(String field:new String[]{"inspect","autoFace","selectFace","ai","boost","face"})
                 assertEquals(android.view.View.VISIBLE,ReflectionHelpers.<android.view.View>getField(screen,field).getVisibility());
+            Switch tint=ReflectionHelpers.getField(screen,"harmonize");
+            assertNotNull(tint);
+            assertTrue(tint.isChecked());
+            tint.setChecked(false);
+            assertFalse(screen.getSharedPreferences("triposg",0).getBoolean("harmonize",true));
+            tint.setChecked(true);
             RadioGroup quality=ReflectionHelpers.getField(screen,"quality");
-            quality.check(R.id.sf3d_quality_detailed);
-            assertEquals(Integer.valueOf(96),ReflectionHelpers.<Integer>getField(screen,"grid"));
-            assertTrue(ReflectionHelpers.<TextView>getField(screen,"qualityLabel").getText().toString().contains("2048"));
+            assertEquals(R.id.sf3d_quality_balanced,quality.getCheckedRadioButtonId());
+            int[][] profiles={{R.id.sf3d_quality_balanced,64,2048,50},
+                {R.id.sf3d_quality_preview,48,1024,24},
+                {R.id.sf3d_quality_detailed,128,2048,50},
+                {R.id.sf3d_quality_balanced,64,2048,50}};
+            for(int[] profile:profiles){
+                quality.check(profile[0]);
+                assertEquals(Integer.valueOf(profile[1]),ReflectionHelpers.<Integer>getField(screen,"grid"));
+                String label=ReflectionHelpers.<TextView>getField(screen,"qualityLabel").getText().toString();
+                assertTrue(label,label.contains(profile[1]+"³"));
+                assertTrue(label,label.contains(profile[2]+" jetons"));
+                assertTrue(label,label.contains(profile[3]+" étapes"));
+                assertEquals(profile[2],SgFlow.tokens(profile[1]));
+                assertEquals(profile[3],SgFlow.steps(profile[1]));
+            }
         }
     }
 }

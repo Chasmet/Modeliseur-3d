@@ -16,7 +16,12 @@ public final class SgNativeEngine {
     private static final float BOUND=1.005f;
     private final SgPack pack;private final Sf3dNativeEngine.Options options;private final Sf3dNativeEngine.Progress progress;
     private OrtEnvironment env;private OrtSession.RunOptions active;private volatile boolean cancelled;
-    public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress){this.pack=pack;this.options=options;this.progress=progress;}
+    private final boolean harmonize;
+    public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress){
+        this(pack,options,progress,true);
+    }
+    public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress,boolean harmonize){
+        this.harmonize=harmonize;this.pack=pack;this.options=options;this.progress=progress;}
     public synchronized void cancel(){cancelled=true;if(active!=null)try{active.setTerminate(true);}catch(OrtException ignored){}}
     private void check(){if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();progress.check();}
     private OrtSession session(String name)throws Exception{
@@ -41,9 +46,9 @@ public final class SgNativeEngine {
             }finally{synchronized(this){active=null;}}
         }catch(OrtException e){check();throw e;}
     }
-    private static SgInput.Bounds bounds(Bitmap source){
+    private static int[] argb(Bitmap source){
         int w=source.getWidth(),h=source.getHeight();int[] argb=new int[w*h];
-        source.getPixels(argb,0,w,0,0,w,h);return SgInput.bounds(argb,w,h);
+        source.getPixels(argb,0,w,0,0,w,h);return argb;
     }
     private static float[] pixels(Bitmap source,SgInput.Bounds b)throws IOException{
         // Official DINOv2 registration: square with 10% margin, white, 256 -> center 224.
@@ -78,7 +83,7 @@ public final class SgNativeEngine {
     /** Execute each CFG branch separately for the complete 2048-token profile.
      * This preserves FP32 skip activations while halving their simultaneous Java heap use.
      * Graph sessions remain sequential; no FP16 skip approximation or silent token reduction. */
-    private float[] branch(float[] x,float[] condition,int n,int step,int steps,String label)throws Exception{
+    private float[] branch(float[] x,float[] condition,int n,int step,int steps,String label,int base,int total)throws Exception{
         float[] h=start(x,n,SgFlow.sigma(step,steps)*1000);
         ArrayDeque<float[]> skips=new ArrayDeque<>();
         for(int i=0;i<21;i++){
@@ -87,18 +92,22 @@ public final class SgNativeEngine {
                 h=block(m,h,condition,i>10?skips.pop():null,n);
             }
             if(i<10)skips.push(h);
+            progress.units(base+i+1,total);
         }
         try(OrtSession m=session("dit_out.onnx")){return finish(m,h,n);}
     }
-    private void diffusion(float[] x,float[] cond,float[] zero,int n,int steps)throws Exception{
+    private void diffusion(float[] x,float[] cond,float[] zero,int n,int steps,int first,int attempt,SgCheckpoint resume)throws Exception{
         int prev=-1;
-        for(int step=0;step<steps;step++){
+        for(int step=first;step<steps;step++){
             check();int q=step*4/steps,a=(q*steps+3)/4,b=((q+1)*steps+3)/4;
             if(q!=prev){progress.begin(3+q);prev=q;}
-            float[] u=branch(x,zero,n,step,steps,"sans photo");
-            float[] v=branch(x,cond,n,step,steps,"avec photo");
+            // Count the two sets of 21 completed blocks and the final flow update.
+            int base=43*(step-a),total=43*(b-a);
+            float[] u=branch(x,zero,n,step,steps,"sans photo",base,total);
+            float[] v=branch(x,cond,n,step,steps,"avec photo",base+21,total);
             SgFlow.advance(x,u,v,step,steps);
-            progress.units(step-a+1,b-a);
+            if(!resume.save(attempt,step+1,x))progress.note("Point de reprise indisponible · calcul poursuivi");
+            progress.units(base+43,total);
         }
     }
     private float[] vae(float[] x,int n)throws Exception{
@@ -169,13 +178,34 @@ public final class SgNativeEngine {
         int requested=options.grid,grid=requested,tokens=SgFlow.tokens(grid),steps=SgFlow.steps(grid);
         Runtime rt=Runtime.getRuntime();long free=rt.maxMemory()-(rt.totalMemory()-rt.freeMemory());
         if(tokens==2048&&free<240L*1024*1024)throw new IOException("TripoSG complet : mémoire Java insuffisante. Ferme les autres applications ou utilise Aperçu.");
-        progress.begin(1);progress.phase("Encodeur DINOv2 · sujet entier");SgInput.Bounds subject=bounds(inference);float[] cond=encode(inference,subject);progress.units(1,1);
+        progress.begin(1);progress.phase("Encodeur DINOv2 · sujet entier");
+        SgInput.Bounds subject;
+        SgSilhouette.Mask mask;
+        SgCheckpoint checkpoint;
+        {
+            int w=inference.getWidth(),h=inference.getHeight();
+            int[] colors=argb(inference);
+            subject=SgInput.bounds(colors,w,h);
+            checkpoint=new SgCheckpoint(ctx.getCacheDir(),colors,w,h,requested,SgPack.QUALIFIED_DIGEST);
+            mask=SgSilhouette.prepare(colors,w,h,subject);
+        }
+        float[] cond=encode(inference,subject);progress.units(1,1);
         int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;
-        for(int attempt=0;attempt<2;attempt++){
+        SgCheckpoint.State saved=checkpoint.read();
+        for(int attempt=saved==null?0:saved.attempt;attempt<2;attempt++){
             seed=42+attempt;
-            if(attempt>0)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
-            progress.begin(2);float[] x=new float[tokens*C];Random rng=new Random(seed);for(int i=0;i<x.length;i++)x[i]=(float)rng.nextGaussian();progress.units(1,1);
-            diffusion(x,cond,new float[COND],tokens,steps);
+            if(attempt>0&&saved==null)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
+            progress.begin(2);
+            int first=0;float[] x;
+            if(saved!=null){
+                first=saved.completed;x=saved.latent;saved=null;
+                progress.resumed();progress.note("Reprise SG après "+first+"/"+steps+" étapes");
+            }else{
+                x=new float[tokens*C];Random rng=new Random(seed);
+                for(int i=0;i<x.length;i++)x[i]=(float)rng.nextGaussian();
+            }
+            progress.units(1,1);
+            diffusion(x,cond,new float[COND],tokens,steps,first,attempt,checkpoint);
             progress.begin(7);progress.phase("Décodeur VAE SG · préparation des formes");float[] features=vae(x,tokens);progress.units(1,1);
             progress.begin(8);progress.phase("Évaluation du véritable champ SDF TripoSG");Sf3dDetailField f=field(features,tokens,grid);
             progress.begin(9);progress.phase("Extraction et contrôle du maillage");
@@ -188,9 +218,10 @@ public final class SgNativeEngine {
                 // Validate in final GLB axes, before face operations or texture projection.
                 float[] pos=mesh.positions.clone();
                 for(int i=0;i<pos.length;i+=3){float a=pos[i];pos[i]=pos[i+1];pos[i+1]=pos[i+2];pos[i+2]=a;}
-                report=SgMeshQuality.check(pos,mesh.indices,subject.aspect(),this::check);
+                report=SgMeshQuality.check(pos,mesh.indices,subject.aspect(),mask,this::check);
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
+                SgCheckpoint.clear(ctx.getCacheDir());
                 mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
             }
         }
@@ -204,13 +235,14 @@ public final class SgNativeEngine {
             progress.note(applied?"Relief du visage appliqué · 468 repères":"Relief facial non confirmé.");
         }
         progress.units(1,1);
-        progress.begin(11);progress.phase("UV et projection de la photo · dos couleur neutre");
+        progress.begin(11);progress.phase(harmonize?"Texture de face et estimation des teintes cachées":"Texture de face · dos neutre");
         // TripoSG is a geometry model, not a neural texture generator. Never claim hidden colors are learned.
         TripoQualityOptions tex=new TripoQualityOptions(grid<=32?512:grid<=64?768:1024,options.photo,options.fine,false,false);
-        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(viewer(mesh),(a,b,c)->0xffa4a4a4,photo,tex,region);
+        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(viewer(mesh),(a,b,c)->0xffa4a4a4,photo,tex,region,harmonize);
+        boolean estimated=baked.method.contains("teintes cachées estimées");
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("modelRevision",SgPack.REVISION).put("appearance","visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("referenceProfile",tokens==2048&&steps==50);
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("referenceProfile",tokens==2048&&steps==50);
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}

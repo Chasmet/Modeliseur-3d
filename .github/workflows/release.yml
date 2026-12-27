@@ -274,6 +274,10 @@ jobs:
           VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
           CODE=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
           grep -F "package: name='com.chasmet.modeliseur3d' versionCode='$CODE' versionName='$VERSION'" "$RUNNER_TEMP/modeliseur-badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/modeliseur-badging.txt"; then
+            echo "APK de diffusion débogable" >&2
+            exit 1
+          fi
           test "$(unzip -p "$APK" assets/models/isnet_anime_fp32.onnx | sha256sum | cut -d' ' -f1)" = "$ISNET_SHA"
           test "$(unzip -p "$APK" assets/models/depth_anything_v2_small_fp32.onnx | sha256sum | cut -d' ' -f1)" = "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c"
 

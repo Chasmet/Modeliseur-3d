@@ -19,6 +19,9 @@ public final class SgMeshQuality {
     private static int root(int[] p,int i){while(i!=p[i]){p[i]=p[p[i]];i=p[i];}return i;}
     private static void join(int[] p,int[] size,int a,int b){int x=root(p,a),y=root(p,b);if(x==y)return;if(size[x]<size[y]){int t=x;x=y;y=t;}p[y]=x;size[x]+=size[y];}
     public static Report check(float[] v,int[] faces,float sourceAspect,Runnable cancel){
+        return check(v,faces,sourceAspect,null,cancel);
+    }
+    public static Report check(float[] v,int[] faces,float sourceAspect,SgSilhouette.Mask mask,Runnable cancel){
         if(v.length%3!=0||faces.length%3!=0||v.length<3||faces.length<3)throw new Rejected("aucun maillage exploitable.");
         int n=v.length/3,triangles=faces.length/3;
         if(triangles<256)throw new Rejected("maillage incomplet ("+triangles+" triangles).");
@@ -43,8 +46,14 @@ public final class SgMeshQuality {
         float span=Math.max(x,Math.max(y,z)),share=(float)(area[main]/total),aspect=y/Math.max(.0001f,x);
         // Official normalized space: a few tiny isolated islands must not pass as a complete shape.
         if(counts[main]<160||span<.42f||share<.40f)throw new Rejected("surface fragmentée ou trop petite ("+triangles+" triangles, "+components+" fragments).");
-        if(sourceAspect>=1.45f&&(aspect<sourceAspect*.42f||aspect>sourceAspect*2.35f))
+        if(size[main]<64||Math.min(x,Math.min(y,z))<span*.002f)
+            throw new Rejected("surface plate ou insuffisamment définie.");
+        if(sourceAspect>=1.45f&&(span<.8f||share<.90f||aspect<sourceAspect*.70f||aspect>sourceAspect*1.42f))
             throw new Rejected("silhouette verticale incohérente avec la photo.");
+        if(sourceAspect>=1.45f&&mask!=null){
+            SgSilhouette.Report q=SgSilhouette.evaluate(v,faces,parent,main,area,mask,cancel);
+            if(q.rejected())throw new Rejected("contour du sujet incomplet (couverture "+Math.round(100*q.recall)+" %).");
+        }
         return new Report(n,triangles,components,share,span,aspect);
     }
 }

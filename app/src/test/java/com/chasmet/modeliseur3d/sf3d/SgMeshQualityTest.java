@@ -25,6 +25,22 @@ public class SgMeshQualityTest {
         for(int i=0;i<p.length;i+=3){float t=p[i];p[i]=p[i+1];p[i+1]=t;}
         SgMeshQuality.check(p,m.indices,3f,()->{});
     }
+    @Test(expected=SgMeshQuality.Rejected.class) public void rejectsPlaneMasqueradingAsCharacter(){
+        Sf3dMesh m=humanoid();float[] p=viewer(m);
+        for(int i=2;i<p.length;i+=3)p[i]=0;
+        SgMeshQuality.check(p,m.indices,2f,()->{});
+    }
+    @Test(expected=SgMeshQuality.Rejected.class) public void rejectsOneTriangleRepeated(){
+        int[] f=new int[900];for(int i=0;i<f.length;i++)f[i]=i%3;
+        SgMeshQuality.check(new float[]{-.4f,-.8f,0f,.4f,-.8f,.3f,0,.8f,-.1f},f,2f,()->{});
+    }
+    @Test(expected=SgMeshQuality.Rejected.class) public void rejectsDisjointPortraitEvenWithThousandsOfTriangles(){
+        Sf3dMesh m=humanoid();float[] pos=viewer(m);int n=pos.length;
+        float[] p=Arrays.copyOf(pos,2*n);int[] faces=Arrays.copyOf(m.indices,2*m.indices.length);
+        for(int i=0;i<n;i++)p[n+i]=pos[i]*.45f+(i%3==0?.65f:0);
+        for(int i=0;i<m.indices.length;i++)faces[m.indices.length+i]=m.indices[i]+n/3;
+        SgMeshQuality.check(p,faces,2f,()->{});
+    }
     @Test public void secondAttemptResetsOnlySgStages(){
         Sf3dProgress p=new Sf3dProgress(0,new long[13],Sf3dProgress.SG_STAGES);
         p.begin(9,100);p.retrySg("seconde tentative",110);

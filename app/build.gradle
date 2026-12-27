@@ -106,6 +106,7 @@ android {
     buildTypes {
         debug {
             if (hasCiDebugKeystore) {
+                debuggable false
                 signingConfig signingConfigs.ciDebug
             }
         }
