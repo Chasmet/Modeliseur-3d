@@ -196,7 +196,7 @@ public final class TripoSRPhotoTexture {
 
     static OfflineImageVolume.Result bake(MeshData mesh,TripoSRRefinedField field,Bitmap photo,String method,
             TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles){
-        return bakeColors(mesh,field::color,photo,method,options,region,head,profiles);
+        return bakeColors(mesh,field::color,photo,method,options,region,head,profiles,false);
     }
     @FunctionalInterface public interface SurfaceColor {
         int color(float x,float y,float z);
@@ -204,15 +204,15 @@ public final class TripoSRPhotoTexture {
     /** Max and Classic share the validated UV atlas, but retain their own learned colors. */
     public static OfflineImageVolume.Result bakeMax(MeshData mesh,SurfaceColor color,Bitmap photo,
             TripoQualityOptions options,TripoDetailRegion region){
-        return bakeColors(mesh,color,photo,"Stable Fast 3D · UV",options,region,null,false);
+        return bakeColors(mesh,color,photo,"Stable Fast 3D · UV",options,region,null,false,false);
     }
     /** TripoSG supplies learned geometry only: hidden colors are estimated by the caller. */
     public static OfflineImageVolume.Result bakeSg(MeshData mesh,SurfaceColor color,Bitmap photo,
             TripoQualityOptions options,TripoDetailRegion region){
-        return bakeColors(mesh,color,photo,"TripoSG · UV photo",options,region,null,false);
+        return bakeColors(mesh,color,photo,"TripoSG · UV photo",options,region,null,false,true);
     }
     private static OfflineImageVolume.Result bakeColors(MeshData mesh,SurfaceColor field,Bitmap photo,String method,
-            TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles){
+            TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles,boolean sg){
         int cell=options.effectiveTextureCell(),columns=region==null?3:4;
         Maps maps=new Maps(mesh);
         // Keep the original camera registration: ears and skull relaxation can
@@ -233,8 +233,12 @@ public final class TripoSRPhotoTexture {
             // A continuous front chart avoids alternating top/side UV seams around eyes,
             // lips and cloth folds. Occluded triangles still choose a visible neural chart.
             float length=(float)Math.sqrt(nx*nx+ny*ny+nz*nz);
-            if(nz>length*.12f&&maps.visibleFront(x,y,z))v=0;
+            // Match the start of photoFacing() for SG. Grazing angles retain their fade.
+            if(nz>length*(sg?.02f:.12f)&&maps.visibleFront(x,y,z))v=0;
             else{
+                // An occluded SG triangle may be invisible in all six depth maps.
+                // Never let its initial normal select the photographic front chart.
+                if(sg&&v==0)v=1;
                 float best=-Float.MAX_VALUE;float[] normal={nx,ny,nz};
                 for(int chart=1;chart<6;chart++)if(maps.visible(chart,x,y,z)){float score=normal[depthAxis(chart)]*sign(chart);if(score>best){best=score;v=chart;}}
             }
@@ -278,7 +282,9 @@ public final class TripoSRPhotoTexture {
                     float dd=surface[0];
                     int au=axisU(v),av=axisV(v);point[au]=bounds[au]+(flipU(v)?1-uu:uu)*(bounds[au+3]-bounds[au]);point[av]=bounds[av]+(flipV(v)?1-vv:vv)*(bounds[av+3]-bounds[av]);point[depthAxis(v)]=dd*sign(v);
                     int neural=field.color(point[0],point[1],point[2]);float facing=surface[1];
-                    int colour=(v==0||maps.visibleFront(point[0],point[1],point[2]))
+                    // Shared side texels can serve both a front fold and a hidden triangle.
+                    // In SG the front and detail charts alone carry observed colour.
+                    int colour=(v==0||(!sg&&maps.visibleFront(point[0],point[1],point[2])))
                             ?source.projected(point[0],point[1],camera,projected,transform):0;
                     row[x]=paint(head,palette,point,neural,colour,photoFacing(facing),options.photoWeight);
                 }

@@ -78,7 +78,7 @@ public final class SgNativeEngine {
     /** Execute each CFG branch separately for the complete 2048-token profile.
      * This preserves FP32 skip activations while halving their simultaneous Java heap use.
      * Graph sessions remain sequential; no FP16 skip approximation or silent token reduction. */
-    private float[] branch(float[] x,float[] condition,int n,int step,int steps,String label)throws Exception{
+    private float[] branch(float[] x,float[] condition,int n,int step,int steps,String label,int base,int total)throws Exception{
         float[] h=start(x,n,SgFlow.sigma(step,steps)*1000);
         ArrayDeque<float[]> skips=new ArrayDeque<>();
         for(int i=0;i<21;i++){
@@ -87,18 +87,22 @@ public final class SgNativeEngine {
                 h=block(m,h,condition,i>10?skips.pop():null,n);
             }
             if(i<10)skips.push(h);
+            progress.units(base+i+1,total);
         }
         try(OrtSession m=session("dit_out.onnx")){return finish(m,h,n);}
     }
-    private void diffusion(float[] x,float[] cond,float[] zero,int n,int steps)throws Exception{
+    private void diffusion(float[] x,float[] cond,float[] zero,int n,int steps,int first,int attempt,SgCheckpoint resume)throws Exception{
         int prev=-1;
-        for(int step=0;step<steps;step++){
+        for(int step=first;step<steps;step++){
             check();int q=step*4/steps,a=(q*steps+3)/4,b=((q+1)*steps+3)/4;
             if(q!=prev){progress.begin(3+q);prev=q;}
-            float[] u=branch(x,zero,n,step,steps,"sans photo");
-            float[] v=branch(x,cond,n,step,steps,"avec photo");
+            // Count the two sets of 21 completed blocks and the final flow update.
+            int base=43*(step-a),total=43*(b-a);
+            float[] u=branch(x,zero,n,step,steps,"sans photo",base,total);
+            float[] v=branch(x,cond,n,step,steps,"avec photo",base+21,total);
             SgFlow.advance(x,u,v,step,steps);
-            progress.units(step-a+1,b-a);
+            if(!resume.save(attempt,step+1,x))progress.note("Point de reprise indisponible · calcul poursuivi");
+            progress.units(base+43,total);
         }
     }
     private float[] vae(float[] x,int n)throws Exception{
@@ -172,19 +176,31 @@ public final class SgNativeEngine {
         progress.begin(1);progress.phase("Encodeur DINOv2 · sujet entier");
         SgInput.Bounds subject;
         SgSilhouette.Mask mask;
+        SgCheckpoint checkpoint;
         {
             int w=inference.getWidth(),h=inference.getHeight();
             int[] colors=argb(inference);
             subject=SgInput.bounds(colors,w,h);
+            checkpoint=new SgCheckpoint(ctx.getCacheDir(),colors,w,h,requested,SgPack.QUALIFIED_DIGEST);
             mask=SgSilhouette.prepare(colors,w,h,subject);
         }
         float[] cond=encode(inference,subject);progress.units(1,1);
         int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;
-        for(int attempt=0;attempt<2;attempt++){
+        SgCheckpoint.State saved=checkpoint.read();
+        for(int attempt=saved==null?0:saved.attempt;attempt<2;attempt++){
             seed=42+attempt;
-            if(attempt>0)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
-            progress.begin(2);float[] x=new float[tokens*C];Random rng=new Random(seed);for(int i=0;i<x.length;i++)x[i]=(float)rng.nextGaussian();progress.units(1,1);
-            diffusion(x,cond,new float[COND],tokens,steps);
+            if(attempt>0&&saved==null)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
+            progress.begin(2);
+            int first=0;float[] x;
+            if(saved!=null){
+                first=saved.completed;x=saved.latent;saved=null;
+                progress.resumed();progress.note("Reprise SG après "+first+"/"+steps+" étapes");
+            }else{
+                x=new float[tokens*C];Random rng=new Random(seed);
+                for(int i=0;i<x.length;i++)x[i]=(float)rng.nextGaussian();
+            }
+            progress.units(1,1);
+            diffusion(x,cond,new float[COND],tokens,steps,first,attempt,checkpoint);
             progress.begin(7);progress.phase("Décodeur VAE SG · préparation des formes");float[] features=vae(x,tokens);progress.units(1,1);
             progress.begin(8);progress.phase("Évaluation du véritable champ SDF TripoSG");Sf3dDetailField f=field(features,tokens,grid);
             progress.begin(9);progress.phase("Extraction et contrôle du maillage");
@@ -200,6 +216,7 @@ public final class SgNativeEngine {
                 report=SgMeshQuality.check(pos,mesh.indices,subject.aspect(),mask,this::check);
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
+                SgCheckpoint.clear(ctx.getCacheDir());
                 mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
             }
         }
@@ -219,7 +236,7 @@ public final class SgNativeEngine {
         OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(viewer(mesh),(a,b,c)->0xffa4a4a4,photo,tex,region);
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("modelRevision",SgPack.REVISION).put("appearance","visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("referenceProfile",tokens==2048&&steps==50);
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance","visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("referenceProfile",tokens==2048&&steps==50);
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}

@@ -36,7 +36,7 @@ public final class Sf3dActivity extends AppCompatActivity {
     private boolean packPresent(){return sg?sgPack.present():pack.present();}
     private long packBytes(){return sg?sgPack.bytes():Sf3dPack.bytes();}
     private void verifyPack()throws Exception{if(sg)sgPack.verify(packProgress());else pack.verify(packProgress());}
-    private void removePack()throws IOException{if(sg)sgPack.remove();else{Sf3dCheckpoint.clear(getCacheDir());pack.remove();}}
+    private void removePack()throws IOException{if(sg){sgPack.remove();SgCheckpoint.clear(getCacheDir());}else{Sf3dCheckpoint.clear(getCacheDir());pack.remove();}}
     private void installEnginePack()throws Exception{if(sg)sgPack.install(packProgress());else pack.install(packProgress());}
     private volatile Thread running;
     private File input,prepared;private Sf3dPack pack;private String last="",cutKey="";
@@ -75,7 +75,7 @@ public final class Sf3dActivity extends AppCompatActivity {
         LinearLayout kit=ui.card();LinearLayout kr=ui.row();LinearLayout labels=ui.column();labels.addView(ui.text(sg?"Moteur SG":"Moteur Max",16,SyncDesign.INK,true));packState=ui.text("",13,SyncDesign.MUTED,false);labels.addView(packState);kr.addView(labels,new LinearLayout.LayoutParams(0,-2,1));manage=ui.action("Gérer",0xffe6edf2,SyncDesign.NAVY,this::managePack);kr.addView(manage);kit.addView(kr);ui.add(body,kit,0);
         photoTools();
         LinearLayout q=ui.card();q.addView(ui.text("Qualité du modèle",17,SyncDesign.INK,true));quality=new RadioGroup(this);quality.setOrientation(RadioGroup.HORIZONTAL);quality.setGravity(Gravity.CENTER);String[] names={"Aperçu","Équilibré","Détaillé"};int[] grids=sg?new int[]{48,64,128}:new int[]{48,95,160};int[] ids={R.id.sf3d_quality_preview,R.id.sf3d_quality_balanced,R.id.sf3d_quality_detailed};for(int i=0;i<3;i++){RadioButton r=new RadioButton(this);r.setId(ids[i]);r.setText(names[i]);r.setTextSize(12);r.setTextColor(SyncDesign.INK);r.setButtonTintList(ColorStateList.valueOf(SyncDesign.TEAL));quality.addView(r,new RadioGroup.LayoutParams(0,ui.dp(48),1));}quality.check(R.id.sf3d_quality_balanced);q.addView(quality);qualityLabel=ui.text(sg?sgQuality(grid):"95³ · recommandé · texture HD",13,SyncDesign.MUTED,false);q.addView(qualityLabel);quality.setOnCheckedChangeListener((g,id)->{int i=id==R.id.sf3d_quality_preview?0:id==R.id.sf3d_quality_balanced?1:id==R.id.sf3d_quality_detailed?2:-1;if(i>=0&&i<3){grid=grids[i];qualityLabel.setText(sg?sgQuality(grid):grid+"³ · "+(i==0?"essai rapide":i==1?"recommandé · texture HD":"calcul complet · 95³ si mémoire limitée"));}});ui.add(body,q,10);
-        LinearLayout settings=ui.card();advancedToggle=ui.action("Options avancées  ▾",0xffe6edf2,SyncDesign.NAVY,()->{boolean show=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(show?View.VISIBLE:View.GONE);advancedToggle.setText(show?"Options avancées  ▴":"Options avancées  ▾");});settings.addView(advancedToggle);advanced=ui.column();fine=toggle(advanced,"Détails fins du maillage",true);smooth=toggle(advanced,"Lissage léger",false);fidelity=slider(advanced,"Fidélité photo visible",100,100);power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la géométrie. Texture projetée de la photo, surfaces cachées de couleur neutre. Calcul expérimental plus lent.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
+        LinearLayout settings=ui.card();advancedToggle=ui.action("Options avancées  ▾",0xffe6edf2,SyncDesign.NAVY,()->{boolean show=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(show?View.VISIBLE:View.GONE);advancedToggle.setText(show?"Options avancées  ▴":"Options avancées  ▾");});settings.addView(advancedToggle);advanced=ui.column();fine=toggle(advanced,"Détails fins du maillage",true);smooth=toggle(advanced,"Lissage léger",false);fidelity=slider(advanced,"Fidélité photo visible",100,100);power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la forme. Photo projetée de face, dos de couleur neutre. Calcul long. En cas d’interruption, relance avec la même photo et la même qualité pour reprendre si le cache est disponible.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
         LinearLayout progress=ui.card();progressCard=progress;LinearLayout sr=ui.row();sr.addView(ui.text("Suivi du calcul",17,SyncDesign.INK,true),new LinearLayout.LayoutParams(0,-2,1));percent=ui.text("0 %",22,SyncDesign.TEAL,true);sr.addView(percent);progress.addView(sr);bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgressTintList(ColorStateList.valueOf(SyncDesign.TEAL));ui.add(progress,bar,8);status=ui.text("Prêt à choisir une photo.",14,SyncDesign.INK,false);ui.add(progress,status,6);eta=ui.text("Temps restant : —",13,SyncDesign.MUTED,false);ui.add(progress,eta,4);diagnostic=ui.text("Le suivi indique les étapes terminées et le temps de calcul.",12,SyncDesign.MUTED,false);ui.add(progress,diagnostic,6);ui.add(body,progress,10);
         LinearLayout previous=ui.card();previous.addView(ui.text(sg?"Dernier modèle SG":"Dernier modèle Max",16,SyncDesign.INK,true));LinearLayout ar=ui.row();open=ui.action("Ouvrir",0xffe0f6ed,SyncDesign.TEAL,()->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));export=ui.action("Exporter GLB",0xffe6edf2,SyncDesign.NAVY,()->saver.launch((sg?"sync-sg-":"sync-max-")+last.substring(0,8)+".glb"));ui.weight(ar,open,0);ui.weight(ar,export,8);ui.add(previous,ar,6);ui.add(body,previous,10);
         actions=ui.column();ui.pad(actions,14,8);actions.setBackgroundColor(SyncDesign.NAVY);generate=ui.action("Générer le GLB",SyncDesign.TEAL,SyncDesign.WHITE,()->{if(ready)generate();else installPack();});cancel=ui.action("Annuler le calcul",0xff36495c,SyncDesign.WHITE,this::cancel);actions.addView(generate);ui.add(actions,cancel,4);root.addView(actions);setContentView(root);
@@ -224,12 +224,12 @@ public final class Sf3dActivity extends AppCompatActivity {
     }
     private static String duration(long ms){long s=ms/1000;return s>=60?(s/60)+" min "+(s%60)+" s":s+" s";}
     private void refresh(){
-        packState.setText(sg&&!ready?"À installer · téléchargement gratuit":(ready?"Installé · ":"À installer · ")+Math.round(packBytes()/1e6)+" Mo");
+        packState.setText(sg&&!ready?(sgPack.upgrading()?"Mise à niveau du pack SG disponible":"À installer · 5,02 Go · gratuit"):(ready?"Installé · ":"À installer · ")+Math.round(packBytes()/1e6)+" Mo");
         for(View v:new View[]{manage,choose,ai,tolerance,autoFace,selectFace,boost,face,strength,fine,smooth,fidelity,power,quality})v.setEnabled(!busy);
         for(int i=0;i<quality.getChildCount();i++)quality.getChildAt(i).setEnabled(!busy);
         autoFace.setEnabled(!busy&&input.isFile());selectFace.setEnabled(!busy&&input.isFile());
         generate.setEnabled(!busy&&(!ready||input.isFile()));
-        generate.setText(busy?"Opération en cours":ready?"Générer le GLB":sg?"Installer le moteur SG":"Installer le moteur Max");
+        generate.setText(busy?"Opération en cours":ready?"Générer le GLB":sg?(sgPack.upgrading()?"Mettre à jour le moteur SG":"Installer le moteur SG"):"Installer le moteur Max");
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(!cancelled);
         updateCutControls();
         boolean has=last.matches("[a-f0-9]{32}")&&result(last).isFile();
@@ -331,7 +331,7 @@ public final class Sf3dActivity extends AppCompatActivity {
         String terms=license();
         if(terms.isEmpty()){note("Licence indisponible. Installation bloquée.");return;}
         new AlertDialog.Builder(this).setTitle("Installation expérimentale")
-                .setMessage((sg?"Le téléchargement du pack TripoSG est gratuit. Prévois plusieurs Go libres et une connexion Wi-Fi. Ta photo reste sur l’appareil.":"Environ "+Math.round(packBytes()/1e6)+" Mo à télécharger. Wi-Fi conseillé. Usage commercial soumis aux conditions de Stability AI.")+"\n\n"+terms)
+                .setMessage((sg?"Pack TripoSG de 5,02 Go. Prévois 5,6 Go libres et une connexion Wi-Fi. Les fichiers identiques seront réutilisés si possible. L’ancien pack SG sera remplacé après vérification. Tes photos et tes GLB sont conservés.":"Environ "+Math.round(packBytes()/1e6)+" Mo à télécharger. Wi-Fi conseillé. Usage commercial soumis aux conditions de Stability AI.")+"\n\n"+terms)
                 .setNegativeButton("Annuler",null).setPositiveButton("J’accepte pour le test",(x,y)->launch(()->{
                     try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
                         check();ready=false;installEnginePack();ready=true;
@@ -622,7 +622,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                         }
                         @Override public void resumed(){
                             check();p.resumed(now());
-                            DiagnosticLog.record("INFO","Max · reprise d’un calcul compatible");
+                            DiagnosticLog.record("INFO",title()+" · reprise d’un calcul compatible");
                         }
                     };
                     Sf3dNativeEngine.Options opts=new Sf3dNativeEngine.Options(n,threads,preserve,smoothing,fit,s,photo);
@@ -641,6 +641,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                     getSharedPreferences("offline_workshop",0).edit().putString("last",id)
                             .putString("lastQualityReport",sg?"TripoSG CPU expérimental · géométrie IA, texture photo":"Stable Fast 3D CPU bêta · texture UV HD").apply();
                     p.committed(now());
+                    if(sg)SgCheckpoint.clear(getCacheDir());
                     long[] durations=p.successfulDurations();
                     if(durations!=null){
                         android.content.SharedPreferences.Editor e=prefs.edit();

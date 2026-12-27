@@ -1,11 +1,11 @@
-name: Sync SG Max · tests Android sans publication
+name: Sync SG Max · tests Android v3 sans publication
 on:
   push:
     branches: [qa/sg-full-body-6382]
 permissions:
   contents: read
 concurrency:
-  group: sg-full-body-qa
+  group: sg-full-body-qa-v3
   cancel-in-progress: true
 jobs:
   sync-action:
