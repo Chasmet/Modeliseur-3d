@@ -1,0 +1,58 @@
+name: TripoSG · calcul Java complet et export GLB sans publication
+on:
+  push:
+    branches: [agent/trellis-third-tab-auto-update]
+    paths: ['tools/sg-java-qa/**','.github/workflows/sg-java-qa.yml']
+permissions:
+  contents: read
+jobs:
+  sg-java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        grid: [64,128]
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      SG_QA_ROOT: ${{ github.workspace }}/build/test-input
+      SG_QA_GRID: ${{ matrix.grid }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2f1a9808d20fd25c6d9d5318b45c3e02f12e859b
+          persist-credentials: false
+          path: qa
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/sg-release-check
+          key: sg-fp16-constants-v1-2c1c516
+          fail-on-cache-miss: true
+      - name: Tester exactement la chaîne Java de l’application avec ONNX Runtime CPU
+        run: |
+          set -euo pipefail
+          mkdir -p "$SG_QA_ROOT"
+          mv build/sg-release-check "$SG_QA_ROOT/triposg-mobile-v2"
+          cp tools/triposg-validation/mannequin.png "$SG_QA_ROOT"
+          cp tools/sg-java-qa/SgFullPathTest.java qa/tools/android-smoke/
+          cd qa
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.SgFullPathTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sg-java-${{ matrix.grid }}
+          path: |
+            build/test-input/result.glb
+            build/test-input/diagnostics.txt
+            qa/app/build/test-results/testDebugUnitTest/TEST-*.xml
+          retention-days: 2
+          if-no-files-found: warn
