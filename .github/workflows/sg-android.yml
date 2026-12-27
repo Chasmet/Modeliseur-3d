@@ -1,0 +1,32 @@
+name: TripoSG · contrôles Android 6.38.5 sans appareil
+on:
+  push:
+    branches: [qa/sg-android-6385]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Tests de régression TripoSG et contrôle du menu Android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests '*Sg*Test' --tests '*Sf3dProgressTest' --tests '*TripoHead*Test' --tests '*ReleaseInfoTest'
+      - name: Bilan des tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, glob
+          suites=[ET.parse(f).getroot() for f in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          print('SG_TOTAL', {k:sum(int(s.attrib[k]) for s in suites) for k in ('tests','failures','errors','skipped')})
+          PY
