@@ -211,7 +211,7 @@ public final class TripoSRPhotoTexture {
             TripoQualityOptions options,TripoDetailRegion region){
         return bakeColors(mesh,color,photo,"TripoSG · UV photo",options,region,null,false,true);
     }
-    /** Optional, low-frequency SG colour estimate. The existing overload remains neutral. */
+    /** Optional masked SG colour estimate. The existing overload remains neutral. */
     public static OfflineImageVolume.Result bakeSg(MeshData mesh,SurfaceColor color,Bitmap photo,
             TripoQualityOptions options,TripoDetailRegion region,boolean harmonize){
         if(photo==null||photo.isRecycled()){
@@ -240,7 +240,7 @@ public final class TripoSRPhotoTexture {
         else source=saved.photo;
         float[] bounds=maps.bounds,p=mesh.getPositions(),n=mesh.getNormals();int[] original=mesh.getIndices();
         TripoHeadTexture palette=palette(head,source,camera,options.photoWeight);
-        SgHiddenPalette tint=sg&&harmonize?SgHiddenPalette.create(source.pixels,source.w,source.h):null;
+        SgHiddenPalette tint=sg&&harmonize?SgHiddenPalette.forTripoSg(source.pixels,source.w,source.h):null;
         if(tint!=null)method+=" · teintes cachées estimées";
         float[] outP=new float[original.length*3],outN=new float[outP.length],uv=new float[original.length*2];int[] ids=new int[original.length];int count=0;MeshEdgeMap remap=new MeshEdgeMap();
         int[] welded=profiles?new int[original.length]:null;

@@ -10,6 +10,11 @@ public final class SgSilhouette {
     public static final class Mask {
         private final boolean[] bits;
         private final int count,l,r,t,b;
+        // Same orthographic registration as evaluate. Positive y points up.
+        boolean contains(float x,float y){
+            int col=(int)Math.floor(N*.5f+x*ACTIVE),row=(int)Math.floor(N*.5f-y*ACTIVE);
+            return col>=0&&col<N&&row>=0&&row<N&&bits[row*N+col];
+        }
         private Mask(boolean[] bits,int count,int l,int r,int t,int b){
             this.bits=bits;this.count=count;this.l=l;this.r=r;this.t=t;this.b=b;
         }

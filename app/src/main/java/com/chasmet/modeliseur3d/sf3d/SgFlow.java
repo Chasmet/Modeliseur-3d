@@ -17,6 +17,14 @@ public final class SgFlow {
             if(!Float.isFinite(x[i]))throw new IllegalStateException("Latent TripoSG non fini");
         }
     }
-    public static int tokens(int grid){return grid<=64?1024:2048;}
-    public static int steps(int grid){return grid<=64?10:50;}
+    // Keep every conditional evaluation. In the final denoising steps,
+    // use the image prediction directly instead of amplifying its difference.
+    static boolean guided(int step,int count){return count!=8||step<5;}
+    static int units(int start,int end,int count){
+        int sum=0;
+        for(int i=start;i<end;i++)sum+=guided(i,count)?43:22;
+        return sum;
+    }
+    public static int tokens(int grid){return grid<=64?824:2048;}
+    public static int steps(int grid){return grid<=64?8:50;}
 }
