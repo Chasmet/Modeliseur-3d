@@ -1,0 +1,44 @@
+name: Album GLB · navigation Android et lecture WebGL
+on:
+  push:
+    branches: [qa/album-6386]
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          cd tools/viewer
+          npm ci --ignore-scripts
+          npm run build
+          CHROME="$(which google-chrome)" node qa/album.mjs
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Tests de régression TripoSG et contrôle du menu Android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests '*GlbAlbumTest' --tests '*Sg*Test' --tests '*Sf3dProgressTest' --tests '*TripoHead*Test' --tests '*ReleaseInfoTest'
+      - name: Bilan des tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, glob
+          suites=[ET.parse(f).getroot() for f in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          print('SG_TOTAL', {k:sum(int(s.attrib[k]) for s in suites) for k in ('tests','failures','errors','skipped')})
+          PY
