@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
       - name: Préparer une clé éphémère pour ce calcul
         id: key
         run: |
@@ -72,16 +72,17 @@ jobs:
       - name: Réception de l’entrée chiffrée
         env:
           PUBLIC_ID: ${{ steps.key.outputs.pub }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
-          for i in {1..100}; do
-            if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/qa-input/$PUBLIC_ID.bin?ref=$GITHUB_REF_NAME" > "$SG_QA_ROOT/transfer.bin" 2>/dev/null; then
+          for i in {1..35}; do
+            if git fetch --no-tags --quiet --depth=1 origin "refs/heads/$GITHUB_REF_NAME" && git cat-file -e "FETCH_HEAD:qa-input/$PUBLIC_ID.bin" 2>/dev/null; then
+              git show "FETCH_HEAD:qa-input/$PUBLIC_ID.bin" > "$SG_QA_ROOT/transfer.bin"
               "$RUNNER_TEMP/qa-python/bin/python" tools/sg-speed/sealed.py open
               exit 0
             fi
-            sleep 12
+            echo "Attente du fichier sur la branche · essai $i"
+            sleep 10
           done
           exit 1
       - name: Comparer les deux premières étapes réelles avec reprise
