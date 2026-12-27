@@ -13,7 +13,7 @@ import java.util.concurrent.CancellationException;
 /** TripoSG, not SF3D: DINOv2 -> 21-block rectified flow -> VAE SDF -> GLB.
  * Sessions are loaded sequentially to bound the native memory peak. */
 public final class SgNativeEngine {
-    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=256;
+    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=768;
     private static final float BOUND=1.005f;
     private final SgPack pack;private final Sf3dNativeEngine.Options options;private final Sf3dNativeEngine.Progress progress;
     private OrtEnvironment env;private OrtSession.RunOptions active;private volatile boolean cancelled;
@@ -314,7 +314,7 @@ public final class SgNativeEngine {
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
                 SgCheckpoint.clear(ctx.getCacheDir());
-                mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
+                mesh=null;report=null;progress.note(bad.getMessage());if(grid==64||attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
             }
         }
         if(mesh==null||report==null)throw new IOException("TripoSG : aucune surface complète validée.");
