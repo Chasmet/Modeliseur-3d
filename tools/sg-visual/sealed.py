@@ -2,7 +2,7 @@
 import os
 import sys
 from pathlib import Path
-from nacl.public import PrivateKey, SealedBox
+from nacl.public import PrivateKey, PublicKey, SealedBox
 
 root = Path(os.environ["SG_QA_ROOT"])
 key = root / "session.key"
