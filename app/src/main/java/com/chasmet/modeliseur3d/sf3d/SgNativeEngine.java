@@ -16,7 +16,12 @@ public final class SgNativeEngine {
     private static final float BOUND=1.005f;
     private final SgPack pack;private final Sf3dNativeEngine.Options options;private final Sf3dNativeEngine.Progress progress;
     private OrtEnvironment env;private OrtSession.RunOptions active;private volatile boolean cancelled;
-    public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress){this.pack=pack;this.options=options;this.progress=progress;}
+    private final boolean harmonize;
+    public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress){
+        this(pack,options,progress,true);
+    }
+    public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress,boolean harmonize){
+        this.harmonize=harmonize;this.pack=pack;this.options=options;this.progress=progress;}
     public synchronized void cancel(){cancelled=true;if(active!=null)try{active.setTerminate(true);}catch(OrtException ignored){}}
     private void check(){if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();progress.check();}
     private OrtSession session(String name)throws Exception{
@@ -230,13 +235,14 @@ public final class SgNativeEngine {
             progress.note(applied?"Relief du visage appliqué · 468 repères":"Relief facial non confirmé.");
         }
         progress.units(1,1);
-        progress.begin(11);progress.phase("UV et projection de la photo · dos couleur neutre");
+        progress.begin(11);progress.phase(harmonize?"Texture de face et estimation des teintes cachées":"Texture de face · dos neutre");
         // TripoSG is a geometry model, not a neural texture generator. Never claim hidden colors are learned.
         TripoQualityOptions tex=new TripoQualityOptions(grid<=32?512:grid<=64?768:1024,options.photo,options.fine,false,false);
-        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(viewer(mesh),(a,b,c)->0xffa4a4a4,photo,tex,region);
+        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(viewer(mesh),(a,b,c)->0xffa4a4a4,photo,tex,region,harmonize);
+        boolean estimated=baked.method.contains("teintes cachées estimées");
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance","visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("referenceProfile",tokens==2048&&steps==50);
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("seed",seed).put("meshQuality",report.summary()).put("referenceProfile",tokens==2048&&steps==50);
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}

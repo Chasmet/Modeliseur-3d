@@ -26,6 +26,12 @@ public class SgMaxWorkshopTest {
             assertEquals(1000,ReflectionHelpers.<ProgressBar>getField(screen,"bar").getMax());
             for(String field:new String[]{"inspect","autoFace","selectFace","ai","boost","face"})
                 assertEquals(android.view.View.VISIBLE,ReflectionHelpers.<android.view.View>getField(screen,field).getVisibility());
+            Switch tint=ReflectionHelpers.getField(screen,"harmonize");
+            assertNotNull(tint);
+            assertTrue(tint.isChecked());
+            tint.setChecked(false);
+            assertFalse(screen.getSharedPreferences("triposg",0).getBoolean("harmonize",true));
+            tint.setChecked(true);
             RadioGroup quality=ReflectionHelpers.getField(screen,"quality");
             assertEquals(R.id.sf3d_quality_balanced,quality.getCheckedRadioButtonId());
             int[][] profiles={{R.id.sf3d_quality_balanced,64,2048,50},
