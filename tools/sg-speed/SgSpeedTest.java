@@ -8,7 +8,6 @@ import com.chasmet.modeliseur3d.model.OfflineImageVolume;
 import com.chasmet.modeliseur3d.model.TripoSREngine;
 import java.io.File;
 import java.io.PrintStream;
-import java.lang.management.ManagementFactory;
 import java.util.Locale;
 import java.util.concurrent.CancellationException;
 import org.junit.Test;
@@ -29,8 +28,8 @@ import static org.junit.Assert.*;
 public class SgSpeedTest {
     private static final int GRID=64, THREADS=4;
     private static final class Boundary extends CancellationException {}
-    // Uptime belongs to the host JVM and is unaffected by paused Robolectric time.
-    private static long now(){return ManagementFactory.getRuntimeMXBean().getUptime();}
+    // Reflect the actual host JVM clock to avoid the paused Android clock.
+    private static long now(){try{return ((Long)System.class.getMethod("nanoTime").invoke(null))/1000000L;}catch(Exception e){throw new AssertionError(e);}}
 
     private static final class Timer implements Sf3dNativeEngine.Progress {
         final int target;
