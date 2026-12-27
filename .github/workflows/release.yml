@@ -1,16 +1,15 @@
-name: Publier APK signé avec mise à jour automatique
+name: Vérifier un APK d’essai signé · SG 6.38.3
 run-name: ${{ github.event.head_commit.message || 'Modéliseur 3D — APK signé' }}
 
 on:
   push:
-    branches: [agent/trellis-third-tab-auto-update]
+    branches: [qa/sg-apk-6383]
     paths: ['tools/sync-action/**', 'tools/sf3d/**', 'tools/offline-models/**', 'tools/android-smoke/**', 'app/**', 'tools/viewer/**', 'gradle/**', '*.gradle', 'gradle.properties', 'gradlew*', 'signing/prepare_ci.py', 'signing/publish_source_snapshot.sh', '.github/workflows/release.yml']
-  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
   id-token: write
 concurrency:
-  group: modeliseur-public-release
+  group: sg-apk-6383-qa
   cancel-in-progress: true
 
 jobs:
@@ -322,51 +321,3 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publier une vraie GitHub Release avec APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
-          TAG="v$VERSION"
-          APK="Modeliseur-3D-$VERSION.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
-          sha256sum "$APK" > "$APK.sha256"
-          RESUME_DRAFT=false
-          if gh release view "$TAG" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/modeliseur-release-draft.txt" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "refs/tags/$TAG"
-            RELEASE_SOURCE=$(git rev-parse 'FETCH_HEAD^{commit}')
-            # Never replace published bytes. Only CI changes may reuse an existing version.
-            git diff --exit-code "$RELEASE_SOURCE" "$GITHUB_SHA" -- . ':(exclude).github/workflows/**' ':(exclude)signing/publish_source_snapshot.sh'
-            if grep -qx 'false' "$RUNNER_TEMP/modeliseur-release-draft.txt"; then
-              echo "Version $VERSION déjà publiée avec les mêmes sources d’application : fichier public conservé."
-              exit 0
-            fi
-            RESUME_DRAFT=true
-          fi
-          NOTES_PATH="release-notes/$VERSION.md"
-          if [ -f "$NOTES_PATH" ]; then
-            cp "$NOTES_PATH" /tmp/modeliseur-release.md
-          else
-            printf 'Modéliseur 3D %s - mise à jour signée conservant les données.\n' "$VERSION" > /tmp/modeliseur-release.md
-          fi
-          bash signing/publish_source_snapshot.sh "$VERSION" "$RUNNER_TEMP/modeliseur-release-target.txt"
-          SOURCE_COMMIT=$(cat "$RUNNER_TEMP/modeliseur-release-target.txt")
-          printf '\nSources APK : %s. Application compilée et testée depuis %s, avec les workflows de la branche principale conservés dans la branche de sources de publication.\n' "$SOURCE_COMMIT" "$GITHUB_SHA" >> /tmp/modeliseur-release.md
-          if [ "$RESUME_DRAFT" = true ]; then
-            gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
-          else
-            gh release create "$TAG" "$APK" "$APK.sha256" --target "$SOURCE_COMMIT" --title "Modéliseur 3D $VERSION" --notes-file /tmp/modeliseur-release.md --draft
-          fi
-          gh release edit "$TAG" --draft=false --latest
-
-          for _ in $(seq 1 12); do
-            RELEASE=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
-            if jq -e --arg tag "$TAG" --arg apk "$APK" '.tag_name==$tag and .draft==false and .prerelease==false and any(.assets[]; .name==$apk and .size>0 and .size<=536870912)' <<< "$RELEASE" >/dev/null; then
-              echo "Mise à jour vérifiée sur releases/latest."
-              exit 0
-            fi
-            sleep 5
-          done
-          exit 1
