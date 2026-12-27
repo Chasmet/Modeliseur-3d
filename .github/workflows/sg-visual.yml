@@ -1,7 +1,7 @@
-name: TripoSG V3 · test visuel et cache sur 5 images · TripoSG 6.38.5 qualité complète dix étapes
+name: TripoSG · diagnostic masque et champ natif 64
 on:
   push:
-    branches: [qa/sg-ten-6385]
+    branches: [qa/sg-diag-6385]
     paths: ['tools/sg-visual/**', '.github/workflows/sg-visual.yml']
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [1, 2, 3, 4, 5]
+        sample: [2, 3, 4]
     env:
       MODELISEUR_MAVEN_MIRROR: 'true'
       SG_QA_ROOT: ${{ github.workspace }}/build/sg-check

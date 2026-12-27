@@ -264,6 +264,11 @@ public final class SgNativeEngine {
             progress.phase("Raffinement du champ SDF · "+grid+"³");
             Sf3dDetailField refined=new Sf3dDetailField(grid,false);
             float[] d=evaluate(m,kv,grid,surfaceMask(coarse,this::check),coarse,raw.length,total,sign);
+            float[] dense=evaluate(m,kv,grid,null,null,0,grid*grid*grid,sign);
+            try(DataOutputStream o=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(new File(System.getenv("SG_QA_ROOT"),"fields.bin"))))){
+                for(float a:d)o.writeFloat(a);
+                for(float a:dense)o.writeFloat(a);
+            }
             System.arraycopy(d,0,refined.density,0,d.length);return refined;
         }
     }
@@ -302,6 +307,9 @@ public final class SgNativeEngine {
         {
             int w=inference.getWidth(),h=inference.getHeight();
             int[] colors=argb(inference);
+            try(DataOutputStream o=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(new File(System.getenv("SG_QA_ROOT"),"cut.bin"))))){
+                o.writeInt(w);o.writeInt(h);for(int a:colors)o.writeInt(a);
+            }
             subject=SgInput.bounds(colors,w,h);
             checkpoint=new SgCheckpoint(ctx.getCacheDir(),colors,w,h,requested,SgPack.QUALIFIED_DIGEST);
             mask=SgSilhouette.prepare(colors,w,h,subject);

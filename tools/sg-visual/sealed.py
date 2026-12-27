@@ -18,6 +18,11 @@ elif sys.argv[1] == "open":
     (root / "input.webp").write_bytes(data)
     key.unlink()
 elif sys.argv[1] == "save":
-    if (root/"result.glb").is_file():
+    if (root/"fields.bin").is_file():
+        import io,zipfile
+        data=io.BytesIO()
+        with zipfile.ZipFile(data,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            for name in ["cut.bin","fields.bin","result.glb"]:
+                if (root/name).is_file(): z.write(root/name,name)
         sealed = SealedBox(PublicKey(bytes.fromhex(os.environ["RETURN_PUBLIC"])))
-        (root/"result.enc").write_bytes(sealed.encrypt((root/"result.glb").read_bytes()))
+        (root/"result.enc").write_bytes(sealed.encrypt(data.getvalue()))
