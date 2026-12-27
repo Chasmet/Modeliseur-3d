@@ -1,0 +1,46 @@
+name: Compléter les tests optionnels TripoSR visage et texture
+on:
+  push:
+    branches: [agent/trellis-third-tab-auto-update]
+    paths: ['.github/workflows/sg-optional-face.yml']
+permissions:
+  contents: read
+jobs:
+  optional-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      MODELISEUR_FACE_INPUT: ${{ github.workspace }}/sample.png
+      MODELISEUR_FACE_CROP: '[0.344,0.12,0.536,0.352]'
+      MODELISEUR_VISUAL_IMAGE: ${{ github.workspace }}/tools/triposg-validation/mannequin.png
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 46da3364cd8551058c5b4959dd8c83139ef922dd
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Utiliser les modèles validés et une image publique de test de scikit-image
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png -o sample.png
+          test "$(git hash-object sample.png)" = "834cda0012478c5edc8d43bade96d315dedeaab4"
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.1/Modeliseur-3D-6.38.1.apk" -o sample.apk
+          echo "c83d3dfc7ba4e832a9346c4b35779e1c4afab6a9f1a8e729f42ef2db01f89977  sample.apk" | sha256sum -c -
+          unzip -o sample.apk 'assets/models/*' -d app/src/main
+          chmod +x gradlew
+      - name: Exécuter les deux tests avec entrées et interdire les tests ignorés
+        run: |
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests '*TripoSRQualityTest.localVisualComparisonWithProvidedImage' --tests '*TripoFaceAndroidTest.sameNeuralGridWithAndWithoutFaceFit'
+          python - <<'PY'
+          import glob,xml.etree.ElementTree as ET
+          suites=[ET.parse(p).getroot() for p in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          assert sum(int(x.get('tests',0)) for x in suites)==2
+          for suite in suites:
+              print(suite.get("name"),suite.get("tests"),suite.get("skipped"))
+              assert not int(suite.get("skipped",0))
+          PY
