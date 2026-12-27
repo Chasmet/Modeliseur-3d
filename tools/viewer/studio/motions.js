@@ -389,7 +389,8 @@ function sample(id,t,rig,lift,beat) {
     case 'run':
     case 'crouch_walk': {
       const run=id==='run', low=id==='crouch_walk';
-      const stance=run?.35:.59, stride=run?.375:low?.215:.29;
+      const stance=(run?.35:.59)+(rig.stepShape?.stance??0);
+      const stride=(run?.375:low?.215:.29)*stance/(run?.35:.59);
       // Phase zero is heel strike for the right foot. During contact the
       // foot moves backwards at constant speed, so a game can match it.
       const offset=theta-PI*stance;
@@ -409,7 +410,7 @@ function sample(id,t,rig,lift,beat) {
         const step=sin(PI*swing);
         const reach=f<=stance ? stride*(1-2*f/stance)
           : -stride*cos(PI*swing)-(run?.20:.09)*sin(TAU*swing)*step;
-        const heel=(run?.485:low?.105:.16)*step**1.65*(1+.50*cos(PI*swing));
+        const heel=(run?.485:low?.105:.16)*(rig.stepShape?.clearance??1)*step**1.65*(1+.50*cos(PI*swing));
         const pitch=(run?.94:.43)*step*sin(PI*(.71-swing));
         const target=v(-leg.rest.x*.55,heel*L,reach*L-leg.rest.z);
         plant(side,sign,target,pitch);
@@ -1069,12 +1070,12 @@ export function primateMetrics(bones){
 }
 
 /** Generate independent local translation / quaternion tracks for a glTF skin. */
-export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD',profile='human'}={}) {
+export function makeClip(id,bones,{speed=1,lift=true,support=null,pattern='GDGD',profile='human',stepShape}={}) {
   const primate=profile==='ape'&&Object.prototype.hasOwnProperty.call(primateDurations,id);
   if (!primate&&!Object.prototype.hasOwnProperty.call(DURATION,id)) throw new Error('Mouvement inconnu.');
   if (!Number.isFinite(speed)||speed<=0) throw new Error('Vitesse incorrecte.');
   const rig=measure(bones);
-  rig.support=support;
+  rig.support=support;rig.stepShape=stepShape;
   const plan=id==='combo'||id==='kick_combo'?sequence(id,pattern):null;
   if(primate)rig.primate=measurePrimate(rig);
   const pace=profile==='humanoid'?{idle:4.15,walk:1.41,run:.94,sprint:.71}:null;

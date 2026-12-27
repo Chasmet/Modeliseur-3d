@@ -93,6 +93,26 @@ public final class ExternalViewerGlbExporter {
             try{
                 org.json.JSONObject root=new org.json.JSONObject(json);
                 root.getJSONObject("asset").put("generator","Modéliseur 3D "+provenance.optString("appVersion","inconnue")+" Android");
+                if ("stable-fast-3d".equals(provenance.optString("engine"))) {
+                    org.json.JSONObject material=root.getJSONArray("materials").getJSONObject(0);
+                    material.remove("extensions");
+                    root.remove("extensionsUsed");
+                    material.put("name","Sync 3D Max · éclairage dynamique");
+                    // The atlas is opaque. Keep the existing non-metallic, matte defaults.
+                    material.put("alphaMode","OPAQUE");
+                    material.remove("alphaCutoff");
+                }
+                if ("triposg".equals(provenance.optString("engine")) &&
+                        "matte-pbr-estimate".equals(provenance.optString("lighting"))) {
+                    org.json.JSONObject material=root.getJSONArray("materials").getJSONObject(0);
+                    material.remove("extensions");
+                    root.remove("extensionsUsed");
+                    material.put("name","Sync SG · éclairage dynamique mat");
+                    material.getJSONObject("pbrMetallicRoughness").put("roughnessFactor",.88)
+                            .put("baseColorFactor",new org.json.JSONArray("[0.76,0.76,0.76,1]"));
+                    // Preserve the validated MASK and clamp sampler, even
+                    // when the colour estimate responds to scene lighting.
+                }
                 root.put("extras",provenance);json=root.toString();
             }catch(org.json.JSONException e){throw new IOException("Métadonnées GLB invalides.",e);}
         }

@@ -137,6 +137,21 @@ final class TripoHeadTexture {
         return shift(rgb,shade*Math.min(170,light(rgb)+12)*presence*weight);
     }
 
+    /** SG has no predicted RGB. Reconstruct only the confirmed side ear in
+     * the adjacent measured skin tone instead of retaining the dark crown.
+     * The taper avoids an abrupt ellipse or painting the unseen front face. */
+    int sgEar(int rgb,float x,float y,float z,float presence,float relief,float facing){
+        if(presence<=0||Math.abs(x)<.68f||z>.42f)return rgb;
+        int side=x<0?0:1;
+        float skinWeight=smooth(.04f,.78f,presence)*(1-smooth(.20f,.72f,facing));
+        if(skinWeight<=0)return rgb;
+        int skin=mix(cheek[side],temple[side],.12f);
+        skin=shift(skin,-Math.min(22,light(skin)*.10f)+
+                grain(x,y,z,24)*.8f);
+        int color=ear(skin,relief,1,y,z);
+        return mix(rgb,color,skinWeight*.96f);
+    }
+
     // Coordinates in head radii. +Z points forward. The ordinary projected
     // colour is returned unchanged outside the fitted volume and on the face.
     int shade(float x,float y,float z,int neural,int observed,float facing){

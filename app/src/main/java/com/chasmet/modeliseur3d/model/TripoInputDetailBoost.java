@@ -25,11 +25,20 @@ public final class TripoInputDetailBoost {
      * The optional focus region is feathered so facial features can be prioritized.
      */
     public static Bitmap enhance(Bitmap source, TripoDetailRegion region, float strength) {
+        return enhance(source,region,strength,MAX_INPUT_SIDE);
+    }
+
+    /** Preserve texture resolution without changing the image used for SG inference. */
+    public static Bitmap enhanceTexture(Bitmap source, TripoDetailRegion region, float strength) {
+        return enhance(source,region,strength,1024);
+    }
+
+    private static Bitmap enhance(Bitmap source, TripoDetailRegion region, float strength, int maxSide) {
         if (source == null || source.isRecycled()) throw new IllegalArgumentException("Photo TripoSR absente.");
         if (!Float.isFinite(strength) || strength < 0f || strength > 1f)
             throw new IllegalArgumentException("Renforcement TripoSR invalide.");
         int originalW = source.getWidth(), originalH = source.getHeight();
-        float ratio = Math.min(1f, MAX_INPUT_SIDE / (float)Math.max(originalW, originalH));
+        float ratio = Math.min(1f, maxSide / (float)Math.max(originalW, originalH));
         Bitmap scaled = ratio < 1f
                 ? Bitmap.createScaledBitmap(source, Math.max(1, Math.round(originalW * ratio)),
                         Math.max(1, Math.round(originalH * ratio)), true) : source;

@@ -423,6 +423,8 @@ public final class MainActivityV52 extends AppCompatActivity {
                         mesh,
                         texture
                 );
+                for(File glb:result.getFiles())if(glb.getName().endsWith(".glb"))
+                    GlbAlbum.retain(this,glb,glb.getName());
                 runOnUiThread(() -> {
                     setBusy(false, R.string.status_exported);
                     statusText.setText(getString(

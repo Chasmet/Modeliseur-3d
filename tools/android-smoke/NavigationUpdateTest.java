@@ -21,7 +21,7 @@ import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
-/** Integration checks: Android activities, real public Release download, installer intent. */
+/** Integration checks: Android activities, deterministic HTTPS release download, installer intent. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=25)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -56,53 +56,40 @@ public class NavigationUpdateTest {
         UpdateManager.executor.submit(()->{}).get(180,TimeUnit.SECONDS);
         shadowOf(Looper.getMainLooper()).idle();
     }
-    @Test public void fiveTabsKeepBothEnginesFusionAndAssetsAccessible(){
+    @Test public void modernHomeKeepsBothEnginesFusionAndAssetsAccessible(){
         try(var controller=Robolectric.buildActivity(HomeActivity.class).setup()){
-            HomeActivity home=controller.get();TabHost tabs=home.findViewById(android.R.id.tabhost);
-            List<?> specs=ReflectionHelpers.getField(shadowOf(tabs),"tabSpecs");
-            assertEquals(5,specs.size());
-            for(String tag:new String[]{"viewer","25d","3d","trellis","fusion360"})assertNotNull(shadowOf(tabs).getSpecByTag(tag));
-            assertEquals("viewer",tabs.getCurrentTabTag());
-            assertNotNull(text(home.findViewById(R.id.tabViewer),"Sync Vue"));
-            assertNotNull(home.findViewById(R.id.tabOpenGlbButton));
-            home.findViewById(R.id.tabOpenAssetsButton).performClick();
-            assertEquals(Asset3DActivity.class.getName(),
-                    shadowOf(home).getNextStartedActivity().getComponent().getClassName());
-            TextView indicator=(TextView)shadowOf(shadowOf(tabs).getSpecByTag("3d")).getIndicatorAsView();
-            assertTrue(indicator.getText().toString().contains("Sync Profils"));
-            int unselected=indicator.getTextColors().getColorForState(new int[]{},0);
-            int selected=indicator.getTextColors().getColorForState(new int[]{android.R.attr.state_selected},0);
-            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(unselected,0xFFDEE5EF)>=4.5);
-            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(selected,0xFF006C61)>=4.5);
-            tabs.setCurrentTabByTag("trellis");
-            assertNull(text(home.findViewById(R.id.tabTrellis),"GPU distant"));
-            assertNull(text(home.findViewById(R.id.tabTrellis),"MCP"));
+            HomeActivity home=controller.get();View root=home.getWindow().getDecorView();
+            assertNotNull(text(root,"Choisir un moteur"));assertNotNull(text(root,"Sync 3D Max"));
+            assertNotNull(text(root,"TripoSR"));assertNotNull(text(root,"Stable Fast 3D"));
+            home.findViewById(R.id.singleImage3dButton).performClick();
+            Intent classic=shadowOf(home).getNextStartedActivity();
+            assertEquals(Offline3DActivity.class.getName(),classic.getComponent().getClassName());
+            assertTrue(classic.getBooleanExtra(Offline3DActivity.EXTRA_SINGLE_IMAGE,false));
+            home.findViewById(R.id.sf3dButton).performClick();
+            assertEquals(Sf3dActivity.class.getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
+            home.findViewById(R.id.fusion360Button).performClick();
+            Intent fusion=shadowOf(home).getNextStartedActivity();
+            assertEquals(Offline3DActivity.class.getName(),fusion.getComponent().getClassName());
+            assertTrue(fusion.getBooleanExtra(Offline3DActivity.EXTRA_FUSION_360,false));
+            assertNotNull(text(root,"Sync Contour"));assertNotNull(text(root,"Sync Vue"));
+            text(root,"Plus d’outils et connexion").performClick();
             int[] ids={R.id.mode25dButton,R.id.mode3dButton,R.id.assets3dButton,R.id.settingsButton,R.id.offline3dButton};
             Class<?>[] targets={MainActivityV52.class,Manual3DActivity.class,Asset3DActivity.class,SettingsActivity.class,Offline3DActivity.class};
             for(int i=0;i<ids.length;i++){
-                if(i<2)tabs.setCurrentTabByTag(i==0?"25d":"3d");
-                else if(i==4)tabs.setCurrentTabByTag("trellis");
-                home.findViewById(ids[i]).performClick();
+                View target=home.findViewById(ids[i]);assertNotNull(target);target.performClick();
                 assertEquals(targets[i].getName(),shadowOf(home).getNextStartedActivity().getComponent().getClassName());
             }
-            tabs.setCurrentTabByTag("fusion360");
-            assertNotNull(text(home.findViewById(R.id.tabFusion360),"Sync Fusion"));
-            home.findViewById(R.id.fusion360Button).performClick();
-            Intent fusionIntent=shadowOf(home).getNextStartedActivity();
-            assertEquals(Offline3DActivity.class.getName(),fusionIntent.getComponent().getClassName());
-            assertTrue("New tab must open the four-view fusion mode",
-                    fusionIntent.getBooleanExtra(Offline3DActivity.EXTRA_FUSION_360,false));
-            dataIntact();
+            assertNotNull(home.findViewById(R.id.mcpConnectionButton));dataIntact();
         }
     }
-    @Test public void settingsDetectsDownloadsPublicReleaseAndOpensContentInstaller() throws Exception {
-        try(var controller=Robolectric.buildActivity(SettingsActivity.class).setup()){
+    @Test public void settingsDetectsDownloadsReleaseAndOpensContentInstaller() throws Exception {
+        try(var fixture=new UpdateHttpFixture(); var controller=Robolectric.buildActivity(SettingsActivity.class).setup()){
             SettingsActivity settings=controller.get();View root=settings.getWindow().getDecorView();
             assertNotNull(text(root,"Réglages"));assertNotNull(text(root,"Mise à jour automatique"));
             assertNotNull(text(root,"Sync 3D · Version 6.0.0"));
             finishNetworkTasks();
             ReleaseInfo available=ReflectionHelpers.getField(settings,"available");
-            assertNotNull("A real public GitHub Release with an APK must exist",available);
+            assertNotNull("Valid public Release metadata must be accepted",available);
             assertTrue(ReleaseInfo.newer(available.version,"6.0.0"));
             assertNotNull(text(root,"Nouvelle version disponible"));
             ((Button)text(root,"Vérifier les mises à jour")).performClick();finishNetworkTasks();
@@ -121,6 +108,8 @@ public class NavigationUpdateTest {
             File ready=ReflectionHelpers.getField(settings,"ready");
             assertNotNull("Download must pass SHA256, size, package and signer checks",ready);
             assertEquals(available.bytes,ready.length());
+            assertArrayEquals(fixture.apkBytes(),java.nio.file.Files.readAllBytes(ready.toPath()));
+            assertTrue(fixture.metadataRequests()>=2);assertEquals(1,fixture.assetRequests());
             assertTrue(messages.stream().anyMatch(s->s.startsWith("Téléchargement : ")));
             assertTrue(messages.contains("Téléchargement : 100 %"));
             Intent intent=shadowOf(settings).getNextStartedActivity();assertNotNull(intent);
