@@ -1,0 +1,35 @@
+name: TripoSG · runtime de test Linux aligné sur Android
+on:
+  push:
+    branches: [agent/trellis-third-tab-auto-update]
+    paths: ['.github/workflows/sg-desktop-runtime.yml']
+permissions:
+  contents: read
+jobs:
+  test-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extraire le même ONNX Runtime que les tests Gradle
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n "s/.*testRuntimeOnly 'com.microsoft.onnxruntime:onnxruntime:\([0-9.]*\)'.*/\1/p" app/build.gradle)
+          test -n "$VERSION"
+          NAME="onnxruntime-$VERSION.jar"
+          PATH_ORT="com/microsoft/onnxruntime/onnxruntime/$VERSION/$NAME"
+          curl -fsSL --retry 4 "https://repo.maven.apache.org/maven2/$PATH_ORT" -o "$NAME"
+          DIGEST=$(curl -fsSL --retry 4 "https://repo.maven.apache.org/maven2/$PATH_ORT.sha1")
+          echo "$DIGEST  $NAME" | sha1sum -c -
+          mkdir runtime
+          unzip -j "$NAME" 'ai/onnxruntime/native/linux-x64/*.so*' -d runtime
+          unzip -j "$NAME" 'META-INF/*LICENSE*' 'META-INF/*NOTICE*' -d runtime || true
+          test -f runtime/libonnxruntime.so
+          readelf -d runtime/libonnxruntime.so | grep SONAME
+          sha256sum runtime/*.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sg-desktop-ort
+          path: runtime/
+          retention-days: 1
