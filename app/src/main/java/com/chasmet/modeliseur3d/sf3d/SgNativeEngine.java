@@ -13,7 +13,7 @@ import java.util.concurrent.CancellationException;
 /** TripoSG, not SF3D: DINOv2 -> 21-block rectified flow -> VAE SDF -> GLB.
  * Sessions are loaded sequentially to bound the native memory peak. */
 public final class SgNativeEngine {
-    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=256;
+    private static final int C=64,WIDTH=2048,COND=257*1024,QUERY=1024;
     private static final float BOUND=1.005f;
     private final SgPack pack;private final Sf3dNativeEngine.Options options;private final Sf3dNativeEngine.Progress progress;
     private OrtEnvironment env;private OrtSession.RunOptions active;private volatile boolean cancelled;
@@ -223,14 +223,14 @@ public final class SgNativeEngine {
             float min=Float.POSITIVE_INFINITY,max=Float.NEGATIVE_INFINITY;
             for(int dz=0;dz<2;dz++)for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){float d=f.density[Sf3dDetailField.idx(x+dx,y+dy,z+dz,n)];min=Math.min(min,d);max=Math.max(max,d);}
             // True sign change and a conservative halo around the learned SDF isosurface.
-            if(min>10.75f||max<9.25f)continue;
+            if(min>10.2f||max<9.8f)continue;
             for(int zz=Math.max(0,z-1);zz<=Math.min(m-1,z+1);zz++)for(int yy=Math.max(0,y-1);yy<=Math.min(m-1,y+1);yy++)for(int xx=Math.max(0,x-1);xx<=Math.min(m-1,x+1);xx++)out[Sf3dDetailField.idx(xx,yy,zz,m)]=true;
         }}
         return out;
     }
     private Sf3dDetailField field(float[] features,int tokens,int grid)throws Exception{
         // Dense 48/64 base: avoid missing arms, fingers and other thin structures in a 32³ field.
-        int side=Math.min(grid,64),total=side*side*side+(grid>side?grid*grid*grid:0);
+        int side=grid==64?40:Math.min(grid,64),total=side*side*side+(grid>side?grid*grid*grid:0);
         Sf3dDetailField coarse=new Sf3dDetailField(side,false);
         try(OrtSession m=session("vae_query.onnx");OnnxTensor kv=tensor(features,1,tokens,1024)){
             float[] raw=evaluate(m,kv,side,null,null,0,total,0);float sign=orientation(raw,side);
@@ -314,7 +314,7 @@ public final class SgNativeEngine {
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
                 SgCheckpoint.clear(ctx.getCacheDir());
-                mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
+                mesh=null;report=null;progress.note(bad.getMessage());if(grid==64||attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
             }
         }
         if(mesh==null||report==null)throw new IOException("TripoSG : aucune surface complète validée.");
