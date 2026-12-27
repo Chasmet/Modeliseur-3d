@@ -8,11 +8,11 @@ permissions:
 jobs:
   sg-java:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 155
     strategy:
       fail-fast: false
       matrix:
-        grid: [64,128]
+        grid: [64,128,48]
     env:
       MODELISEUR_MAVEN_MIRROR: 'true'
       SG_QA_ROOT: ${{ github.workspace }}/build/test-input
@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 2f1a9808d20fd25c6d9d5318b45c3e02f12e859b
+          ref: 46da3364cd8551058c5b4959dd8c83139ef922dd
           persist-credentials: false
           path: qa
       - uses: actions/setup-java@v4
@@ -40,11 +40,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$SG_QA_ROOT"
-          mv build/sg-release-check "$SG_QA_ROOT/triposg-mobile-v2"
+          mv build/sg-release-check "$SG_QA_ROOT/triposg-mobile-v3"
           cp tools/triposg-validation/mannequin.png "$SG_QA_ROOT"
           cp tools/sg-java-qa/SgFullPathTest.java qa/tools/android-smoke/
           cd qa
           chmod +x gradlew
+          ./gradlew --version || ./gradlew --version
           ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.SgFullPathTest
       - uses: actions/upload-artifact@v4
         if: always()

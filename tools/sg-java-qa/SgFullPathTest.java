@@ -27,16 +27,31 @@ public class SgFullPathTest {
         Sf3dNativeEngine.Options options=new Sf3dNativeEngine.Options(grid,2,true,false,false,0f,1f);
         File log=new File(root,"diagnostics.txt");
         try(PrintStream stream=new PrintStream(log)){
+            boolean[] resumed={false},interrupt={grid==64};
             Sf3dNativeEngine.Progress progress=new Sf3dNativeEngine.Progress(){
                 public void begin(int id){note("Stage "+id);}
-                public void units(int n,int d){}
+                public void units(int n,int d){
+                    if(interrupt[0]&&d>43&&n==43){
+                        interrupt[0]=false;
+                        throw new java.util.concurrent.CancellationException("Stop after the first checkpoint");
+                    }
+                }
+                public void resumed(){resumed[0]=true;note("Resumed from saved latent");}
                 public void check(){if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();}
                 public void note(String text){System.out.println(text);stream.println(text);stream.flush();}
                 public void phase(String text){if(!text.contains("bloc ")||text.endsWith("bloc 21/21"))note(text);}
                 public void retry(String why){note(why);}
             };
             SgNativeEngine engine=new SgNativeEngine(pack,options,progress);
+            if(grid==64){
+                try{
+                    engine.generate(RuntimeEnvironment.getApplication(),texture,source,null,output,null);
+                    fail("Missing interruption");
+                }catch(java.util.concurrent.CancellationException expected){assertFalse(output.exists());}
+                engine=new SgNativeEngine(pack,options,progress);
+            }
             assertFalse(engine.generate(RuntimeEnvironment.getApplication(),texture,source,null,output,null));
+            if(grid==64)assertTrue("No saved step restored",resumed[0]);
         }
         byte[] file=Files.readAllBytes(output.toPath());
         ByteBuffer b=ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN);
