@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10283d">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; connect-src 'self' blob:; img-src blob: data:;">
+<title>Sync Compression · Sync 3D</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f7fa;--card:#fff;--ink:#172e40;--muted:#4e6476;--line:#d5e0e8;--soft:#eaf1f5;--accent:#006e61;--good:#006553;--warn:#855000;--bad:#a52733}
+*{box-sizing:border-box}body{margin:0;padding:16px 14px max(24px,env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}main{max-width:1060px;margin:auto}
+header{display:flex;align-items:center;gap:12px}h1{font-size:23px;margin:12px 0}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px;margin:16px 0 8px}p{line-height:1.55;margin:9px 0}
+section{margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--card)}.hero{background:#10283d;color:#eef8fc;border:0}.hero p{color:#c6dde8}.eyebrow{text-transform:uppercase;letter-spacing:.1em;font-size:12px;font-weight:700;color:#7ce6ce}
+button,select{border:1px solid transparent;border-radius:11px;padding:12px;min-height:46px;font:600 15px system-ui;color:var(--ink);background:var(--soft)}button{cursor:pointer}button.primary{background:var(--accent);color:#fff}button:disabled,select:disabled{opacity:.42;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #43a9df;outline-offset:2px}
+button[aria-pressed=true]{background:var(--accent);color:#fff}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>button{flex:1}.actions{display:grid;grid-template-columns:1fr;gap:10px}.field{display:grid;gap:7px;min-width:0}.field select{width:100%}.settings{display:grid;gap:14px}.toggle{display:flex;align-items:center;gap:10px;line-height:1.5}.toggle input{width:20px;height:20px;accent-color:var(--accent);flex-shrink:0}
+small,.muted{color:var(--muted);line-height:1.55}small{display:block;font-size:13px}.source{overflow-wrap:anywhere;font-weight:600}.stage{position:relative;height:min(60vh,480px);min-height:280px;background:#10283d;border-radius:14px;overflow:hidden;touch-action:none;margin:12px 0}.stage canvas{display:block;width:100%;height:100%}.stage-labels{display:flex;justify-content:space-around;position:absolute;inset:10px 0 auto;z-index:1;pointer-events:none}.stage-labels span{color:white;background:#10283dcc;border:1px solid #537084;border-radius:7px;padding:5px 10px;font-size:13px}.empty{display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#c6dde8;height:100%}.divider{position:absolute;left:50%;top:0;bottom:0;border-left:1px solid #718798;pointer-events:none}
+.viewer-controls{display:grid;gap:10px}.transport{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.time-row{display:flex;gap:12px;align-items:center}.time-row input{min-width:0;flex:1;accent-color:var(--accent)}output{font:13px ui-monospace,monospace;white-space:nowrap}.playback{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.playback select{min-width:90px}.toolbar{margin-top:8px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.metric{background:var(--soft);border-radius:12px;padding:12px}.metric small{margin-bottom:5px}.metric strong{font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}#gain{color:var(--good)}
+#status{white-space:pre-line;overflow-wrap:anywhere;margin-top:12px}progress{width:100%;height:8px;accent-color:var(--accent)}[hidden]{display:none!important}.ok,.pass{color:var(--good)}.warn,.warning{color:var(--warn)}.fail,.error{color:var(--bad)}.na{color:var(--muted)}
+.checks{display:grid;gap:9px;list-style:none;padding:0;margin:12px 0}.checks li{padding:12px;border:1px solid var(--line);border-radius:11px;line-height:1.45}.checks strong{font-size:15px}.checks small{padding-left:26px;margin-top:4px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}td{overflow-wrap:anywhere}tbody td:not(:first-child){font-variant-numeric:tabular-nums}details{margin-top:14px}summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}#issues{padding-left:22px;font-size:13px;overflow-wrap:anywhere;line-height:1.5}#saved{font-weight:600;overflow-wrap:anywhere}.compat{font-size:13px}
+@media(min-width:700px){.workspace{display:grid;grid-template-columns:1.4fr 1fr;align-items:start;gap:16px}.workspace>section{margin-top:0}.workspace #preview-panel{position:sticky;top:12px}.settings{grid-template-columns:1fr}.stage{height:410px}.actions.dual{grid-template-columns:1fr 1fr}}
+@media(max-width:380px){body{padding-left:8px;padding-right:8px}section{padding:12px}.metric{padding:8px}.metric strong{font-size:16px}button{padding:11px 8px;font-size:14px}}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1824;--card:#132738;--ink:#e7f2f8;--muted:#a9bfce;--line:#2c4457;--soft:#213c50;--accent:#007d6c;--good:#7de3c6;--warn:#ffcc7b;--bad:#ffa2a9}}
+</style></head>
+<body><main>
+<header><button id="back" aria-label="Retour à l’accueil">Retour</button><h1>Sync Compression</h1></header>
+<section class="hero"><div class="eyebrow">Atelier GLB · 100 % local</div><h2 style="margin-top:8px">Compresser. Comparer. Vérifier.</h2><p>Garde les animations, le squelette et les textures de ton modèle. Prévisualise les deux versions ici, puis exporte une copie vérifiée.</p></section>
+<section><h2>1. Choisir le modèle</h2><div class="row"><button id="choose">Importer un GLB</button><button id="last">Dernier modèle créé</button></div><p id="source" class="source">Aucun modèle choisi.</p><small>GLB autonome jusqu’à 64 Mio. Les fichiers déjà animés conservent leurs propres animations.</small></section>
+<div class="workspace">
+<section id="preview-panel"><h2>2. Tester et comparer</h2>
+<div class="row" role="group" aria-label="Version affichée"><button id="view-original" aria-pressed="true" disabled>Original</button><button id="view-candidate" aria-pressed="false" disabled>Copie</button><button id="view-compare" aria-pressed="false" disabled>Comparer</button></div>
+<div id="stage" class="stage" aria-label="Visionneuse 3D interactive"><div id="empty" class="empty">Importe un modèle pour voir ses animations.</div><div class="stage-labels"><span id="label-left" hidden>Original</span><span id="label-right" hidden>Copie</span></div><div id="divider" class="divider" hidden></div></div>
+<small id="viewer-status" role="status">Un doigt pour tourner · deux doigts pour déplacer · pince pour zoomer.</small>
+<div class="viewer-controls">
+<label class="field" for="clips"><span>Animation originale</span><select id="clips" disabled><option value="">Aucun modèle chargé</option></select></label>
+<div class="transport"><button id="play" disabled>▶ Lecture</button><button id="pause" disabled>Ⅱ Pause</button><button id="stop" disabled>■ Arrêt</button></div>
+<div class="time-row"><input id="timeline" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position de lecture" disabled><output id="time">0:00 / 0:00</output></div>
+<div class="playback"><label class="toggle"><input id="loop" type="checkbox" checked disabled>Boucle</label><label>Vitesse <select id="speed" disabled><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div>
+<div class="row toolbar"><button id="camera" disabled>Recentrer</button><button id="skeleton" aria-pressed="false" disabled>Voir les os</button></div>
+</div></section>
+<section><h2>3. Compresser sans perte</h2><div class="settings">
+<label class="field" for="effort"><span>Effort de compression</span><select id="effort" disabled><option value="maximum" selected>Maximum · plus long</option><option value="balanced">Équilibré · plus rapide</option></select></label>
+<label class="toggle"><input id="compress-animations" type="checkbox" checked disabled>Compresser aussi les données d’animation</label>
+<small>La précision reste identique avec tous les réglages. Désactiver cette option laisse les données d’animation non compressées, sans les supprimer.</small>
+<div class="actions"><button id="compress" class="primary" disabled>Compresser et vérifier</button><button id="expand" disabled>Restaurer un GLB standard</button></div></div>
+<p id="status" role="status" aria-live="polite">Prêt.</p><progress id="progress" aria-label="Traitement en cours" hidden></progress><button id="cancel-work" hidden>Annuler le traitement</button>
+<div id="metrics" hidden><div class="metrics"><div class="metric"><small>Original</small><strong id="before">—</strong></div><div class="metric"><small>Copie</small><strong id="after">—</strong></div><div class="metric"><small>Réduction</small><strong id="gain">—</strong></div></div><small id="compression-detail"></small></div>
+<p class="compat muted">Le gain dépend du fichier. Les textures déjà compressées restent intactes. Le GLB compressé demande un lecteur compatible Meshopt ; une copie standard peut être restaurée ici.</p>
+</section></div>
+<section id="report" hidden><h2 id="report-title">4. Bilan technique</h2><p id="verdict"></p><ul id="checks" class="checks"></ul>
+<details id="inventory"><summary>Inventaire avant / après</summary><div class="table-wrap"><table><thead><tr><th>Élément</th><th>Original</th><th>Copie</th></tr></thead><tbody id="counts"></tbody></table></div><div class="table-wrap"><table><thead><tr><th>Animation</th><th>Original</th><th>Copie</th></tr></thead><tbody id="animation-list"></tbody></table></div></details>
+<details id="issue-details" hidden><summary>Détails des avertissements et erreurs</summary><ul id="issues"></ul></details>
+<small id="verification-scope">Les contrôles portent sur les données du GLB et son chargement 3D. Le test de lecture vérifie plusieurs instants de chaque animation ; la comparaison manuelle reste disponible.</small>
+<div class="actions dual" style="margin-top:16px"><button id="save" class="primary" disabled>Valider et exporter une nouvelle copie</button><button id="retest" disabled>Relancer les vérifications</button></div>
+<p id="saved" hidden></p><button id="reopen" hidden>Retester le fichier enregistré</button>
+</section>
+<small>Sync 3D · APK personnel · Le fichier original est conservé. Aucune animation n’est créée ni remplacée dans cet atelier.</small>
+</main><script src="compression.js"></script></body></html>
