@@ -1,0 +1,72 @@
+name: Publier l’APK 6.38.3 déjà validé
+on:
+  push:
+    branches: [qa/publish-6383]
+    paths: ['.github/workflows/publish-tested-6383.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: modeliseur-public-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TESTED: 9f3654fcc98fb82f09005593df54ebc9cd122dac
+      TEST_RUN: '52107424372'
+      APK_SHA: 374f08ff5c7d7bf6c2d7e6b5d620e43c58869d28c4195cc6a34e6716ffe9930b
+      APK: Modeliseur-3D-6.38.3.apk
+      TAG: v6.38.3
+      CERT: 29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9f3654fcc98fb82f09005593df54ebc9cd122dac
+      - name: Vérifier provenance du build et obtenir l’APK original signé
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED"
+          test "$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)" = "6.38.3"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN" | jq -e --arg sha "$TESTED" '.head_sha==$sha and .conclusion=="success" and .status=="completed" and .head_branch=="agent/trellis-third-tab-auto-update" and .path==".github/workflows/release.yml"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/artifacts" | jq -e 'any(.artifacts[]; .id==17975852507 and .name=="Modeliseur-3D-6.38.3-APK-signe" and .expired==false and .digest=="sha256:9eec15a616c2f9c87beaa809ebc76fea84a13b791f6d57639205b2f25b056e0f")'
+          gh run download "$TEST_RUN" --repo "$GITHUB_REPOSITORY" --name Modeliseur-3D-6.38.3-APK-signe --dir "$RUNNER_TEMP/verified"
+          cd "$RUNNER_TEMP/verified"
+          test "$(stat -c%s "$APK")" = 530145174
+          printf '%s  %s\n' "$APK_SHA" "$APK" | sha256sum -c -
+          sha256sum -c "$APK.sha256"
+          unzip -t "$APK" >/dev/null
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/cert.txt"
+          grep -Fq "SHA-256 digest: $CERT" "$RUNNER_TEMP/cert.txt"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          grep -Fq "package: name='com.chasmet.modeliseur3d' versionCode='107' versionName='6.38.3'" "$RUNNER_TEMP/badging.txt"
+          ! grep -q '^application-debuggable' "$RUNNER_TEMP/badging.txt"
+      - name: Publier le fichier identique pour la mise à jour automatique
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$latest" != v6.38.2 && "$latest" != "$TAG" ]]; then
+            echo "Une autre version est déjà publiée : arrêt sans modification." >&2; exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/release-state.txt" 2>/dev/null; then
+            echo "Release déjà présente : ne pas écraser." >&2; exit 1
+          fi
+          GITHUB_SHA="$TESTED" bash signing/publish_source_snapshot.sh 6.38.3 "$RUNNER_TEMP/source.txt"
+          source_commit=$(cat "$RUNNER_TEMP/source.txt")
+          cp release-notes/6.38.3.md "$RUNNER_TEMP/notes.md"
+          printf '\nAPK original signé, vérifié lors du run %s.\nSources APK : %s.\n' "$TEST_RUN" "$source_commit" >> "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$RUNNER_TEMP/verified/$APK" "$RUNNER_TEMP/verified/$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$source_commit" --title "Modéliseur 3D 6.38.3" --notes-file "$RUNNER_TEMP/notes.md" --draft
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg n "$APK" --arg digest "sha256:$APK_SHA" 'any(.assets[]; .name==$n and .size==530145174 and .digest==$digest)'
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          for i in $(seq 1 12); do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg tag "$TAG" --arg n "$APK" --arg digest "sha256:$APK_SHA" '.tag_name==$tag and .draft==false and .prerelease==false and any(.assets[]; .name==$n and .size==530145174 and .digest==$digest)'; then
+              echo "Mise à jour automatique 6.38.3 disponible et empreinte vérifiée."
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
