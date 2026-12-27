@@ -4,6 +4,9 @@ package com.chasmet.modeliseur3d.sf3d;
 final class SgMemory {
     private static final long MIB=1024L*1024;
     private SgMemory(){}
+    static boolean canPreload(int tokens,long available,long threshold,boolean low){
+        return tokens==1024&&canPair(tokens,available,threshold,low)&&available-threshold>=3584L*MIB;
+    }
     static boolean canPair(int tokens,long available,long threshold,boolean low){
         if(low||available<=0||threshold<0||threshold>=available)return false;
         if(tokens!=1024&&tokens!=2048)return false;
