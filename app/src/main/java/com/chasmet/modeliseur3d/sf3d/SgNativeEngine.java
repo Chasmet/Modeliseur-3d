@@ -41,9 +41,9 @@ public final class SgNativeEngine {
             }finally{synchronized(this){active=null;}}
         }catch(OrtException e){check();throw e;}
     }
-    private static SgInput.Bounds bounds(Bitmap source){
+    private static int[] argb(Bitmap source){
         int w=source.getWidth(),h=source.getHeight();int[] argb=new int[w*h];
-        source.getPixels(argb,0,w,0,0,w,h);return SgInput.bounds(argb,w,h);
+        source.getPixels(argb,0,w,0,0,w,h);return argb;
     }
     private static float[] pixels(Bitmap source,SgInput.Bounds b)throws IOException{
         // Official DINOv2 registration: square with 10% margin, white, 256 -> center 224.
@@ -169,7 +169,16 @@ public final class SgNativeEngine {
         int requested=options.grid,grid=requested,tokens=SgFlow.tokens(grid),steps=SgFlow.steps(grid);
         Runtime rt=Runtime.getRuntime();long free=rt.maxMemory()-(rt.totalMemory()-rt.freeMemory());
         if(tokens==2048&&free<240L*1024*1024)throw new IOException("TripoSG complet : mémoire Java insuffisante. Ferme les autres applications ou utilise Aperçu.");
-        progress.begin(1);progress.phase("Encodeur DINOv2 · sujet entier");SgInput.Bounds subject=bounds(inference);float[] cond=encode(inference,subject);progress.units(1,1);
+        progress.begin(1);progress.phase("Encodeur DINOv2 · sujet entier");
+        SgInput.Bounds subject;
+        SgSilhouette.Mask mask;
+        {
+            int w=inference.getWidth(),h=inference.getHeight();
+            int[] colors=argb(inference);
+            subject=SgInput.bounds(colors,w,h);
+            mask=SgSilhouette.prepare(colors,w,h,subject);
+        }
+        float[] cond=encode(inference,subject);progress.units(1,1);
         int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;
         for(int attempt=0;attempt<2;attempt++){
             seed=42+attempt;
@@ -188,7 +197,7 @@ public final class SgNativeEngine {
                 // Validate in final GLB axes, before face operations or texture projection.
                 float[] pos=mesh.positions.clone();
                 for(int i=0;i<pos.length;i+=3){float a=pos[i];pos[i]=pos[i+1];pos[i+1]=pos[i+2];pos[i+2]=a;}
-                report=SgMeshQuality.check(pos,mesh.indices,subject.aspect(),this::check);
+                report=SgMeshQuality.check(pos,mesh.indices,subject.aspect(),mask,this::check);
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
                 mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);

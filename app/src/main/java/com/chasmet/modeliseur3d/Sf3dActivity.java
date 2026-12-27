@@ -81,7 +81,7 @@ public final class Sf3dActivity extends AppCompatActivity {
         actions=ui.column();ui.pad(actions,14,8);actions.setBackgroundColor(SyncDesign.NAVY);generate=ui.action("Générer le GLB",SyncDesign.TEAL,SyncDesign.WHITE,()->{if(ready)generate();else installPack();});cancel=ui.action("Annuler le calcul",0xff36495c,SyncDesign.WHITE,this::cancel);actions.addView(generate);ui.add(actions,cancel,4);root.addView(actions);setContentView(root);
         bindPhotoTools();
     }
-    private static String sgQuality(int grid){return SgFlow.tokens(grid)+" jetons · "+SgFlow.steps(grid)+" étapes · "+grid+"³ · "+(grid<=48?"aperçu réduit":"profil officiel complet (lent)");}
+    private static String sgQuality(int grid){return SgFlow.tokens(grid)+" jetons · "+SgFlow.steps(grid)+" étapes · "+grid+"³ · "+(grid<=48?"aperçu réduit":"calcul complet (lent)");}
     private Switch toggle(LinearLayout p,String label,boolean checked){Switch s=new Switch(this);s.setText(label);s.setTextSize(14);s.setTextColor(SyncDesign.INK);s.setChecked(checked);s.setMinHeight(ui.dp(48));s.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{SyncDesign.TEAL,0xff8c9aaa}));p.addView(s);return s;}
     private void photoTools(){
         LinearLayout pic=ui.card();
@@ -224,7 +224,7 @@ public final class Sf3dActivity extends AppCompatActivity {
     }
     private static String duration(long ms){long s=ms/1000;return s>=60?(s/60)+" min "+(s%60)+" s":s+" s";}
     private void refresh(){
-        packState.setText(sg&&!ready?"Pack Android à installer après validation":(ready?"Installé · ":"À installer · ")+Math.round(packBytes()/1e6)+" Mo");
+        packState.setText(sg&&!ready?"À installer · téléchargement gratuit":(ready?"Installé · ":"À installer · ")+Math.round(packBytes()/1e6)+" Mo");
         for(View v:new View[]{manage,choose,ai,tolerance,autoFace,selectFace,boost,face,strength,fine,smooth,fidelity,power,quality})v.setEnabled(!busy);
         for(int i=0;i<quality.getChildCount();i++)quality.getChildAt(i).setEnabled(!busy);
         autoFace.setEnabled(!busy&&input.isFile());selectFace.setEnabled(!busy&&input.isFile());
@@ -331,7 +331,7 @@ public final class Sf3dActivity extends AppCompatActivity {
         String terms=license();
         if(terms.isEmpty()){note("Licence indisponible. Installation bloquée.");return;}
         new AlertDialog.Builder(this).setTitle("Installation expérimentale")
-                .setMessage((sg?"Le pack TripoSG doit être converti et qualifié pour Android avant publication. Le téléchargement sera gratuit, sans envoi de photo.":"Environ "+Math.round(packBytes()/1e6)+" Mo à télécharger. Wi-Fi conseillé. Usage commercial soumis aux conditions de Stability AI.")+"\n\n"+terms)
+                .setMessage((sg?"Le téléchargement du pack TripoSG est gratuit. Prévois plusieurs Go libres et une connexion Wi-Fi. Ta photo reste sur l’appareil.":"Environ "+Math.round(packBytes()/1e6)+" Mo à télécharger. Wi-Fi conseillé. Usage commercial soumis aux conditions de Stability AI.")+"\n\n"+terms)
                 .setNegativeButton("Annuler",null).setPositiveButton("J’accepte pour le test",(x,y)->launch(()->{
                     try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
                         check();ready=false;installEnginePack();ready=true;
@@ -602,7 +602,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                     p.phase("Préparation des détails de la photo",now());
                     TripoDetailRegion r=requested;
                     if(r==null&&fit)r=TripoFaceLocator.locate(b);
-                    if(enhance)inference=TripoInputDetailBoost.enhance(b,r,sharpen);
+                    if(enhance)inference=sg?TripoInputDetailBoost.enhanceTexture(b,r,sharpen):TripoInputDetailBoost.enhance(b,r,sharpen);
                     p.units(1,1,now());
                     Sf3dNativeEngine.Progress callback=new Sf3dNativeEngine.Progress(){
                         @Override public void begin(int id){
