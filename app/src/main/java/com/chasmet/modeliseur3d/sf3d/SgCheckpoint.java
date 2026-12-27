@@ -11,7 +11,7 @@ public final class SgCheckpoint {
     private static final int MAGIC=0x53474303;
     private static final int DIGEST=32;
     private final File file;
-    private final byte[] key;
+    private final byte[] key,alternate;
     private final int length,steps;
     public static final class State {
         final int attempt,completed;
@@ -30,6 +30,10 @@ public final class SgCheckpoint {
     SgCheckpoint(File cache,int[] pixels,int w,int h,int grid,String packDigest){
         file=new File(cache,FILE);
         length=SgFlow.tokens(grid)*64;steps=SgFlow.steps(grid);
+        key=identity(pixels,w,h,grid,packDigest);
+        alternate=grid==64||grid==128?identity(pixels,w,h,grid==64?128:64,packDigest):null;
+    }
+    private byte[] identity(int[] pixels,int w,int h,int grid,String packDigest){
         MessageDigest sha=hash();
         sha.update(packDigest.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         integer(sha,MAGIC);integer(sha,grid);integer(sha,w);integer(sha,h);
@@ -41,9 +45,17 @@ public final class SgCheckpoint {
             if(used==chunk.length){sha.update(chunk);used=0;}
         }
         sha.update(chunk,0,used);
-        key=sha.digest();
+        return sha.digest();
     }
-    State read(){
+    State read(){return read(key);}
+    // 64 and 128 differ only after diffusion. Only share a complete first-seed
+    // latent: a retry can be specific to mesh rejection on the original grid.
+    State completedSibling(){
+        if(alternate==null)return null;
+        State last=read(alternate);
+        return last!=null&&last.attempt==0&&last.completed==steps?last:null;
+    }
+    private State read(byte[] expected){
         if(file.length()!=12L+DIGEST*2L+4L*length)return null;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(file)))){
             byte[] data=new byte[12+DIGEST+4*length],stored=new byte[DIGEST];
@@ -51,7 +63,7 @@ public final class SgCheckpoint {
             if(in.read()!=-1||!MessageDigest.isEqual(stored,hash().digest(data)))return null;
             DataInputStream body=new DataInputStream(new ByteArrayInputStream(data));
             byte[] input=new byte[DIGEST];body.readFully(input);
-            if(!Arrays.equals(key,input)||body.readInt()!=MAGIC)return null;
+            if(!Arrays.equals(expected,input)||body.readInt()!=MAGIC)return null;
             int attempt=body.readInt(),done=body.readInt();
             if(attempt<0||attempt>1||done<1||done>steps)return null;
             float[] x=new float[length];
@@ -76,6 +88,7 @@ public final class SgCheckpoint {
         finally{tmp.delete();}
     }
     public static void clear(File cache){
+        SgFieldCache.clear(cache);
         new File(cache,FILE).delete();
         new File(cache,FILE+".part").delete();
     }

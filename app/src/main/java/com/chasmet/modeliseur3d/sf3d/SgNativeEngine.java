@@ -2,6 +2,7 @@ package com.chasmet.modeliseur3d.sf3d;
 
 import ai.onnxruntime.*;
 import android.content.Context;
+import android.app.ActivityManager;
 import android.graphics.*;
 import com.chasmet.modeliseur3d.model.*;
 import java.io.*;
@@ -17,10 +18,16 @@ public final class SgNativeEngine {
     private final SgPack pack;private final Sf3dNativeEngine.Options options;private final Sf3dNativeEngine.Progress progress;
     private OrtEnvironment env;private OrtSession.RunOptions active;private volatile boolean cancelled;
     private final boolean harmonize;
+    private final boolean forcePair;
     public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress){
         this(pack,options,progress,true);
     }
     public SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress,boolean harmonize){
+        this(pack, options, progress, harmonize, false);
+    }
+    // Package-private override for the desktop Android equivalence benchmark.
+    SgNativeEngine(SgPack pack,Sf3dNativeEngine.Options options,Sf3dNativeEngine.Progress progress,boolean harmonize,boolean forcePair){
+        this.forcePair=forcePair;
         this.harmonize=harmonize;this.pack=pack;this.options=options;this.progress=progress;}
     public synchronized void cancel(){cancelled=true;if(active!=null)try{active.setTerminate(true);}catch(OrtException ignored){}}
     private void check(){if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();progress.check();}
@@ -33,18 +40,31 @@ public final class SgNativeEngine {
     }
     private static Map<String,OnnxTensor> feeds(Object... args){Map<String,OnnxTensor> m=new LinkedHashMap<>();for(int i=0;i<args.length;i+=2)m.put((String)args[i],(OnnxTensor)args[i+1]);return m;}
     private OnnxTensor tensor(float[] a,long... shape)throws OrtException{return OnnxTensor.createTensor(env,FloatBuffer.wrap(a),shape);}
-    private float[] run(OrtSession model,int size,Map<String,OnnxTensor> feeds)throws Exception{
+    /** The caller owns the returned result. The CPU arena is off, so the default
+     * allocator owns the activation even after its originating session closes. */
+    private OrtSession.Result infer(OrtSession model,Map<String,OnnxTensor> feeds)throws Exception{
         check();
         try(OrtSession.RunOptions ro=new OrtSession.RunOptions()){
             synchronized(this){if(cancelled||Thread.currentThread().isInterrupted())throw new CancellationException();active=ro;}
-            try(OrtSession.Result result=model.run(feeds,model.getOutputNames(),Collections.emptyMap(),ro)){
-                if(result.size()!=1||!(result.get(0) instanceof OnnxTensor))throw new IOException("Sortie SG non valide");
-                FloatBuffer data=((OnnxTensor)result.get(0)).getFloatBuffer();if(data==null||data.remaining()!=size)throw new IOException("Dimensions SG incompatibles");
-                float[] out=new float[size];data.get(out);
-                for(float v:out)if(!Float.isFinite(v))throw new IOException("Sortie SG non finie");
-                return out;
-            }finally{synchronized(this){active=null;}}
+            try{return model.run(feeds,model.getOutputNames(),Collections.emptyMap(),ro);}
+            finally{synchronized(this){active=null;}}
         }catch(OrtException e){check();throw e;}
+    }
+    private static OnnxTensor output(OrtSession.Result result,int size)throws IOException{
+        if(result.size()!=1||!(result.get(0) instanceof OnnxTensor))throw new IOException("Sortie SG non valide");
+        OnnxTensor t=(OnnxTensor)result.get(0);
+        if(t.getInfo().type!=OnnxJavaType.FLOAT||t.getInfo().getNumElements()!=size)
+            throw new IOException("Dimensions SG incompatibles");
+        return t;
+    }
+    private float[] run(OrtSession model,int size,Map<String,OnnxTensor> feeds)throws Exception{
+        try(OrtSession.Result result=infer(model,feeds)){
+            FloatBuffer data=output(result,size).getFloatBuffer();
+            if(data==null||data.remaining()!=size)throw new IOException("Dimensions SG incompatibles");
+            float[] out=new float[size];data.get(out);
+            for(float v:out)if(!Float.isFinite(v))throw new IOException("Sortie SG non finie");
+            return out;
+        }
     }
     private static int[] argb(Bitmap source){
         int w=source.getWidth(),h=source.getHeight();int[] argb=new int[w*h];
@@ -66,48 +86,101 @@ public final class SgNativeEngine {
     private float[] encode(Bitmap input,SgInput.Bounds b)throws Exception{
         try(OrtSession m=session("encoder.onnx");OnnxTensor x=tensor(pixels(input,b),1,3,224,224)){return run(m,COND,Collections.singletonMap("pixels",x));}
     }
-    private float[] start(float[] latent,int n,float timestep)throws Exception{
-        try(OrtSession m=session("dit_in.onnx");OnnxTensor x=tensor(latent,1,n,C);OnnxTensor t=tensor(new float[]{timestep},1)){
-            return run(m,(n+1)*WIDTH,feeds("latent",x,"timestep",t));
+    /** Keep native activations, never duplicate them in Java arrays. Each live
+     * output has exactly one owner, including at a cancellation or a failed run. */
+    private final class Stream implements AutoCloseable {
+        final OnnxTensor condition;
+        final OrtSession.Result[] stack=new OrtSession.Result[10];
+        OrtSession.Result current;
+        Stream(OnnxTensor condition){this.condition=condition;}
+        void advance(OrtSession m,OnnxTensor common,int i,int count)throws Exception{
+            OnnxTensor h=current==null?common:output(current,count);
+            Map<String,OnnxTensor> in=feeds("hidden",h,"condition",condition);
+            int pop=20-i;
+            if(i>10)in.put("skip",output(stack[pop],count));
+            OrtSession.Result next=infer(m,in);
+            OrtSession.Result prev=current;
+            current=next;
+            if(i>0&&i<=10)stack[i-1]=prev;
+            else if(prev!=null)prev.close();
+            if(i>10){stack[pop].close();stack[pop]=null;}
+            OnnxTensor t=output(current,count);
+            if(!Arrays.equals(t.getInfo().getShape(),new long[]{1,count/WIDTH,WIDTH}))
+                throw new IOException("Forme interne TripoSG incorrecte");
+        }
+        float[] finish(OrtSession model,int n)throws Exception{
+            return run(model,n*C,Collections.singletonMap("hidden",output(current,(n+1)*WIDTH)));
+        }
+        @Override public void close(){
+            if(current!=null)current.close();
+            for(OrtSession.Result r:stack)if(r!=null)r.close();
         }
     }
-    private float[] block(OrtSession m,float[] h,float[] condition,float[] skip,int n)throws Exception{
-        try(OnnxTensor x=tensor(h,1,n+1,WIDTH);OnnxTensor cond=tensor(condition,1,257,1024)){
-            if(skip==null)return run(m,h.length,feeds("hidden",x,"condition",cond));
-            try(OnnxTensor s=tensor(skip,1,n+1,WIDTH)){return run(m,h.length,feeds("hidden",x,"condition",cond,"skip",s));}
+    private OrtSession.Result start(float[] x,int n,float timestep)throws Exception{
+        try(OrtSession m=session("dit_in.onnx");OnnxTensor z=tensor(x,1,n,C);OnnxTensor t=tensor(new float[]{timestep},1)){
+            return infer(m,feeds("latent",z,"timestep",t));
         }
     }
-    private float[] finish(OrtSession m,float[] h,int n)throws Exception{
-        try(OnnxTensor x=tensor(h,1,n+1,WIDTH)){return run(m,n*C,Collections.singletonMap("hidden",x));}
-    }
-    /** Execute each CFG branch separately for the complete 2048-token profile.
-     * This preserves FP32 skip activations while halving their simultaneous Java heap use.
-     * Graph sessions remain sequential; no FP16 skip approximation or silent token reduction. */
-    private float[] branch(float[] x,float[] condition,int n,int step,int steps,String label,int base,int total)throws Exception{
-        float[] h=start(x,n,SgFlow.sigma(step,steps)*1000);
-        ArrayDeque<float[]> skips=new ArrayDeque<>();
-        for(int i=0;i<21;i++){
-            check();progress.phase("Diffusion SG · "+(step+1)+"/"+steps+" · "+label+" · bloc "+(i+1)+"/21");
-            try(OrtSession m=session(String.format(Locale.ROOT,"dit_%02d.onnx",i))){
-                h=block(m,h,condition,i>10?skips.pop():null,n);
+    /** Both streams traverse identical blocks. A paired pass shares each loaded
+     * graph, not its activations. On low-memory devices keep only one stack. */
+    private void pass(float[] x,OnnxTensor[] conditions,float[][] predictions,int first,int end,
+                      int n,int step,int steps,int base,int total)throws Exception{
+        int count=(n+1)*WIDTH;
+        String phase="Diffusion SG · "+(step+1)+"/"+steps+" · ";
+        try(Stream a=new Stream(conditions[first]);Stream b=end-first==2?new Stream(conditions[1]):null){
+            OrtSession.Result common=start(x,n,SgFlow.sigma(step,steps)*1000);
+            try{
+                int unit=base+first*21;
+                for(int i=0;i<21;i++){
+                    check();
+                    String block=" · bloc "+(i+1)+"/21";
+                    progress.phase(phase+(first==0?"sans photo":"avec photo")+block);
+                    try(OrtSession m=session(String.format(Locale.ROOT,"dit_%02d.onnx",i))){
+                        OnnxTensor initial=i==0?output(common,count):null;
+                        a.advance(m,initial,i,count);
+                        progress.units(++unit,total);
+                        if(b!=null){
+                            progress.phase(phase+"avec photo"+block);
+                            b.advance(m,initial,i,count);
+                            progress.units(++unit,total);
+                        }
+                    }
+                    if(i==0){common.close();common=null;}
+                }
+            }finally{if(common!=null)common.close();}
+            try(OrtSession m=session("dit_out.onnx")){
+                predictions[first]=a.finish(m,n);
+                if(b!=null)predictions[1]=b.finish(m,n);
             }
-            if(i<10)skips.push(h);
-            progress.units(base+i+1,total);
         }
-        try(OrtSession m=session("dit_out.onnx")){return finish(m,h,n);}
     }
-    private void diffusion(float[] x,float[] cond,float[] zero,int n,int steps,int first,int attempt,SgCheckpoint resume)throws Exception{
+    private boolean paired(Context ctx,int n){
+        if(forcePair)return true;
+        ActivityManager am=(ActivityManager)ctx.getSystemService(Context.ACTIVITY_SERVICE);
+        if(am==null||am.isLowRamDevice())return false;
+        ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(info);
+        return SgMemory.canPair(n,info.availMem,info.threshold,info.lowMemory);
+    }
+    private void diffusion(Context ctx,float[] x,float[] cond,int n,int steps,int first,int attempt,SgCheckpoint resume)throws Exception{
         int prev=-1;
-        for(int step=first;step<steps;step++){
-            check();int q=step*4/steps,a=(q*steps+3)/4,b=((q+1)*steps+3)/4;
-            if(q!=prev){progress.begin(3+q);prev=q;}
-            // Count the two sets of 21 completed blocks and the final flow update.
-            int base=43*(step-a),total=43*(b-a);
-            float[] u=branch(x,zero,n,step,steps,"sans photo",base,total);
-            float[] v=branch(x,cond,n,step,steps,"avec photo",base+21,total);
-            SgFlow.advance(x,u,v,step,steps);
-            if(!resume.save(attempt,step+1,x))progress.note("Point de reprise indisponible · calcul poursuivi");
-            progress.units(base+43,total);
+        try(OnnxTensor zero=tensor(new float[COND],1,257,1024);OnnxTensor image=tensor(cond,1,257,1024)){
+            OnnxTensor[] conditions={zero,image};
+            for(int step=first;step<steps;step++){
+                check();int q=step*4/steps,a=(q*steps+3)/4,b=((q+1)*steps+3)/4;
+                if(q!=prev){progress.begin(3+q);prev=q;}
+                int base=43*(step-a),total=43*(b-a);
+                float[][] predictions=new float[2][];
+                if(paired(ctx,n))pass(x,conditions,predictions,0,2,n,step,steps,base,total);
+                else{
+                    pass(x,conditions,predictions,0,1,n,step,steps,base,total);
+                    pass(x,conditions,predictions,1,2,n,step,steps,base,total);
+                }
+                check();
+                SgFlow.advance(x,predictions[0],predictions[1],step,steps);
+                if(!resume.save(attempt,step+1,x))progress.note("Point de reprise indisponible · calcul poursuivi");
+                progress.units(base+43,total);
+            }
         }
     }
     private float[] vae(float[] x,int n)throws Exception{
@@ -189,9 +262,13 @@ public final class SgNativeEngine {
             checkpoint=new SgCheckpoint(ctx.getCacheDir(),colors,w,h,requested,SgPack.QUALIFIED_DIGEST);
             mask=SgSilhouette.prepare(colors,w,h,subject);
         }
-        float[] cond=encode(inference,subject);progress.units(1,1);
-        int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;
         SgCheckpoint.State saved=checkpoint.read();
+        if(saved==null)saved=checkpoint.completedSibling();
+        float[] cond=null;
+        if(saved==null||saved.completed!=steps)cond=encode(inference,subject);
+        else progress.phase("Calcul SG déjà terminé · réutilisation");
+        progress.units(1,1);
+        int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;
         for(int attempt=saved==null?0:saved.attempt;attempt<2;attempt++){
             seed=42+attempt;
             if(attempt>0&&saved==null)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
@@ -205,9 +282,23 @@ public final class SgNativeEngine {
                 for(int i=0;i<x.length;i++)x[i]=(float)rng.nextGaussian();
             }
             progress.units(1,1);
-            diffusion(x,cond,new float[COND],tokens,steps,first,attempt,checkpoint);
-            progress.begin(7);progress.phase("Décodeur VAE SG · préparation des formes");float[] features=vae(x,tokens);progress.units(1,1);
-            progress.begin(8);progress.phase("Évaluation du véritable champ SDF TripoSG");Sf3dDetailField f=field(features,tokens,grid);
+            if(first<steps){
+                if(cond==null)cond=encode(inference,subject);
+                diffusion(ctx,x,cond,tokens,steps,first,attempt,checkpoint);
+            }
+            progress.begin(7);
+            SgFieldCache fields=new SgFieldCache(ctx.getCacheDir(),x,grid,SgPack.QUALIFIED_DIGEST);
+            Sf3dDetailField f=first==steps?fields.read():null;
+            boolean computed=f==null;
+            if(computed){
+                progress.phase("Décodeur VAE SG · préparation des formes");
+                float[] features=vae(x,tokens);progress.units(1,1);
+                progress.begin(8);progress.phase("Évaluation du champ SDF TripoSG");
+                f=field(features,tokens,grid);
+            }else{
+                progress.phase("Forme SG réutilisée");progress.units(1,1);
+                progress.begin(8);progress.units(1,1);
+            }
             progress.begin(9);progress.phase("Extraction et contrôle du maillage");
             try{
                 try{mesh=f.meshWithinBudget(this::check,n->used[0]=n);}
@@ -219,6 +310,7 @@ public final class SgNativeEngine {
                 float[] pos=mesh.positions.clone();
                 for(int i=0;i<pos.length;i+=3){float a=pos[i];pos[i]=pos[i+1];pos[i+1]=pos[i+2];pos[i+2]=a;}
                 report=SgMeshQuality.check(pos,mesh.indices,subject.aspect(),mask,this::check);
+                if(computed){check();fields.save(f);}
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
                 SgCheckpoint.clear(ctx.getCacheDir());

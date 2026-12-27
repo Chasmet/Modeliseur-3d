@@ -79,7 +79,7 @@ public final class Sf3dActivity extends AppCompatActivity {
             harmonize=toggle(advanced,"Harmoniser les côtés et le dos",getSharedPreferences(key(),0).getBoolean("harmonize",true));
             harmonize.setOnCheckedChangeListener((button,enabled)->getSharedPreferences(key(),0).edit().putBoolean("harmonize",enabled).apply());
         }
-        power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la forme. La photo colore la face visible. Sur un sujet détouré, les couleurs des côtés et du dos sont estimées. Désactive l’option pour un dos gris. Calcul long. En cas d’interruption, relance avec la même photo et la même qualité pour reprendre si le cache est disponible.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
+        power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la forme. La photo colore la face visible. Sur un sujet détouré, les couleurs des côtés et du dos sont estimées. À détourage identique, la dernière forme peut être réutilisée pour les retouches. Désactive l’option pour un dos gris. Calcul long. En cas d’interruption, relance avec la même photo et la même qualité pour reprendre si le cache est disponible.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
         LinearLayout progress=ui.card();progressCard=progress;LinearLayout sr=ui.row();sr.addView(ui.text("Suivi du calcul",17,SyncDesign.INK,true),new LinearLayout.LayoutParams(0,-2,1));percent=ui.text("0 %",22,SyncDesign.TEAL,true);sr.addView(percent);progress.addView(sr);bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgressTintList(ColorStateList.valueOf(SyncDesign.TEAL));ui.add(progress,bar,8);status=ui.text("Prêt à choisir une photo.",14,SyncDesign.INK,false);ui.add(progress,status,6);eta=ui.text("Temps restant : —",13,SyncDesign.MUTED,false);ui.add(progress,eta,4);diagnostic=ui.text("Le suivi indique les étapes terminées et le temps de calcul.",12,SyncDesign.MUTED,false);ui.add(progress,diagnostic,6);ui.add(body,progress,10);
         LinearLayout previous=ui.card();previous.addView(ui.text(sg?"Dernier modèle SG":"Dernier modèle Max",16,SyncDesign.INK,true));LinearLayout ar=ui.row();open=ui.action("Ouvrir",0xffe0f6ed,SyncDesign.TEAL,()->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));export=ui.action("Exporter GLB",0xffe6edf2,SyncDesign.NAVY,()->saver.launch((sg?"sync-sg-":"sync-max-")+last.substring(0,8)+".glb"));ui.weight(ar,open,0);ui.weight(ar,export,8);ui.add(previous,ar,6);ui.add(body,previous,10);
         actions=ui.column();ui.pad(actions,14,8);actions.setBackgroundColor(SyncDesign.NAVY);generate=ui.action("Générer le GLB",SyncDesign.TEAL,SyncDesign.WHITE,()->{if(ready)generate();else installPack();});cancel=ui.action("Annuler le calcul",0xff36495c,SyncDesign.WHITE,this::cancel);actions.addView(generate);ui.add(actions,cancel,4);root.addView(actions);setContentView(root);
@@ -316,7 +316,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                                 .setMessage(license()).setPositiveButton("Fermer",null).show();
                     }else if(i==2){
                         new AlertDialog.Builder(this).setTitle(sg?"Supprimer le pack SG ?":"Supprimer le pack Max ?")
-                                .setMessage(sg?"Les photos, GLB et les deux autres moteurs seront conservés.":"Les photos, GLB et le moteur classique seront conservés. Le point de reprise Max sera effacé.")
+                                .setMessage(sg?"Le cache de calcul SG sera effacé. Les photos, GLB et les deux autres moteurs seront conservés.":"Les photos, GLB et le moteur classique seront conservés. Le point de reprise Max sera effacé.")
                                 .setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(x,y)->launch(()->{
                                     try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
                                         check();ready=false;removePack();
@@ -577,7 +577,7 @@ public final class Sf3dActivity extends AppCompatActivity {
             long start=now();
             long[] history=new long[Sf3dProgress.STAGES.length];
             android.content.SharedPreferences prefs=getSharedPreferences(key()+"_eta_v4",0);
-            String key=(sg?"sg-profile-v3:":"")+n+":"+threads+":";
+            String key=(sg?"sg-profile-v3-fast:":"")+n+":"+threads+":";
             for(int i=0;i<history.length;i++)history[i]=prefs.getLong(key+i,0);
             Sf3dProgress p=new Sf3dProgress(start,history,sg?Sf3dProgress.SG_STAGES:Sf3dProgress.STAGES);
             tracker=p;detailNote="";
@@ -646,7 +646,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                     getSharedPreferences("offline_workshop",0).edit().putString("last",id)
                             .putString("lastQualityReport",sg?"TripoSG CPU expérimental · géométrie IA, texture photo":"Stable Fast 3D CPU bêta · texture UV HD").apply();
                     p.committed(now());
-                    if(sg)SgCheckpoint.clear(getCacheDir());
+                    // Keep the last SG latent privately for same-image edits.
                     long[] durations=p.successfulDurations();
                     if(durations!=null){
                         android.content.SharedPreferences.Editor e=prefs.edit();
