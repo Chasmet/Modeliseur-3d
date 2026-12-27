@@ -17,6 +17,7 @@ public final class SgFlow {
             if(!Float.isFinite(x[i]))throw new IllegalStateException("Latent TripoSG non fini");
         }
     }
-    public static int tokens(int grid){return grid<=48?1024:2048;}
-    public static int steps(int grid){return grid<=48?24:50;}
+    public static final int EXPRESS=56;
+    public static int tokens(int grid){return grid==EXPRESS?256:grid<=48?1024:2048;}
+    public static int steps(int grid){return grid==EXPRESS?8:grid<=48?24:50;}
 }

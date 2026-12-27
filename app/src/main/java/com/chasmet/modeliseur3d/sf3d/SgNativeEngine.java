@@ -314,7 +314,7 @@ public final class SgNativeEngine {
                 progress.note(report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
                 SgCheckpoint.clear(ctx.getCacheDir());
-                mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
+                mesh=null;report=null;progress.note(bad.getMessage());if(grid==SgFlow.EXPRESS||attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
             }
         }
         if(mesh==null||report==null)throw new IOException("TripoSG : aucune surface complète validée.");

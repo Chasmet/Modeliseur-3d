@@ -6,7 +6,7 @@ final class SgMemory {
     private SgMemory(){}
     static boolean canPair(int tokens,long available,long threshold,boolean low){
         if(low||available<=0||threshold<0||threshold>=available)return false;
-        if(tokens!=1024&&tokens!=2048)return false;
+        if(tokens!=256&&tokens!=1024&&tokens!=2048)return false;
         long twoStacks=2L*12*(tokens+1)*2048*4;
         long headroom=(tokens==2048?1536L:1024L)*MIB;
         return available-threshold>=twoStacks+headroom;
