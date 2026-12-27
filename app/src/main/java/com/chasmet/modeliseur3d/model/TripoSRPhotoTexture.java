@@ -186,7 +186,8 @@ public final class TripoSRPhotoTexture {
         float behind=TripoHeadFrame.smooth((.62f-z)*2);
         float hairline=TripoHeadFrame.smooth((y-.24f+.77f*TripoHeadFrame.smooth(-z*2f))*5);
         float keep=behind*hairline*(1-head.earWeight(x,y,z));
-        return blend(tinted,neural,.82f*keep);
+        int hair=blend(tinted,neural,.82f*keep);
+        return palette.sgEar(hair,x,y,z,head.earWeight(x,y,z),head.ear(x,y,z),facing);
     }
 
     private static int paint(TripoHeadFrame head,TripoHeadTexture palette,float[] point,
@@ -337,9 +338,17 @@ public final class TripoSRPhotoTexture {
                     int neural=field.color(point[0],point[1],point[2]);float facing=surface[1];
                     // Shared side texels can serve both a front fold and a hidden triangle.
                     // In SG the front and detail charts alone carry observed colour.
-                    int colour=(v==0||(!sg&&maps.visibleFront(point[0],point[1],point[2])))
-                            ?source.projected(point[0],point[1],camera,projected,transform):0;
+                    // On cloth, a side chart can still contain a truly
+                    // front-visible fold. Reuse its observed colour with a
+                    // strict z-buffer test to avoid abrupt chart patches.
+                    boolean headPoint=sg&&head!=null&&Math.abs(point[1]-head.cy)<1.4f*head.ry
+                            &&Math.abs(point[0]-head.cx)<1.4f*head.rx;
+                    boolean observed=v==0||(!sg&&maps.visibleFront(point[0],point[1],point[2]))
+                            ||(sg&&!headPoint&&(v==2||v==3||v==4||v==5)&&facing>.28f
+                            &&maps.visibleFront(point[0],point[1],point[2]));
+                    int colour=observed?source.projected(point[0],point[1],camera,projected,transform):0;
                     float front=sg?SgUvProjection.frontal(facing):photoFacing(facing);
+                    if(sg&&v!=0)front*=.93f;
                     if(tint!=null&&(v!=0||palette!=null||(colour>>>24)<=128||front<1f)){
                         // Also fill unobserved holes and grazing edges of the front
                         // chart. A fully visible photographic texel stays identical.

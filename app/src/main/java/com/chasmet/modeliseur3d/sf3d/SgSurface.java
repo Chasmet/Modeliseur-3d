@@ -47,9 +47,9 @@ final class SgSurface {
     static Result choose(Sf3dMesh raw,Sf3dDetailField field,float aspect,SgSilhouette.Mask mask,Runnable check){
         // A bad raw mesh must never pass by manipulation of the field.
         Result best=candidate(raw,aspect,mask,0f,check);
-        if(field.side!=64||mask==null||aspect<1.45f)return best;
+        if((field.side!=64&&field.side!=96)||mask==null||aspect<1.45f)return best;
         float[] alt=new float[field.density.length];
-        for(float weight:new float[]{.18f,.36f,.55f,.70f}){
+        for(float weight:field.side==96?new float[]{.18f,.36f}:new float[]{.18f,.36f,.55f,.70f}){
             expand(field.density,alt,field.side,weight,check);
             try{
                 Result c=candidate(Sf3dMesh.extract(alt,null,field.side,check),aspect,mask,weight,check);

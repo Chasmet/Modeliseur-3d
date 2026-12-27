@@ -1,0 +1,109 @@
+name: TripoSG · essai du raffinement spatial et des matières
+on:
+  push:
+    branches: [qa/sg-shape-6386]
+    paths: ['tools/sg-visual/**', '.github/workflows/sg-visual.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5]
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      SG_QA_ROOT: ${{ github.workspace }}/build/sg-check
+      SAMPLE: ${{ matrix.sample }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Préparer une clé éphémère pour ce calcul
+        id: key
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/qa-python"
+          "$RUNNER_TEMP/qa-python/bin/pip" install --quiet PyNaCl==1.6.2
+          pub=$("$RUNNER_TEMP/qa-python/bin/python" tools/sg-visual/sealed.py start)
+          echo "pub=$pub" >> "$GITHUB_OUTPUT"
+          echo "$pub" > "$RUNNER_TEMP/public.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-${{ matrix.sample }}-${{ steps.key.outputs.pub }}
+          path: ${{ runner.temp }}/public.txt
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Charger et contrôler le pack mobile V3 publié
+        run: |
+          set -euo pipefail
+          nproc; lscpu |head -15; cat /sys/fs/cgroup/cpu.max || true
+          mkdir -p "$SG_QA_ROOT/triposg-mobile-v3"
+          cd "$SG_QA_ROOT/triposg-mobile-v3"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/sg-mobile-v3"
+          curl -fsSL --retry 4 "$base/manifest.json" -o manifest.json
+          echo "bdf3ef712dd7ffff3a868c158ff5ab913cc5fc4f9661139cd6a10db8e24344ce  manifest.json" | sha256sum -c -
+          export base
+          jq -r '.files[].name' manifest.json | xargs -P 4 -n 1 bash -c 'curl -fsSL --retry 4 "$base/$0" -o "$0"'
+          jq -r '.files[] | .sha256 + "  " + .name' manifest.json | sha256sum -c -
+      - name: Contrôler les modèles de détourage et de visage
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.5/Modeliseur-3D-6.38.5.apk" -o "$RUNNER_TEMP/app.apk"
+          echo "11248f1f5509fcf15808aab7cb73501691895d2cdf69e5cf674d18fcc14bb116  $RUNNER_TEMP/app.apk" | sha256sum -c -
+          unzip -o "$RUNNER_TEMP/app.apk" assets/models/isnet_anime_fp32.onnx assets/models/face_mesh_468.onnx -d app/src/main
+          echo "6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba  app/src/main/assets/models/isnet_anime_fp32.onnx" | sha256sum -c -
+          echo "900ddb0198ee7c17d018d1920d85ba886031fcb3521bf8327c2335dd5fd6be6b  app/src/main/assets/models/face_mesh_468.onnx" | sha256sum -c -
+          rm -- "$RUNNER_TEMP/app.apk"
+          cp tools/sg-visual/SgVisualTest.java tools/android-smoke/
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:compileDebugUnitTestJavaWithJavac
+      - name: Réception de l’entrée chiffrée
+        env:
+          PUBLIC_ID: ${{ steps.key.outputs.pub }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for i in {1..35}; do
+            if git fetch --no-tags --quiet --depth=1 origin "refs/heads/$GITHUB_REF_NAME" && git cat-file -e "FETCH_HEAD:qa-input/$PUBLIC_ID.bin" 2>/dev/null; then
+              git show "FETCH_HEAD:qa-input/$PUBLIC_ID.bin" > "$SG_QA_ROOT/transfer.bin"
+              "$RUNNER_TEMP/qa-python/bin/python" tools/sg-visual/sealed.py open
+              exit 0
+            fi
+            echo "Attente du fichier sur la branche · essai $i"
+            sleep 10
+          done
+          exit 1
+      - name: Produire un GLB, vérifier le rendu répété à partir du cache
+        run: |
+          set -euo pipefail
+          umask 077
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.SgVisualTest
+          test -s "$SG_QA_ROOT/result.glb"
+      - name: Conserver le résultat chiffré
+        if: always() && steps.key.outcome == 'success'
+        env:
+          RETURN_PUBLIC: "133a47c76ccb7fbcc10f762e222662360a4f18c226fd2c36960ad0b4a7e7d231"
+        run: |
+          set -euo pipefail
+          if test -f "$SG_QA_ROOT/metrics.txt"; then
+            grep -E '^SG_(INFO|VISUAL) ' "$SG_QA_ROOT/metrics.txt" || true
+          fi
+          "$RUNNER_TEMP/qa-python/bin/python" tools/sg-visual/sealed.py save
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outcome == 'success'
+        with:
+          name: sg-check-${{ matrix.sample }}
+          path: ${{ github.workspace }}/build/sg-check/result.enc
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Supprimer les entrées temporaires
+        if: always()
+        run: rm -rf -- "$SG_QA_ROOT"

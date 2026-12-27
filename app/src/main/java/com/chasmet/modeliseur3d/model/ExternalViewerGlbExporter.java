@@ -102,6 +102,16 @@ public final class ExternalViewerGlbExporter {
                     material.put("alphaMode","OPAQUE");
                     material.remove("alphaCutoff");
                 }
+                if ("triposg".equals(provenance.optString("engine")) &&
+                        "matte-pbr-estimate".equals(provenance.optString("lighting"))) {
+                    org.json.JSONObject material=root.getJSONArray("materials").getJSONObject(0);
+                    material.remove("extensions");
+                    root.remove("extensionsUsed");
+                    material.put("name","Sync SG · éclairage dynamique mat");
+                    material.getJSONObject("pbrMetallicRoughness").put("roughnessFactor",.85);
+                    // Preserve the validated MASK and clamp sampler, even
+                    // when the colour estimate responds to scene lighting.
+                }
                 root.put("extras",provenance);json=root.toString();
             }catch(org.json.JSONException e){throw new IOException("Métadonnées GLB invalides.",e);}
         }

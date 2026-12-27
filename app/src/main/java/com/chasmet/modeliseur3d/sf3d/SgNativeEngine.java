@@ -255,7 +255,7 @@ public final class SgNativeEngine {
     }
     private Sf3dDetailField field(float[] features,int tokens,int grid)throws Exception{
         // Query every near-surface cell plus its halo at full resolution.
-        int side=grid==64?40:Math.min(grid,64),total=side*side*side+(grid>side?grid*grid*grid:0);
+        int side=options.grid==64?40:Math.min(grid,64),total=side*side*side+(grid>side?grid*grid*grid:0);
         Sf3dDetailField coarse=new Sf3dDetailField(side,false);
         try(OrtSession m=session("vae_query.onnx");OnnxTensor kv=tensor(features,1,tokens,1024)){
             float[] raw=evaluate(m,kv,side,null,null,0,total,0);float sign=orientation(raw,side);
@@ -312,7 +312,11 @@ public final class SgNativeEngine {
         if(saved==null||saved.completed!=steps)cond=encode(inference,subject);
         else progress.phase("Calcul SG déjà terminé · réutilisation");
         progress.units(1,1);
-        int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;float refinement=0;
+        // The diffusion settings remain identical to balanced SG. A higher
+        // spatial SDF sampling grid resolves smaller fingers, folds and ears.
+        // Stay within the validated heap envelope; other modes are unchanged.
+        int spatialGrid=grid==64&&rt.maxMemory()>=384L*1024*1024?96:grid;
+        int[] used={spatialGrid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;float refinement=0;
         for(int attempt=saved==null?0:saved.attempt;attempt<2;attempt++){
             seed=42+attempt;
             if(attempt>0&&saved==null)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
@@ -331,14 +335,14 @@ public final class SgNativeEngine {
                 diffusion(ctx,x,cond,tokens,steps,first,attempt,checkpoint);
             }
             progress.begin(7);
-            SgFieldCache fields=new SgFieldCache(ctx.getCacheDir(),x,grid,SgPack.QUALIFIED_DIGEST);
+            SgFieldCache fields=new SgFieldCache(ctx.getCacheDir(),x,spatialGrid,SgPack.QUALIFIED_DIGEST);
             Sf3dDetailField f=first==steps?fields.read():null;
             boolean computed=f==null;
             if(computed){
                 progress.phase("Décodeur VAE SG · préparation des formes");
                 float[] features=vae(x,tokens);progress.units(1,1);
                 progress.begin(8);progress.phase("Évaluation du champ SDF TripoSG");
-                f=field(features,tokens,grid);
+                f=field(features,tokens,spatialGrid);
             }else{
                 progress.phase("Forme SG réutilisée");progress.units(1,1);
                 progress.begin(8);progress.units(1,1);
@@ -401,7 +405,7 @@ public final class SgNativeEngine {
         boolean estimated=baked.method.contains("teintes cachées estimées");
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50);
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("spatialQueryGrid",spatialGrid).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50).put("lighting","matte-pbr-estimate");
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}
