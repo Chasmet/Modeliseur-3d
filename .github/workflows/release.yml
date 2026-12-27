@@ -323,6 +323,9 @@ jobs:
           retention-days: 30
 
       - name: Publier une vraie GitHub Release avec APK
+        # A push marked [apk-test] builds and verifies the signed APK as an
+        # Actions artifact only. It must not publish a release or move a tag.
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message != '' && !contains(github.event.head_commit.message, '[apk-test]')) }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
