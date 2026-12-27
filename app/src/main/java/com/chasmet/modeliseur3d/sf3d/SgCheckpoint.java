@@ -40,6 +40,7 @@ public final class SgCheckpoint {
         sha.update(packDigest.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         integer(sha,MAGIC);integer(sha,grid);integer(sha,w);integer(sha,h);
         integer(sha,length);integer(sha,steps);
+        if(steps==10)integer(sha,0x5347060A); // guidance schedule v2
         byte[] chunk=new byte[8192];int used=0;
         for(int p:pixels){
             chunk[used++]=(byte)(p>>>24);chunk[used++]=(byte)(p>>>16);

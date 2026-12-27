@@ -172,6 +172,23 @@ public final class TripoSRPhotoTexture {
         return TripoHeadTexture.estimate(source.pixels,source.w,source.h,uv[0]*(source.w-1),uv[1]*(source.h-1),px,py,weight);
     }
 
+    // Keep the colour measured at the very top of the hair on SG. In a
+    // short haircut the usual head samples can already fall on the forehead.
+    private static int paintSg(TripoHeadFrame head,TripoHeadTexture palette,float[] point,
+                               int neural,int colour,float facing,float weight,boolean garment){
+        int tinted=paint(head,palette,point,neural,colour,facing,weight);
+        if(!garment||head==null||palette==null)return tinted;
+        float y=(point[1]-head.cy)/head.ry;
+        if(y<-.78f||y>1.3f)return tinted;
+        float z=(point[2]-head.cz)/head.rz;
+        if(z>.68f)return tinted;
+        float x=(point[0]-head.cx)/head.rx;
+        float behind=TripoHeadFrame.smooth((.62f-z)*2);
+        float hairline=TripoHeadFrame.smooth((y-.24f+.77f*TripoHeadFrame.smooth(-z*2f))*5);
+        float keep=behind*hairline*(1-head.earWeight(x,y,z));
+        return blend(tinted,neural,.82f*keep);
+    }
+
     private static int paint(TripoHeadFrame head,TripoHeadTexture palette,float[] point,
                              int neural,int colour,float facing,float weight){
         if(palette!=null){
@@ -211,16 +228,27 @@ public final class TripoSRPhotoTexture {
             TripoQualityOptions options,TripoDetailRegion region){
         return bakeColors(mesh,color,photo,"TripoSG · UV photo",options,region,null,false,true);
     }
-    /** Optional, low-frequency SG colour estimate. The existing overload remains neutral. */
+    /** Optional masked SG colour estimate. The existing overload remains neutral. */
     public static OfflineImageVolume.Result bakeSg(MeshData mesh,SurfaceColor color,Bitmap photo,
             TripoQualityOptions options,TripoDetailRegion region,boolean harmonize){
+        return bakeSg(mesh,color,photo,options,region,harmonize,false);
+    }
+
+    /** Face colour guidance requires confirmed landmarks, not just a user crop. */
+    public static OfflineImageVolume.Result bakeSg(MeshData mesh,SurfaceColor color,Bitmap photo,
+            TripoQualityOptions options,TripoDetailRegion region,boolean harmonize,boolean confirmedFace){
         if(photo==null||photo.isRecycled()){
             Bitmap blank=Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888);
             try{return bakeSg(mesh,color,blank,options,null);}
             finally{blank.recycle();}
         }
         if(!harmonize||options.photoWeight<=0)return bakeSg(mesh,color,photo,options,region);
-        return bakeColors(mesh,color,photo,"TripoSG · UV photo",options,region,null,false,true,true);
+        TripoHeadFrame head=null;
+        if(confirmedFace&&region!=null){
+            SgHeadRefiner.Frame f=SgHeadRefiner.frame(mesh);
+            if(f!=null)head=f.toHead();
+        }
+        return bakeColors(mesh,color,photo,"TripoSG · UV photo",options,region,head,false,true,true);
     }
     private static OfflineImageVolume.Result bakeColors(MeshData mesh,SurfaceColor field,Bitmap photo,String method,
             TripoQualityOptions options,TripoDetailRegion region,TripoHeadFrame head,boolean profiles,boolean sg){
@@ -240,10 +268,13 @@ public final class TripoSRPhotoTexture {
         else source=saved.photo;
         float[] bounds=maps.bounds,p=mesh.getPositions(),n=mesh.getNormals();int[] original=mesh.getIndices();
         TripoHeadTexture palette=palette(head,source,camera,options.photoWeight);
-        SgHiddenPalette tint=sg&&harmonize?SgHiddenPalette.create(source.pixels,source.w,source.h):null;
+        SgHiddenPalette tint=sg&&harmonize?SgHiddenPalette.forTripoSg(source.pixels,source.w,source.h):null;
         if(tint!=null)method+=" · teintes cachées estimées";
         float[] outP=new float[original.length*3],outN=new float[outP.length],uv=new float[original.length*2];int[] ids=new int[original.length];int count=0;MeshEdgeMap remap=new MeshEdgeMap();
-        int[] welded=profiles?new int[original.length]:null;
+        // Blend only adjacent chart borders. Keep the two photo charts intact.
+        // On small heaps leave room for the atlas and PNG compressor.
+        boolean seamPass=sg&&tint!=null&&Runtime.getRuntime().maxMemory()>=256L*1024*1024;
+        int[] welded=profiles||seamPass?new int[original.length]:null;
         float[] projected=new float[2],transform=new float[5];
         for(int t=0;t<original.length;t+=3){
             if((t&3071)==0)check();float nx=0,ny=0,nz=0,x=0,y=0,z=0;for(int k=0;k<3;k++){int at=original[t+k]*3;nx+=n[at];ny+=n[at+1];nz+=n[at+2];x+=p[at]/3;y+=p[at+1]/3;z+=p[at+2]/3;}int v=view(nx,ny,nz);
@@ -251,7 +282,9 @@ public final class TripoSRPhotoTexture {
             // lips and cloth folds. Occluded triangles still choose a visible neural chart.
             float length=(float)Math.sqrt(nx*nx+ny*ny+nz*nz);
             // Match the start of photoFacing() for SG. Grazing angles retain their fade.
-            if(nz>length*(sg?.02f:.12f)&&maps.visibleFront(x,y,z))v=0;
+            boolean onHead=sg&&head!=null&&Math.abs(y-head.cy)<1.3f*head.ry
+                    &&Math.abs(x-head.cx)<1.35f*head.rx;
+            if(nz>length*(onHead?.26f:.12f)&&maps.visibleFront(x,y,z))v=0;
             else{
                 // An occluded SG triangle may be invisible in all six depth maps.
                 // Never let its initial normal select the photographic front chart.
@@ -259,6 +292,7 @@ public final class TripoSRPhotoTexture {
                 float best=-Float.MAX_VALUE;float[] normal={nx,ny,nz};
                 for(int chart=1;chart<6;chart++)if(maps.visible(chart,x,y,z)){float score=normal[depthAxis(chart)]*sign(chart);if(score>best){best=score;v=chart;}}
             }
+            if(sg)v=SgUvProjection.choose(v,p,original,t,onHead);
             if(region!=null&&v==0){
                 boolean inside=true;
                 for(int k=0;k<3;k++){int at=original[t+k]*3;if(!source.project(p[at],p[at+1],camera,projected,transform)||!region.contains(projected[0],projected[1])||!maps.visibleFront(p[at],p[at+1],p[at+2])){inside=false;break;}}
@@ -285,10 +319,10 @@ public final class TripoSRPhotoTexture {
                         float mu=coordinate(point[0],0,false,bounds),mv=coordinate(point[1],1,true,bounds);
                         if(!SurfaceDepthSampler.sample(maps.depths[0],maps.normalZ[0],MAP,mu,mv,6*(bounds[5]-bounds[2])/(MAP-1),surface)){row[x]=0xff303030;continue;}
                         point[2]=surface[0];int neural=field.color(point[0],point[1],point[2]),colour=source.sample(pu*(source.w-1),pv*(source.h-1));
-                        float facing=photoFacing(surface[1]);
-                        if(tint!=null&&((colour>>>24)<=128||facing<1f))
+                        float facing=sg?SgUvProjection.frontal(surface[1]):photoFacing(surface[1]);
+                        if(tint!=null&&(palette!=null||(colour>>>24)<=128||facing<1f))
                             neural=tint.color(mu,mv,surface[1],neural,options.photoWeight);
-                        row[x]=paint(head,palette,point,neural,colour,facing,options.photoWeight);continue;
+                        row[x]=sg?paintSg(head,palette,point,neural,colour,facing,options.photoWeight,tint!=null):paint(head,palette,point,neural,colour,facing,options.photoWeight);continue;
                     }
                     float jump=6*(bounds[depthAxis(v)+3]-bounds[depthAxis(v)])/(MAP-1);
                     boolean sampled=SurfaceDepthSampler.sample(maps.depths[v],maps.normalZ[v],MAP,uu,vv,jump,surface);
@@ -305,20 +339,21 @@ public final class TripoSRPhotoTexture {
                     // In SG the front and detail charts alone carry observed colour.
                     int colour=(v==0||(!sg&&maps.visibleFront(point[0],point[1],point[2])))
                             ?source.projected(point[0],point[1],camera,projected,transform):0;
-                    if(tint!=null&&(v!=0||(colour>>>24)<=128||facing<.12f)){
+                    float front=sg?SgUvProjection.frontal(facing):photoFacing(facing);
+                    if(tint!=null&&(v!=0||palette!=null||(colour>>>24)<=128||front<1f)){
                         // Also fill unobserved holes and grazing edges of the front
                         // chart. A fully visible photographic texel stays identical.
                         neural=tint.color(coordinate(point[0],0,false,bounds),coordinate(point[1],1,true,bounds),
                                 facing,neural,options.photoWeight);
                     }
-                    row[x]=paint(head,palette,point,neural,colour,photoFacing(facing),options.photoWeight);
+                    row[x]=sg?paintSg(head,palette,point,neural,colour,front,options.photoWeight,tint!=null):paint(head,palette,point,neural,colour,front,options.photoWeight);
                 }
                 atlas.setPixels(row,0,cell,(v%columns)*cell,(v/columns)*cell+y,cell,1);
             }
             if(options.adaptiveMeshing)TripoHiddenTextureDenoiser.improve(atlas,cell,columns);
             if(profiles&&TripoHiddenMaterial.improve(atlas,.90f,TripoProfileRepair.protectTop(p,head))>0)
                 method+=" · "+TripoSRSingleViewVolume.MATERIAL_METHOD;
-            if(profiles&&TripoChartBlend.correct(atlas,uv,ids,welded,count,.90f)>0)
+            if((profiles||seamPass)&&TripoChartBlend.correct(atlas,uv,ids,welded,count,seamPass?.62f:.90f)>0)
                 method+=" · "+TripoSRSingleViewVolume.SEAM_METHOD;
             return new OfflineImageVolume.Result(new MeshData(Arrays.copyOf(outP,count*3),Arrays.copyOf(outN,count*3),Arrays.copyOf(uv,count*2),ids),atlas,method+" · profondeur de texture interpolée · photo "+Math.round(options.photoWeight*100)+" % sur surfaces visibles"+(sg?(tint==null?" + dos neutre":""):" + couleurs IA cachées")+" · atlas continu "+(cell*columns)+" × "+(cell*2)+(region==null?"":" · zone détail : texture dédiée "+cell+" × "+cell+" · projection stable")+(palette==null?"":" · "+TripoSRSingleViewVolume.COLOR_METHOD));
         }catch(RuntimeException|Error e){atlas.recycle();throw e;}

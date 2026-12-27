@@ -6,6 +6,19 @@ public final class Sf3dProgress {
     public static final String[] SG_STAGES={"Préparation photo","Analyse DINOv2","Latents SG","Diffusion SG 1/4","Diffusion SG 2/4","Diffusion SG 3/4","Diffusion SG 4/4","Décodage VAE","Champ SDF","Maillage","Visage et détails","Texture photo","Enregistrement GLB"};
     private final String[] labels;
     private static final int[] WEIGHTS={5,16,5,8,8,8,8,6,14,5,4,10,3};
+    private final int[] weights;
+    // SG spends most of its time in the DiT. Count the actual block
+    // evaluations per quarter, including the shorter, image-only tail.
+    private static int[] sgWeights(int steps){
+        int[] w={5,2,1,0,0,0,0,1,7,1,1,1,1};
+        int total=SgFlow.units(0,steps,steps),allocated=0;
+        for(int q=0;q<4;q++){
+            int end=((q+1)*steps+3)/4;
+            int cumulative=(80*SgFlow.units(0,end,steps)+total/2)/total;
+            w[q+3]=cumulative-allocated;allocated=cumulative;
+        }
+        return w;
+    }
     private final long start;
     private final long[] measured=new long[STAGES.length],history;
     private int stage=0,done=0,total=1;
@@ -17,8 +30,12 @@ public final class Sf3dProgress {
     public Sf3dProgress(long now){this(now,new long[STAGES.length]);}
     public Sf3dProgress(long now,long[] history){this(now,history,STAGES);}
     public Sf3dProgress(long now,long[] history,String[] labels){
+        this(now,history,labels,64);
+    }
+    public Sf3dProgress(long now,long[] history,String[] labels,int grid){
         if(labels==null||labels.length!=STAGES.length)throw new IllegalArgumentException("Étapes invalides");
         this.labels=labels.clone();
+        weights=java.util.Arrays.equals(labels,SG_STAGES)?sgWeights(SgFlow.steps(grid)):WEIGHTS;
         if(history==null||history.length!=STAGES.length)throw new IllegalArgumentException("Historique invalide");
         this.history=history.clone();
         start=stepStart=lastEvent=now;
@@ -71,8 +88,8 @@ public final class Sf3dProgress {
         return measured.clone();
     }
     private int permille(){
-        int p=0;for(int i=0;i<stage;i++)p+=10*WEIGHTS[i];
-        return p+(int)(10L*WEIGHTS[stage]*done/total);
+        int p=0;for(int i=0;i<stage;i++)p+=10*weights[i];
+        return p+(int)(10L*weights[stage]*done/total);
     }
     public synchronized int percent(){return permille()/10;}
     public synchronized int stagePercent(){return (int)(100L*done/total);}
