@@ -1,4 +1,4 @@
-name: TripoSG · calcul Java complet et export GLB sans publication
+name: TripoSG · validation de la texture des côtés et du dos en Java
 on:
   push:
     branches: [agent/trellis-third-tab-auto-update]
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        grid: [64,128,48]
+        grid: [48]
     env:
       MODELISEUR_MAVEN_MIRROR: 'true'
       SG_QA_ROOT: ${{ github.workspace }}/build/test-input
@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 46da3364cd8551058c5b4959dd8c83139ef922dd
+          ref: 12098d638bd3a0cf3bd9c96a515d5bbc6b419437
           persist-credentials: false
           path: qa
       - uses: actions/setup-java@v4

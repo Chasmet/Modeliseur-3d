@@ -59,6 +59,8 @@ public class SgFullPathTest {
         int len=b.getInt();assertEquals(0x4e4f534a,b.getInt());
         String json=new String(file,20,len,java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(json.contains("TEXCOORD_0"));assertTrue(json.contains("images"));assertTrue(json.contains("triposg"));
+        assertTrue(json.contains("visible-photo-projection-estimated-hidden-palette"));
+        assertTrue(json.contains("sg-mobile-v3"));
         assertTrue(file.length>8192);
         if(texture!=source)texture.recycle();source.recycle();
     }
