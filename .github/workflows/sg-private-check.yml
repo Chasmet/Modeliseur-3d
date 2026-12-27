@@ -1,0 +1,103 @@
+name: TripoSG V3 · 5 essais privés en mode Équilibré
+on:
+  push:
+    branches: [qa/sg-v3-series-2712]
+    paths: ['tools/sg-private-check/**', '.github/workflows/sg-private-check.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 235
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5]
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      SG_QA_ROOT: ${{ runner.temp }}/sg-check
+      SAMPLE: ${{ matrix.sample }}
+      RETURN_PUBLIC: fd14d8319dfb2a119c8ba18d7f3953643a42208a42c34772febeb40a196b5718
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Préparer une clé éphémère pour ce calcul
+        id: key
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/qa-python"
+          "$RUNNER_TEMP/qa-python/bin/pip" install --quiet PyNaCl==1.6.2
+          pub=$("$RUNNER_TEMP/qa-python/bin/python" tools/sg-private-check/sealed.py start)
+          echo "pub=$pub" >> "$GITHUB_OUTPUT"
+          echo "$pub" > "$RUNNER_TEMP/public.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-${{ matrix.sample }}-${{ steps.key.outputs.pub }}
+          path: ${{ runner.temp }}/public.txt
+          retention-days: 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Charger et contrôler le pack mobile V3 publié
+        run: |
+          set -euo pipefail
+          mkdir -p "$SG_QA_ROOT/triposg-mobile-v3"
+          cd "$SG_QA_ROOT/triposg-mobile-v3"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/sg-mobile-v3"
+          curl -fsSL --retry 4 "$base/manifest.json" -o manifest.json
+          echo "bdf3ef712dd7ffff3a868c158ff5ab913cc5fc4f9661139cd6a10db8e24344ce  manifest.json" | sha256sum -c -
+          export base
+          jq -r '.files[].name' manifest.json | xargs -P 4 -n 1 bash -c 'curl -fsSL --retry 4 "$base/$0" -o "$0"'
+          jq -r '.files[] | .sha256 + "  " + .name' manifest.json | sha256sum -c -
+      - name: Préparer les réseaux de détourage et de visage de l’application
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.1/Modeliseur-3D-6.38.1.apk" -o "$RUNNER_TEMP/app.apk"
+          echo "c83d3dfc7ba4e832a9346c4b35779e1c4afab6a9f1a8e729f42ef2db01f89977  $RUNNER_TEMP/app.apk" | sha256sum -c -
+          unzip -o "$RUNNER_TEMP/app.apk" assets/models/isnet_anime_fp32.onnx assets/models/face_mesh_468.onnx -d app/src/main
+          echo "6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba  app/src/main/assets/models/isnet_anime_fp32.onnx" | sha256sum -c -
+          echo "900ddb0198ee7c17d018d1920d85ba886031fcb3521bf8327c2335dd5fd6be6b  app/src/main/assets/models/face_mesh_468.onnx" | sha256sum -c -
+          cp tools/sg-private-check/SgBatchTest.java tools/android-smoke/
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:compileDebugUnitTestJavaWithJavac
+      - name: Réception de l’entrée chiffrée
+        env:
+          PUBLIC_ID: ${{ steps.key.outputs.pub }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for i in {1..100}; do
+            if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/qa-input/$PUBLIC_ID.bin?ref=$GITHUB_REF_NAME" > "$SG_QA_ROOT/transfer.bin" 2>/dev/null; then
+              "$RUNNER_TEMP/qa-python/bin/python" tools/sg-private-check/sealed.py open
+              exit 0
+            fi
+            sleep 12
+          done
+          exit 1
+      - name: Exécuter le moteur Java, 2 048 jetons, 50 étapes, grille 64
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.SgBatchTest
+          test -s "$SG_QA_ROOT/result.glb"
+      - name: Chiffrer le diagnostic et le résultat
+        if: always() && steps.key.outcome == 'success'
+        run: |
+          "$RUNNER_TEMP/qa-python/bin/python" tools/sg-private-check/sealed.py save
+          if test -f "$SG_QA_ROOT/diagnostics.txt"; then
+            grep -E '^(Pack V3 verified|Cutout |Android face region|Relief:|Verified textured GLB)|[Ss]ilhouette|[Tt]riangles|[Rr]ejet' "$SG_QA_ROOT/diagnostics.txt" | tail -15 || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outcome == 'success'
+        with:
+          name: sg-check-${{ matrix.sample }}
+          path: ${{ runner.temp }}/sg-check/result.enc
+          if-no-files-found: error
+          retention-days: 7
+      - name: Nettoyage des entrées temporaires
+        if: always()
+        run: rm -rf -- "$SG_QA_ROOT"
+
