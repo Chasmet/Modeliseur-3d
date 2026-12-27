@@ -21,7 +21,7 @@ import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
-/** Integration checks: Android activities, real public Release download, installer intent. */
+/** Integration checks: Android activities, deterministic HTTPS release download, installer intent. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=25)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -82,14 +82,14 @@ public class NavigationUpdateTest {
             assertNotNull(home.findViewById(R.id.mcpConnectionButton));dataIntact();
         }
     }
-    @Test public void settingsDetectsDownloadsPublicReleaseAndOpensContentInstaller() throws Exception {
-        try(var controller=Robolectric.buildActivity(SettingsActivity.class).setup()){
+    @Test public void settingsDetectsDownloadsReleaseAndOpensContentInstaller() throws Exception {
+        try(var fixture=new UpdateHttpFixture(); var controller=Robolectric.buildActivity(SettingsActivity.class).setup()){
             SettingsActivity settings=controller.get();View root=settings.getWindow().getDecorView();
             assertNotNull(text(root,"Réglages"));assertNotNull(text(root,"Mise à jour automatique"));
             assertNotNull(text(root,"Sync 3D · Version 6.0.0"));
             finishNetworkTasks();
             ReleaseInfo available=ReflectionHelpers.getField(settings,"available");
-            assertNotNull("A real public GitHub Release with an APK must exist",available);
+            assertNotNull("Valid public Release metadata must be accepted",available);
             assertTrue(ReleaseInfo.newer(available.version,"6.0.0"));
             assertNotNull(text(root,"Nouvelle version disponible"));
             ((Button)text(root,"Vérifier les mises à jour")).performClick();finishNetworkTasks();
@@ -108,6 +108,8 @@ public class NavigationUpdateTest {
             File ready=ReflectionHelpers.getField(settings,"ready");
             assertNotNull("Download must pass SHA256, size, package and signer checks",ready);
             assertEquals(available.bytes,ready.length());
+            assertArrayEquals(fixture.apkBytes(),java.nio.file.Files.readAllBytes(ready.toPath()));
+            assertTrue(fixture.metadataRequests()>=2);assertEquals(1,fixture.assetRequests());
             assertTrue(messages.stream().anyMatch(s->s.startsWith("Téléchargement : ")));
             assertTrue(messages.contains("Téléchargement : 100 %"));
             Intent intent=shadowOf(settings).getNextStartedActivity();assertNotNull(intent);

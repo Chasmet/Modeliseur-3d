@@ -51,9 +51,14 @@ public final class UpdateManager {
         long attempted=worker?0:prefs(c).getLong("attempted",0);
         if(ReleaseInfo.foregroundDue(System.currentTimeMillis(),checked,attempted)) check(c);
     }
+    // A package-private transport seam allows deterministic tests of the complete
+    // updater. Production always opens a real HTTPS connection.
+    interface ConnectionOpener { HttpURLConnection open(URL url) throws IOException; }
+    static volatile ConnectionOpener connectionOpener = url -> (HttpURLConnection) url.openConnection();
+
     private static HttpURLConnection connection(URL url) throws IOException {
         if(!"https".equals(url.getProtocol()) || url.getUserInfo()!=null) throw new IOException("Lien HTTPS invalide.");
-        HttpURLConnection c=(HttpURLConnection)url.openConnection(); c.setInstanceFollowRedirects(false);
+        HttpURLConnection c=connectionOpener.open(url); c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(30_000); c.setReadTimeout(60_000);
         c.setRequestProperty("User-Agent","Modeliseur3D-Update"); return c;
     }

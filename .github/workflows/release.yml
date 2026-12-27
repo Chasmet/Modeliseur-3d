@@ -18,12 +18,30 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash tools/sync-action/build.sh arm64-v8a
+      # Reuse the previously verified native library only while its exact
+      # source script and artifact digest match. Otherwise compile normally.
+      - name: Récupérer la bibliothèque native déjà compilée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(git hash-object tools/sync-action/build.sh)" = "0dfcbf14ea126af03f6ef6a7959f58b0ded359db" ]; then
+            ZIP="$RUNNER_TEMP/sync-action-reuse.zip"
+            if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17986149084/zip" > "$ZIP" && echo "e7aa059a783c9cbf38881ea06aa355e221c02ed33406ff5fbb4723d55383dc5c  $ZIP" | sha256sum -c -; then
+              mkdir -p app/src/main/jniLibs/arm64-v8a
+              unzip -p "$ZIP" libsyncaction.so > app/src/main/jniLibs/arm64-v8a/libsyncaction.so || rm -f app/src/main/jniLibs/arm64-v8a/libsyncaction.so
+              readelf -h app/src/main/jniLibs/arm64-v8a/libsyncaction.so | grep -q AArch64 || rm -f app/src/main/jniLibs/arm64-v8a/libsyncaction.so
+            fi
+          fi
+      - run: |
+          test -s app/src/main/jniLibs/arm64-v8a/libsyncaction.so || bash tools/sync-action/build.sh arm64-v8a
       - uses: actions/upload-artifact@v4
         with:
           name: sync-action-arm64
@@ -285,6 +303,15 @@ jobs:
         env:
           MODELISEUR_MAVEN_MIRROR: "true"
         run: ./gradlew --no-daemon -PofflineSmoke testDebugUnitTest --tests com.chasmet.modeliseur3d.mcp.PhoneMcpServerTest
+
+      - name: Vérifier les métadonnées publiques de mise à jour
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/previous-public-release.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.draft == false and .prerelease == false and (.tag_name|test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) and any(.assets[]; (.name|endswith(".apk")) and .size>0 and .size<=536870912 and (.digest|test("^sha256:[a-f0-9]{64}$")) and (.browser_download_url|startswith("https://github.com/"+$repo+"/releases/download/")))' "$RUNNER_TEMP/previous-public-release.json"
 
       - name: Vérifier MCP direct et moteurs locaux avant publication
         env:
