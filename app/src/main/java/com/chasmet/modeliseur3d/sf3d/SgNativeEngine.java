@@ -397,11 +397,11 @@ public final class SgNativeEngine {
         progress.begin(11);progress.phase(harmonize?"Texture de face et estimation des teintes cachées":"Texture de face · dos neutre");
         // TripoSG is a geometry model, not a neural texture generator. Never claim hidden colors are learned.
         TripoQualityOptions tex=new TripoQualityOptions(grid<=32?512:grid<=48?768:1024,options.photo,options.fine,false,false);
-        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(body,(a,b,c)->0xffa4a4a4,photo,tex,region,harmonize,applied);
+        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(body,(a,b,c)->0xffa4a4a4,photo,tex,region,harmonize,applied,applied?adjusted:null);
         boolean estimated=baked.method.contains("teintes cachées estimées");
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50);
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50).put("lighting","matte-pbr-estimate").put("profilePalette","skin-tone-ear-and-stable-front");
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}

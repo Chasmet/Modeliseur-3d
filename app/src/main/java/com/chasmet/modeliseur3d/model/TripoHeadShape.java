@@ -28,7 +28,12 @@ final class TripoHeadShape {
 
     static boolean apply(TripoHeadFrame h,float[] p,int[] ids,
                          float strength,boolean smoothSurface) {
-        if(h==null||!(strength>0&&strength<=1))return false;
+        return apply(h,p,ids,strength,smoothSurface,1f);
+    }
+
+    static boolean apply(TripoHeadFrame h,float[] p,int[] ids,
+                         float strength,boolean smoothSurface,float earScale) {
+        if(h==null||!(strength>0&&strength<=1)||!(earScale>=1f&&earScale<=2.4f))return false;
         int n=p.length/3,active=0;
         int[] list=new int[n];
         float[] weights=new float[n];
@@ -72,7 +77,7 @@ final class TripoHeadShape {
             }
             // The incident triangles have been collected. Reuse weights
             // for the signed ear displacement, which can dip inside the bowl.
-            weights[j]=Math.copySign(1f,x)*h.ear(x,y,z)*h.rx*w;
+            weights[j]=Math.copySign(1f,x)*h.ear(x,y,z)*h.rx*w*earScale;
         }
         // Find a safe gain per anatomical region. Resetting individual
         // vertices causes spikes where finely subdivided faces meet coarser
