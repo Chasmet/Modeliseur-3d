@@ -224,7 +224,7 @@ public final class Sf3dNativeEngine {
     }
     public boolean generate(Context ctx,Bitmap photo,Bitmap inference,TripoDetailRegion region,File temp,TripoFaceRelief checkedFace)throws Exception{
         check();env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
-        Sf3dDetailField field;
+        Sf3dDetailField field,coarse=null;
         progress.phase("Préparation du décodeur");
         Sf3dSampler sampler=buildSampler(ctx,inference);
         progress.begin(8);
@@ -241,6 +241,7 @@ public final class Sf3dNativeEngine {
         try(OrtSession decoder=session(Sf3dTileModels.decoder(ctx,pack))){
             progress.phase("Analyse de la surface 3D");
             field=decode(decoder,sampler,base,null,0,total);
+            coarse=field;
             if(n>base){
                 progress.phase("Détails de surface · grille "+n+"³");
                 field=decode(decoder,sampler,n,field,base*base*base,total);
@@ -249,11 +250,15 @@ public final class Sf3dNativeEngine {
         sampler=null; // No more access to the 68 MiB planes during mesh and atlas creation.
         progress.begin(9);progress.phase("Construction du maillage");
         int[] meshGrid={n};
-        Sf3dMesh mesh=field.meshWithinBudget(this::check,side->meshGrid[0]=side);
+        Sf3dMesh mesh=field.recoverMax(coarse,this::check,side->meshGrid[0]=side);
+        coarse=null;
         if(meshGrid[0]!=n)progress.note("Maillage adapté à "+meshGrid[0]+"³ · couleurs conservées");
         if(options.smooth)mesh.smooth();progress.units(1,1);
+        MeshData original=viewer(mesh);
+        boolean recovered=false;
         boolean applied=false;
         progress.begin(10);
+        try{
         if(options.face&&options.detail>0){
             if(region==null)progress.note("Visage non détecté. Utilise Cadrer pour placer le visage.");
             else{
@@ -269,23 +274,36 @@ public final class Sf3dNativeEngine {
                 }
             }
         }
+        }catch(CancellationException stop){throw stop;}
+        catch(IllegalArgumentException|IllegalStateException bad){
+            // Optional face fitting must not discard the decoded surface.
+            recovered=true;applied=false;progress.note("Relief facultatif écarté · forme Max conservée");
+        }
         progress.units(1,1);
         progress.begin(11);progress.phase("Création des UV et de la texture HD");
         int cell=n<=48?512:n<=95?768:1024;
         TripoQualityOptions texture=new TripoQualityOptions(cell,options.photo,options.fine,false,false);
-        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeMax(viewer(mesh),field::surfaceColor,photo,texture,region);
+        OfflineImageVolume.Result baked;
+        try{baked=TripoSRPhotoTexture.bakeMax(recovered?original:viewer(mesh),field::surfaceColor,photo,texture,region);}
+        catch(CancellationException stop){throw stop;}
+        catch(IllegalArgumentException|IllegalStateException bad){
+            check();recovered=true;applied=false;
+            progress.note("Reprise texture Max sur le maillage IA d’origine");
+            baked=TripoSRPhotoTexture.bakeMax(original,field::surfaceColor,photo,texture,null);
+        }
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB avec texture PNG");
             org.json.JSONObject provenance=new org.json.JSONObject()
                     .put("engine","stable-fast-3d").put("appVersion","6.37.2")
                     .put("appearance","uv-photo-atlas").put("faceReliefApplied",applied)
                     .put("textureWidth",baked.texture.getWidth()).put("textureHeight",baked.texture.getHeight())
-                    .put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base);
+                    .put("postprocessRecovered",recovered).put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base);
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             // The caller only publishes a fully committed file.
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}
             check();
         }finally{baked.texture.recycle();}
+        if(recovered)progress.note("GLB Max enregistré · finition facultative récupérée.");
         return applied;
     }
 }

@@ -9,6 +9,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  actions: read
 concurrency:
   group: modeliseur-public-release
   cancel-in-progress: true
@@ -348,6 +349,27 @@ jobs:
           path: artifact/Modeliseur-3D-*.apk*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Vérifier les essais réels Max / TripoSG pour 6.38.7
+        if: ${{ steps.apk-version.outputs.version == '6.38.7' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not publish a recovery update until both real-image tests finish.
+          for id in 52283142742 52283332447; do
+            for i in $(seq 1 90); do
+              run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")
+              state=$(jq -r '.status' <<< "$run")
+              if [[ "$state" == completed ]]; then
+                jq -e '.conclusion=="success"' <<< "$run" >/dev/null
+                break
+              fi
+              sleep 10
+            done
+            [[ "$state" == completed ]]
+          done
 
       - name: Publier une vraie GitHub Release avec APK
         # A push marked [apk-test] builds and verifies the signed APK as an

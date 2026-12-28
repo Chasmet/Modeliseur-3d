@@ -640,6 +640,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                         applied=active.generate(this,b,inference,r,temp,landmarks);
                     }
                     check();
+                    GlbAlbum.header(temp); // GLB 2.0, complete binary and embedded assets before publishing.
                     if(!temp.renameTo(dst))throw new IOException("Enregistrement GLB impossible");
                     String id=dst.getName().replace(".glb","");last=id;
                     getSharedPreferences(key(),0).edit().putString("last",id).apply();
@@ -654,7 +655,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                         e.apply();
                     }
                     long elapsed=p.elapsed(now());
-                    String summary=applied?"Relief du visage appliqué.":detailNote.isEmpty()?"Modèle "+title()+" prêt.":detailNote;
+                    String summary=detailNote.startsWith("GLB ")?detailNote:applied?"Relief du visage appliqué.":detailNote.isEmpty()?"Modèle "+title()+" prêt.":detailNote;
                     DiagnosticLog.record("INFO","Max · GLB enregistré · "+elapsed+" ms");
                     runOnUiThread(()->{
                         if(closed)return;

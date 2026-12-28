@@ -27,7 +27,9 @@ final class SgSurface {
     static final class Result {
         final Sf3dMesh mesh;final SgMeshQuality.Report report;
         final float amount,score;
-        Result(Sf3dMesh m,SgMeshQuality.Report r,float w,float s){mesh=m;report=r;amount=w;score=s;}
+        final boolean warning;
+        Result(Sf3dMesh m,SgMeshQuality.Report r,float w,float s){this(m,r,w,s,false);}
+        Result(Sf3dMesh m,SgMeshQuality.Report r,float w,float s,boolean warning){mesh=m;report=r;amount=w;score=s;this.warning=warning;}
     }
     private static Result candidate(Sf3dMesh m,float aspect,SgSilhouette.Mask mask,float weight,Runnable check){
         float[] pos=viewer(m);
@@ -44,45 +46,75 @@ final class SgSurface {
         }
         return new Result(m,r,weight,score);
     }
-    static Result choose(Sf3dMesh raw,Sf3dDetailField field,float aspect,SgSilhouette.Mask mask,Runnable check){
-        // A bad raw mesh must never pass by manipulation of the field.
-        Result best=candidate(raw,aspect,mask,0f,check);
-        if(field.side!=64||mask==null||aspect<1.45f)return best;
-        float[] alt=new float[field.density.length];
-        for(float weight:new float[]{.18f,.36f,.55f,.70f}){
-            expand(field.density,alt,field.side,weight,check);
-            try{
-                Result c=candidate(Sf3dMesh.extract(alt,null,field.side,check),aspect,mask,weight,check);
-                if(c.score>best.score+.002f&&c.report.mainAreaFraction>=best.report.mainAreaFraction-.005f)
-                    best=c;
-            }catch(SgMeshQuality.Rejected|Sf3dMesh.TooComplex ignored){
-                // Keep the better validated TripoSG surface.
-            }
-        }
-        // Compare an independent reconstruction of weak SG garment signals.
-        // Prefer a complete connected shell over rays inferred from neighbours.
-        System.arraycopy(field.density,0,alt,0,alt.length);
-        if(SgGarment.recover(field.density,alt,field.side,mask,check)){
-            try{
-                Result c=candidate(Sf3dMesh.extract(alt,null,field.side,check),aspect,mask,0f,check);
-                if(c.report.components==1&&c.score>best.score+.002f)return c;
-            }catch(SgMeshQuality.Rejected|Sf3dMesh.TooComplex ignored){
-                // Only competed after the raw geometry itself was validated.
-            }
-        }
-        // Repair gaps on the already selected field only. Keep the unmodified
-        // result if registration is unreliable or the corrected mesh fails.
-        expand(field.density,alt,field.side,best.amount,check);
-        if(repair(alt,field.side,mask,check)){
-            try{
-                Result c=candidate(Sf3dMesh.extract(alt,null,field.side,check),aspect,mask,best.amount,check);
-                if(c.score>best.score+.002f&&c.report.mainAreaFraction>=best.report.mainAreaFraction-.005f)
-                    best=c;
-            }catch(SgMeshQuality.Rejected|Sf3dMesh.TooComplex ignored){
-                // The original, validated surface is still available.
-            }
-        }
+    private static Result attempt(float[] d,int n,float aspect,SgSilhouette.Mask mask,float weight,Runnable check){
+        try{return candidate(Sf3dMesh.extract(d,null,n,check),aspect,mask,weight,check);}
+        catch(SgMeshQuality.Rejected|Sf3dMesh.TooComplex|Sf3dMesh.NoSurface bad){return null;}
+    }
+    private static Result select(Result best,Result c){
+        if(c==null)return best;
+        if(best==null||c.score>best.score+.002f&&c.report.mainAreaFraction>=best.report.mainAreaFraction-.005f)return c;
         return best;
+    }
+    // Allow a real, substantial connected neural mesh when the estimated photo
+    // registration alone disagrees. Never turn empty/flat/bad indices into success.
+    private static Result review(Sf3dMesh raw,float aspect,SgSilhouette.Mask mask,Runnable check){
+        if(raw==null)return null;
+        try{
+            float[] p=viewer(raw);
+            SgMeshQuality.Report r=SgMeshQuality.check(p,raw.indices,1f,null,check);
+            if(r.mainAreaFraction<.78f||r.mainSpan<.65f||r.triangles<512)return null;
+            if(aspect>=1.45f&&(r.frontAspect<aspect*.52f||r.frontAspect>aspect*1.85f))return null;
+            SgSilhouette.Report q=SgSilhouette.evaluate(p,raw.indices,mask,check);
+            if(q.measured&&(q.iou<.32f||q.recall<.42f||q.precision<.42f))return null;
+            // Topology is unchanged. The UI and GLB metadata explicitly flag the warning.
+            return new Result(raw,r,0,q.measured?q.iou:0,true);
+        }catch(SgMeshQuality.Rejected rejected){return null;}
+    }
+    static Result choose(Sf3dMesh raw,Sf3dDetailField field,float aspect,SgSilhouette.Mask mask,Runnable check){
+        Result best=null;
+        if(raw!=null)try{best=candidate(raw,aspect,mask,0f,check);}catch(SgMeshQuality.Rejected ignored){}
+        boolean strictRaw=best!=null;
+        // Healthy models use exactly the previous quality path. Only rejected models
+        // get the extra bounded recovery attempts, without a new DiT calculation.
+        if(strictRaw&&((field.side!=64&&field.side!=96)||mask==null||aspect<1.45f))return best;
+        if(!strictRaw&&field.side>96){
+            Result warning=review(raw,aspect,mask,check);
+            if(warning!=null)return warning;
+            throw new SgMeshQuality.Rejected("surface haute résolution à reconstruire.");
+        }
+        float[] alt=new float[field.density.length];
+        if((field.side==64||field.side==96)||!strictRaw){
+            for(float weight:field.side==96?new float[]{.18f,.36f}:new float[]{.18f,.36f,.55f,.70f}){
+                expand(field.density,alt,field.side,weight,check);
+                best=select(best,attempt(alt,field.side,aspect,mask,weight,check));
+                // No need to evaluate the higher-cost repair if a non-human mesh passed.
+                if(best!=null&&(mask==null||aspect<1.45f))return best;
+            }
+        }
+        if(mask!=null&&aspect>=1.45f){
+            System.arraycopy(field.density,0,alt,0,alt.length);
+            if(SgGarment.recover(field.density,alt,field.side,mask,check)){
+                Result c=attempt(alt,field.side,aspect,mask,0f,check);
+                if(c!=null&&c.report.components==1&&(best==null||c.score>best.score+.002f))return c;
+            }
+            float weight=best==null?0:best.amount;
+            expand(field.density,alt,field.side,weight,check);
+            if(repair(alt,field.side,mask,check))best=select(best,attempt(alt,field.side,aspect,mask,weight,check));
+        }
+        if(best!=null)return best;
+        // Small, bounded level-set shifts recover near-zero SDFs. No primitive or
+        // photograph-only fake geometry is introduced, and candidates still pass QC.
+        for(float shift:new float[]{.035f,.07f,.12f,-.035f,-.07f}){
+            for(int i=0;i<alt.length;i++){
+                if((i&4095)==0)check.run();
+                alt[i]=field.density[i]+shift;
+            }
+            best=select(best,attempt(alt,field.side,aspect,mask,0,check));
+        }
+        if(best!=null)return best;
+        Result warning=review(raw,aspect,mask,check);
+        if(warning!=null)return warning;
+        throw new SgMeshQuality.Rejected("aucune surface complète récupérable après réparation locale.");
     }
     // Array order is (height, horizontal, depth). Recover narrow fabrics
     // missed between samples only within a few cells of real SG observations.

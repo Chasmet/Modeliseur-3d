@@ -48,11 +48,14 @@ public final class Sf3dMesh {
                 else{int ac=m.vertex(inside[0],outside[0]),ad=m.vertex(inside[0],outside[1]),bc=m.vertex(inside[1],outside[0]),bd=m.vertex(inside[1],outside[1]);m.tri(ac,ad,bd,dir);m.tri(ac,bd,bc,dir);}
             }
         }}
-        if(m.ic<12)throw new IllegalStateException("Aucun volume SF3D exploitable. Essaie une photo détourée différente.");
+        if(m.ic<12)throw new NoSurface();
         m.applyOffsets(check);
         int[] remap=new int[m.pc/3];Arrays.fill(remap,-1);float[] compact=new float[m.pc];int next=0;
         for(int i=0;i<m.ic;i++){int v=m.i[i];if(remap[v]<0){remap[v]=next;System.arraycopy(m.p,3*v,compact,3*next++,3);}m.i[i]=remap[v];}
         return new Sf3dMesh(Arrays.copyOf(compact,3*next),Arrays.copyOf(m.i,m.ic));
+    }
+    static final class NoSurface extends IllegalStateException {
+        NoSurface(){super("Aucun volume IA exploitable dans ce champ.");}
     }
     static final class TooComplex extends IllegalStateException {
         TooComplex(){super("Maillage trop complexe : réduis la qualité");}

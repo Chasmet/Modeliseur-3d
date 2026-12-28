@@ -11,26 +11,49 @@ final class Sf3dDetailField {
         if(n<16||n>160)throw new IllegalArgumentException("Résolution Max invalide");
         side=n;density=new float[n*n*n];offset=fine?new float[density.length*3]:null;colors=new int[density.length];
     }
+    Sf3dDetailField resample(int n,boolean offsets,Runnable check){
+        if(n==side&&offsets==(offset!=null))return this;
+        Sf3dDetailField f=new Sf3dDetailField(n,offsets);
+        for(int i=0;i<f.density.length;i++){
+            if((i&4095)==0)check.run();f.interpolate(i,this);
+        }
+        return f;
+    }
+    // Keep the learned colors even if the fine field has no usable crossings.
+    Sf3dMesh recoverMax(Sf3dDetailField coarse,Runnable check,java.util.function.IntConsumer onGrid){
+        try{return meshWithinBudget(check,onGrid);}catch(Sf3dMesh.NoSurface|Sf3dMesh.TooComplex ex){
+            if(coarse!=null&&coarse!=this)try{return coarse.meshWithinBudget(check,onGrid);}catch(Sf3dMesh.NoSurface|Sf3dMesh.TooComplex ignored){}
+            Sf3dDetailField f=side>72?resample(64,false,check):this;
+            float[] shifted=new float[f.density.length];
+            for(float shift:new float[]{.5f,1f,2f,-.5f,-1f}){
+                for(int i=0;i<shifted.length;i++){if((i&4095)==0)check.run();shifted[i]=f.density[i]+shift;}
+                try{
+                    Sf3dMesh mesh=Sf3dMesh.extract(shifted,null,f.side,check);
+                    SgMeshQuality.check(SgSurface.viewer(mesh),mesh.indices,1f,check);
+                    onGrid.accept(f.side);return mesh;
+                }catch(Sf3dMesh.NoSurface|Sf3dMesh.TooComplex|SgMeshQuality.Rejected ignored){}
+            }
+            throw ex;
+        }
+    }
     // Retry only meshing, retaining full-resolution colours for the UV atlas.
     Sf3dMesh meshWithinBudget(Runnable check,java.util.function.IntConsumer onGrid){
         int n=side;
         while(true){
             check.run();
             try{
-                Sf3dDetailField f=this;
-                if(n!=side){
-                    f=new Sf3dDetailField(n,offset!=null);
-                    for(int i=0;i<f.density.length;i++){
-                        if((i&4095)==0)check.run();
-                        f.interpolate(i,this);
-                    }
+                Sf3dDetailField f=resample(n,offset!=null,check);
+                Sf3dMesh mesh;
+                try{mesh=Sf3dMesh.extract(f.density,f.offset,n,check);}
+                catch(IllegalArgumentException ex){
+                    if(f.offset==null||!"Sommet non fini".equals(ex.getMessage()))throw ex;
+                    mesh=Sf3dMesh.extract(f.density,null,n,check);
                 }
-                Sf3dMesh mesh=Sf3dMesh.extract(f.density,f.offset,n,check);
                 onGrid.accept(n);
                 return mesh;
             }catch(Sf3dMesh.TooComplex full){
-                if(n<=48)throw full;
-                n=n>128?128:n>95?95:n>72?72:48;
+                if(n<=32)throw full;
+                n=n>128?128:n>95?95:n>72?72:n>48?48:n>40?40:32;
             }
         }
     }
