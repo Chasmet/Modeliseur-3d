@@ -5,7 +5,26 @@ public final class Sf3dProgress {
     public static final String[] STAGES={"Préparation photo","Analyse IA","Préparation forme","Forme 1/4","Forme 2/4","Forme 3/4","Forme 4/4","Plans 3D","Champ 3D","Maillage","Visage et détails","Texture HD","Enregistrement GLB"};
     public static final String[] SG_STAGES={"Préparation photo","Analyse DINOv2","Latents SG","Diffusion SG 1/4","Diffusion SG 2/4","Diffusion SG 3/4","Diffusion SG 4/4","Décodage VAE","Champ SDF","Maillage","Visage et détails","Texture photo","Enregistrement GLB"};
     private final String[] labels;
-    private static final int[] WEIGHTS={5,16,5,8,8,8,8,6,14,5,4,10,3};
+    // Permille, from the 6.38.7 95³ reference run (59.356 s). Native calls
+    // without unit callbacks advance only when completed, never on a timer.
+    private static final int[] MAX_DEFAULT={44,76,3,181,183,182,185,112,8,1,1,14,10};
+    private static int[] maxWeights(long[] durations){
+        long sum=0;
+        for(long d:durations){
+            if(d<=0||d>86400000L)return MAX_DEFAULT.clone();
+            sum+=d;
+        }
+        // Reserve one permille per stage, including the final disk commit.
+        int[] result=new int[durations.length];
+        long cumulative=0;int allocated=0;
+        for(int i=0;i<result.length;i++){
+            cumulative+=durations[i];
+            int end=(int)Math.round((1000-result.length)*(double)cumulative/sum);
+            result[i]=1+end-allocated;
+            allocated=end;
+        }
+        return result;
+    }
     private final int[] weights;
     // SG spends most of its time in the DiT. Count the actual block
     // evaluations per quarter, including the shorter, image-only tail.
@@ -35,9 +54,12 @@ public final class Sf3dProgress {
     public Sf3dProgress(long now,long[] history,String[] labels,int grid){
         if(labels==null||labels.length!=STAGES.length)throw new IllegalArgumentException("Étapes invalides");
         this.labels=labels.clone();
-        weights=java.util.Arrays.equals(labels,SG_STAGES)?sgWeights(SgFlow.steps(grid)):WEIGHTS;
         if(history==null||history.length!=STAGES.length)throw new IllegalArgumentException("Historique invalide");
         this.history=history.clone();
+        if(java.util.Arrays.equals(labels,SG_STAGES)){
+            weights=sgWeights(SgFlow.steps(grid));
+            for(int i=0;i<weights.length;i++)weights[i]*=10;
+        }else weights=maxWeights(this.history);
         start=stepStart=lastEvent=now;
     }
     public synchronized void begin(int s,long now){
@@ -88,8 +110,8 @@ public final class Sf3dProgress {
         return measured.clone();
     }
     private int permille(){
-        int p=0;for(int i=0;i<stage;i++)p+=10*weights[i];
-        return p+(int)(10L*weights[stage]*done/total);
+        int p=0;for(int i=0;i<stage;i++)p+=weights[i];
+        return p+(int)((long)weights[stage]*done/total);
     }
     public synchronized int percent(){return permille()/10;}
     public synchronized int stagePercent(){return (int)(100L*done/total);}

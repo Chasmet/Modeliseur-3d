@@ -139,12 +139,13 @@ public final class Sf3dNativeEngine {
     private FloatBuffer makePlanes(Context ctx,Bitmap inference)throws Exception{
         float[] pixels=rgb(inference);
         Sf3dCheckpoint complete=Sf3dCheckpoint.planes(ctx.getCacheDir(),pixels,this::check);
-        if(complete.exists()){
+        FloatBuffer output=null;
+        if(complete.matchesInput()){
             progress.phase("Vérification des plans 3D conservés");
-            FloatBuffer cached=allocate(3*CHANNELS_OUT*OUT_STRIDE);
-            if(complete.restore(cached)){
+            output=allocate(3*CHANNELS_OUT*OUT_STRIDE);
+            if(complete.restore(output)){
                 progress.resumed();progress.begin(7);progress.phase("Plans 3D réutilisés");progress.units(1,1);
-                return cached;
+                return output;
             }
         }
         Sf3dCheckpoint checkpoint=new Sf3dCheckpoint(ctx.getCacheDir(),pixels,this::check);
@@ -159,7 +160,8 @@ public final class Sf3dNativeEngine {
         }
         progress.begin(7);
         check();
-        FloatBuffer output=allocate(3*CHANNELS_OUT*OUT_STRIDE);
+        // On a checksum miss, tiles overwrites every channel before any sample is read.
+        if(output==null)output=allocate(3*CHANNELS_OUT*OUT_STRIDE);
         try{
             tiles(ctx,features,output);
             progress.phase("Sauvegarde des plans pour les prochains réglages");
@@ -196,8 +198,11 @@ public final class Sf3dNativeEngine {
     }
     private Sf3dDetailField decode(OrtSession decoder,Sf3dSampler sampler,int n,Sf3dDetailField coarse,
             int completed,int total)throws Exception{
-        Sf3dDetailField field=new Sf3dDetailField(n,options.fine);
-        boolean[] mask=coarse==null?null:Sf3dDetailField.candidateCells(coarse,this::check);
+        Sf3dGrid grid=coarse==null?Sf3dGrid.UNIFORM:Sf3dGrid.focus(coarse,n,this::check);
+        Sf3dDetailField field=new Sf3dDetailField(n,options.fine,grid);
+        // Keep detailed mode fully neural. Balanced and reduced-memory modes
+        // interpolate only outside the expanded candidate region.
+        boolean[] mask=coarse==null||n==160?null:Sf3dDetailField.candidateCells(coarse,this::check);
         float[] xyz=new float[DECODE_BATCH*3],features=new float[DECODE_BATCH*Sf3dSampler.FEATURES];int[] targets=new int[DECODE_BATCH];
         int k=0;
         for(int i=0;i<field.density.length;i++){
@@ -205,7 +210,7 @@ public final class Sf3dNativeEngine {
             if(mask!=null&&!field.exact(i,coarse,mask)){
                 field.interpolate(i,coarse);
             }else{
-                targets[k]=i;Sf3dMesh.point(i,n,xyz,k*3);k++;
+                targets[k]=i;field.point(i,xyz,k*3);k++;
             }
             if(k==DECODE_BATCH||i==field.density.length-1||(i&16383)==16383){
                 batch(decoder,sampler,field,targets,k,xyz,features);k=0;
@@ -232,18 +237,18 @@ public final class Sf3dNativeEngine {
         Runtime runtime=Runtime.getRuntime();
         long freeHeap=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
         if(n==160 && freeHeap<320L*1024*1024){
-            n=95;
-            progress.note("Mémoire limitée · grille réduite à 95³");
+            n=freeHeap>=208L*1024*1024?128:95;
+            progress.note("Mémoire limitée · grille adaptée à "+n+"³");
         }
-        // Full density evaluation at 160, without a coarse surface mask.
-        int base=n==95?64:n;
+        // First pass also supplies a complete fallback when fine meshing fails.
+        int base=Math.min(n,64);
         int total=base*base*base+(n>base?n*n*n:0);
         try(OrtSession decoder=session(Sf3dTileModels.decoder(ctx,pack))){
             progress.phase("Analyse de la surface 3D");
             field=decode(decoder,sampler,base,null,0,total);
             coarse=field;
             if(n>base){
-                progress.phase("Détails de surface · grille "+n+"³");
+                progress.phase("Détails de surface · grille adaptative "+n+"³");
                 field=decode(decoder,sampler,n,field,base*base*base,total);
             }
         }
@@ -256,7 +261,7 @@ public final class Sf3dNativeEngine {
         if(options.smooth)mesh.smooth();progress.units(1,1);
         MeshData original=viewer(mesh);
         boolean recovered=false;
-        boolean applied=false;
+        boolean applied=false,confirmed=checkedFace!=null;
         progress.begin(10);
         try{
         if(options.face&&options.detail>0){
@@ -269,6 +274,7 @@ public final class Sf3dNativeEngine {
                 });
                 if(face==null)progress.note("Repères du visage non confirmés. Ajuste le cadre avec Sync Zoom.");
                 else{
+                    confirmed=true;
                     applied=Sf3dFaceEnhancer.fit(mesh,photo,region,face,options.detail);
                     progress.note(applied?"Relief du visage appliqué · 468 repères":"Visage reconnu, relief non appliqué au maillage.");
                 }
@@ -283,27 +289,41 @@ public final class Sf3dNativeEngine {
         progress.begin(11);progress.phase("Création des UV et de la texture HD");
         int cell=n<=48?512:n<=95?768:1024;
         TripoQualityOptions texture=new TripoQualityOptions(cell,options.photo,options.fine,false,false);
+        TripoSRPhotoTexture.MaxTextureReport report=new TripoSRPhotoTexture.MaxTextureReport();
         OfflineImageVolume.Result baked;
-        try{baked=TripoSRPhotoTexture.bakeMax(recovered?original:viewer(mesh),field::surfaceColor,photo,texture,region);}
+        try{baked=TripoSRPhotoTexture.bakeMax(applied&&!recovered?viewer(mesh):original,field::surfaceColor,photo,texture,region,report);}
         catch(CancellationException stop){throw stop;}
         catch(IllegalArgumentException|IllegalStateException bad){
             check();recovered=true;applied=false;
             progress.note("Reprise texture Max sur le maillage IA d’origine");
-            baked=TripoSRPhotoTexture.bakeMax(original,field::surfaceColor,photo,texture,null);
+            baked=TripoSRPhotoTexture.bakeMax(original,field::surfaceColor,photo,texture,null,report);
         }
+        // An unusual contrast may be genuine (e.g. a jersey stripe). Keep a
+        // readable export, record the measurement and flag it for inspection.
+        boolean review=report.legacyAtlas||report.seamEdges>0&&report.strongSeams>report.seamEdges*.05f;
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB avec texture PNG");
             org.json.JSONObject provenance=new org.json.JSONObject()
-                    .put("engine","stable-fast-3d").put("appVersion","6.37.2")
+                    .put("engine","stable-fast-3d").put("appVersion",com.chasmet.modeliseur3d.BuildConfig.VERSION_NAME)
+                    .put("photoWidth",photo.getWidth()).put("photoHeight",photo.getHeight())
+                    .put("faceLandmarksConfirmed",confirmed)
                     .put("appearance","uv-photo-atlas").put("faceReliefApplied",applied)
                     .put("textureWidth",baked.texture.getWidth()).put("textureHeight",baked.texture.getHeight())
-                    .put("postprocessRecovered",recovered).put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base);
+                    .put("postprocessRecovered",recovered).put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base)
+                    .put("uvIsolatedTriangles",report.isolatedTriangles).put("uvFallback",report.legacyAtlas)
+                    .put("uvSeamEdges",report.seamEdges).put("uvStrongSeams",report.strongSeams)
+                    .put("uvContrastThreshold",50).put("textureReviewRequired",review)
+                    .put("adaptiveGrid",field.grid!=Sf3dGrid.UNIFORM)
+                    .put("gridGainWidth",field.grid.gain(1)).put("gridGainHeight",field.grid.gain(2))
+                    .put("gridGainDepth",field.grid.gain(0));
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             // The caller only publishes a fully committed file.
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}
             check();
         }finally{baked.texture.recycle();}
-        if(recovered)progress.note("GLB Max enregistré · finition facultative récupérée.");
+        if(review)progress.note(report.legacyAtlas?"GLB Max enregistré · vérifie la texture de secours."
+                :"GLB Max enregistré · vérifie les raccords de texture ("+report.strongSeams+"/"+report.seamEdges+").");
+        else if(recovered)progress.note("GLB Max enregistré · finition facultative récupérée.");
         return applied;
     }
 }

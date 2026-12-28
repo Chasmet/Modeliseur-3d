@@ -26,6 +26,29 @@ final class Sf3dPhotoCache {
         metaPart = new File(metadata.getPath() + ".part");
     }
 
+    /** Reimporting the very same normalized PNG must keep the original timestamp,
+     * cutout and face region. Never infer identity from the URI, size or mtime. */
+    boolean importBitmap(Bitmap image) throws IOException {
+        File part = new File(input.getPath() + ".part");
+        MessageDigest digest = sha();
+        try {
+            try (FileOutputStream stream = new FileOutputStream(part);
+                 DigestOutputStream out = new DigestOutputStream(stream, digest)) {
+                if (!image.compress(Bitmap.CompressFormat.PNG, 100, out))
+                    throw new IOException("PNG invalide");
+                out.flush();
+                if (input.isFile() && input.length() == part.length()
+                        && MessageDigest.isEqual(digest.digest(), hash(input))) return false;
+                stream.getFD().sync();
+            }
+            if (!part.renameTo(input)) throw new IOException("Photo non enregistrée");
+            clear();
+            return true;
+        } finally {
+            part.delete();
+        }
+    }
+
     String key(int tolerance, boolean ai) {
         return "max-cut-v1:" + input.lastModified() + ":" + input.length() + ":" + tolerance + ":" + ai;
     }

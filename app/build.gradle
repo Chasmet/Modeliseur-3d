@@ -78,6 +78,8 @@ android {
     namespace 'com.chasmet.modeliseur3d'
     compileSdk 34
 
+    buildFeatures { buildConfig true }
+
     signingConfigs {
         if (hasCiDebugKeystore) {
             ciDebug {
@@ -93,8 +95,8 @@ android {
         applicationId 'com.chasmet.modeliseur3d'
         minSdk 24
         targetSdk 34
-        versionCode 111
-        versionName '6.38.7'
+        versionCode 112
+        versionName '6.38.8'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 

@@ -47,7 +47,30 @@ public final class Sf3dCheckpoint {
     static Sf3dCheckpoint planes(File cacheDir,float[] rgb,Runnable check){
         return new Sf3dCheckpoint(cacheDir,image(rgb),check,3*40*384*384,true);
     }
-    boolean exists(){return file.isFile();}
+    /** Cheap preflight before allocating a 67.5 MiB output. The full digest
+     * is still checked by restore, including after any change between calls. */
+    boolean matchesInput() {
+        synchronized (LOCK) {
+            check.run();
+            if (!file.isFile() || file.length() != size()) return false;
+            try (FileInputStream input = new FileInputStream(file)) {
+                ByteBuffer header = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN);
+                read(input.getChannel(), header, HEADER);
+                return matchesHeader(header);
+            } catch (IOException | SecurityException unavailable) {
+                check.run();
+                return false;
+            }
+        }
+    }
+
+    private boolean matchesHeader(ByteBuffer header) {
+        if (header.getInt() != MAGIC || header.getInt() != elements) return false;
+        byte[] storedKey = new byte[SHA_BYTES];
+        header.get(storedKey);
+        return MessageDigest.isEqual(key, storedKey);
+    }
+
     private Sf3dCheckpoint(File cacheDir,float[] rgb,Runnable check,int elements,boolean planes) {
         if (elements < 1 || elements > TRIPLANE) throw new IllegalArgumentException("Invalid SF3D tensor size");
         this.cache = cacheDir;
@@ -136,10 +159,7 @@ public final class Sf3dCheckpoint {
                     if (in.size() != size()) throw new IOException("Incorrect checkpoint length");
                     ByteBuffer bytes = chunk();
                     read(in, bytes, HEADER);
-                    if (bytes.getInt() != MAGIC || bytes.getInt() != elements) return false;
-                    byte[] storedKey = new byte[SHA_BYTES];
-                    bytes.get(storedKey);
-                    if (!MessageDigest.isEqual(key, storedKey)) return false;
+                    if (!matchesHeader(bytes)) return false;
                     MessageDigest sha = digest();
                     sha.update(key);
                     FloatBuffer dst = destination.duplicate();
