@@ -1,0 +1,76 @@
+name: Max · formes témoins, changement de photo et reprise
+on:
+  push:
+    branches: [qa/max-fixtures-6388]
+    paths: ['app/**', 'tools/android-smoke/**', 'tools/max-fixtures-qa/**', '.github/workflows/max-fixtures.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1]
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      SG_QA_ROOT: ${{ github.workspace }}/build/sg-check
+      SAMPLE: ${{ matrix.sample }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Charger et contrôler le pack Stable Fast 3D
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import os, pathlib, re, subprocess, hashlib, concurrent.futures
+          source=pathlib.Path('app/src/main/java/com/chasmet/modeliseur3d/sf3d/Sf3dPack.java').read_text()
+          base=re.search(r'MODELS="([^"]+)"',source)[1]
+          version=re.search(r'VERSION="([^"]+)"',source)[1]
+          dest=pathlib.Path(os.environ['SG_QA_ROOT'])/version/'models';dest.mkdir(parents=True,exist_ok=True)
+          entries=re.findall(r'model\("([^"]+)",(\d+),"([a-f0-9]{64})"\)',source)
+          assert len(entries)==8
+          def download(entry):
+              name,length,sha=entry;path=dest/name
+              subprocess.run(['curl','-fsSL','--retry','4',base+name,'-o',str(path)],check=True)
+              with path.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+              assert path.stat().st_size==int(length) and digest==sha
+          with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(download,entries))
+          PYTHON
+      - name: Production locale de trois modèles témoins
+        run: |
+          set -euo pipefail
+          mkdir -p "$SG_QA_ROOT/results"
+          cp tools/triposg-validation/mannequin.png "$SG_QA_ROOT/"
+          cp tools/max-fixtures-qa/MaxFixturesTest.java tools/android-smoke/
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests '*MaxFixturesTest'
+      - name: Vérifier les exports glTF 2.0
+        run: |
+          npm ci --prefix tools/trellis --ignore-scripts
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import validator from './tools/trellis/node_modules/gltf-validator/index.js';
+          const folder=process.env.SG_QA_ROOT+'/results/';
+          for (const name of fs.readdirSync(folder).filter(n=>n.endsWith('.glb'))){
+            const r=await validator.validateBytes(new Uint8Array(fs.readFileSync(folder+name)));
+            console.log(name,r.issues.numErrors,'errors',r.issues.numWarnings,'warnings');
+            if(r.issues.numErrors)process.exitCode=1;
+          }
+          JS
+      - name: Mesures
+        if: always()
+        run: cat "$SG_QA_ROOT/results/bench.txt" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: max-fixtures
+          path: ${{ github.workspace }}/build/sg-check/results
+          retention-days: 2
+          if-no-files-found: warn
