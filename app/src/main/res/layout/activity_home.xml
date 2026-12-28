@@ -93,7 +93,9 @@
                             android:backgroundTint="@color/viewer_background" android:text="Sync IA · Choisir un moteur\nVolume, contour ou photo" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
                         <Button android:id="@+id/singleImage3dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="96dp" android:layout_marginTop="14dp"
                             android:backgroundTint="#006C61" android:text="Sync Photo\nCréer un GLB à partir d’une image" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
-                    </LinearLayout>
+                            <Button android:id="@+id/sf3dButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="86dp" android:layout_marginTop="14dp"
+                            android:backgroundTint="#7050A7" android:text="Sync SF3D · Bêta locale\nStable Fast 3D WebGPU" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="17sp" />
+                </LinearLayout>
                     <LinearLayout android:id="@+id/tabFusion360" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="18dp">
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:text="Réunis la face, le dos et les deux profils. Garde la même pose pour les quatre photos."

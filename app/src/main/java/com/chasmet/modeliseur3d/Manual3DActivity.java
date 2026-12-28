@@ -615,6 +615,7 @@ public final class Manual3DActivity extends AppCompatActivity {
                             status.setText(modelSummary + " • " + action + "…");
                         })
                 );
+                GlbAlbum.retain(this,result.getFile(),"Sync Profils · "+generation);
                 runOnUiThread(() -> completeExportPreparation(generation, result));
             } catch (Exception | OutOfMemoryError error) {
                 runOnUiThread(() -> failExportPreparation(generation, error));
