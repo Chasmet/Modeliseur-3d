@@ -152,7 +152,7 @@ public final class Sf3dNativeEngine {
         FloatBuffer features=allocate(3*PLANE);
         progress.phase("Vérification du point de reprise");
         boolean restored=checkpoint.restore(features);
-        if(restored)progress.resumed();
+        if(restored){progress.resumed();progress.phase("Forme IA restaurée · reconstruction des plans");}
         else encode(pixels,features);
         if(!restored){
             progress.phase("Sauvegarde locale de reprise");
@@ -177,20 +177,34 @@ public final class Sf3dNativeEngine {
         OnnxValue v=r.get(key).orElseThrow(()->new IOException("Sortie manquante : "+key));if(!(v instanceof OnnxTensor))throw new IOException("Tenseur invalide : "+key);FloatBuffer b=((OnnxTensor)v).getFloatBuffer();if(b==null||b.remaining()!=length)throw new IOException("Taille de sortie invalide : "+key);b.get(target,start,length);
     }
     private static final int DECODE_BATCH=4096;
+    /** Reuse one direct input buffer for the whole grid. ORT otherwise allocates a
+     * temporary direct copy for every batch. A partial batch always has its exact shape. */
+    private static final class Scratch {
+        final int[] targets=new int[DECODE_BATCH];
+        final float[] xyz=new float[DECODE_BATCH*3],features=new float[DECODE_BATCH*Sf3dSampler.FEATURES];
+        final FloatBuffer tensor=allocate(features.length);
+        final float[] density=new float[DECODE_BATCH],color=new float[DECODE_BATCH*3];
+        final float[] offsets;
+        final Set<String> outputs=new LinkedHashSet<>(Arrays.asList("density","color"));
+        Scratch(boolean fine){
+            offsets=fine?new float[DECODE_BATCH*3]:null;
+            if(fine)outputs.add("offset");
+        }
+    }
     private void batch(OrtSession decoder,Sf3dSampler sampler,Sf3dDetailField field,
-            int[] targets,int k,float[] xyz,float[] features)throws Exception{
+            Sf3dSampler.Table table,Scratch buffers,int k)throws Exception{
         if(k==0)return;
-        sampler.sample(xyz,k,features,this::check);
-        FloatBuffer f=FloatBuffer.wrap(features,0,k*Sf3dSampler.FEATURES);
-        LinkedHashSet<String> outputs=new LinkedHashSet<>(Arrays.asList("density","color"));
-        if(field.offset!=null)outputs.add("offset");
+        if(table==null)sampler.sample(buffers.xyz,k,buffers.features,this::check);
+        else table.sample(buffers.targets,k,buffers.features,this::check);
+        FloatBuffer f=buffers.tensor;
+        f.clear(); f.put(buffers.features,0,k*Sf3dSampler.FEATURES); f.flip();
         try(OnnxTensor samples=OnnxTensor.createTensor(env,f,new long[]{k,Sf3dSampler.FEATURES});
-                OrtSession.Result result=run(decoder,feeds("samples",samples),outputs,Collections.emptyMap())){
-            float[] d=new float[k],c=new float[k*3],o=field.offset==null?null:new float[k*3];
+                OrtSession.Result result=run(decoder,feeds("samples",samples),buffers.outputs,Collections.emptyMap())){
+            float[] d=buffers.density,c=buffers.color,o=buffers.offsets;
             copy(result,"density",d,0,k);copy(result,"color",c,0,k*3);
             if(o!=null)copy(result,"offset",o,0,k*3);
             for(int i=0;i<k;i++){
-                int at=targets[i];if(!Float.isFinite(d[i]))throw new IOException("Densité non finie.");
+                int at=buffers.targets[i];if(!Float.isFinite(d[i]))throw new IOException("Densité non finie.");
                 field.density[at]=d[i];field.colors[at]=Sf3dDetailField.rgb(c[3*i],c[3*i+1],c[3*i+2]);
                 if(o!=null)System.arraycopy(o,3*i,field.offset,3*at,3);
             }
@@ -203,17 +217,18 @@ public final class Sf3dNativeEngine {
         // Keep detailed mode fully neural. Balanced and reduced-memory modes
         // interpolate only outside the expanded candidate region.
         boolean[] mask=coarse==null||n==160?null:Sf3dDetailField.candidateCells(coarse,this::check);
-        float[] xyz=new float[DECODE_BATCH*3],features=new float[DECODE_BATCH*Sf3dSampler.FEATURES];int[] targets=new int[DECODE_BATCH];
+        Scratch buffers=new Scratch(options.fine);
+        Sf3dSampler.Table table=sampler.prepare(field,this::check);
         int k=0;
         for(int i=0;i<field.density.length;i++){
             if((i&4095)==0)check();
             if(mask!=null&&!field.exact(i,coarse,mask)){
                 field.interpolate(i,coarse);
             }else{
-                targets[k]=i;field.point(i,xyz,k*3);k++;
+                buffers.targets[k]=i;if(table==null)field.point(i,buffers.xyz,k*3);k++;
             }
             if(k==DECODE_BATCH||i==field.density.length-1||(i&16383)==16383){
-                batch(decoder,sampler,field,targets,k,xyz,features);k=0;
+                batch(decoder,sampler,field,table,buffers,k);k=0;
                 progress.units(completed+i+1,total);
             }
         }
@@ -226,6 +241,32 @@ public final class Sf3dNativeEngine {
         float[] p=mesh.positions.clone(),n=mesh.normals();
         for(int i=0;i<p.length;i+=3){float x=p[i],nx=n[i];p[i]=p[i+1];p[i+1]=p[i+2];p[i+2]=x;n[i]=n[i+1];n[i+1]=n[i+2];n[i+2]=nx;}
         return new MeshData(p,n,new float[p.length/3*2],mesh.indices);
+    }
+    /** Only consider contours of a masked, upright person with a confirmed face.
+     * Retain the depth edit if the optional limb correction fails any guard. */
+    private MeshData alignExtremities(Bitmap photo,Sf3dMesh mesh,MeshData fitted,float[] scores){
+        int w=photo.getWidth(),h=photo.getHeight();
+        Runtime rt=Runtime.getRuntime();
+        if(h<1.45f*w||h<380||!photo.hasAlpha()||mesh.positions.length>300000
+                ||rt.maxMemory()-rt.totalMemory()+rt.freeMemory()<96L*1024*1024)return fitted;
+        try{
+            int[] argb=new int[w*h];
+            photo.getPixels(argb,0,w,0,0,w,h);
+            SgInput.Bounds bounds=SgInput.bounds(argb,w,h);
+            SgSilhouette.Mask mask=SgSilhouette.prepare(argb,w,h,bounds);
+            if(mask==null)return fitted;
+            SgSilhouette.Report original=SgSilhouette.evaluate(fitted.getPositions(),mesh.indices,mask,this::check);
+            if(!original.measured||original.iou<.68f)return fitted;
+            scores[0]=scores[1]=original.iou;
+            if(!SgExtremities.adjust(mesh,argb,w,bounds,this::check))return fitted;
+            MeshData adjusted=viewer(mesh);
+            SgSilhouette.Report after=SgSilhouette.evaluate(adjusted.getPositions(),mesh.indices,mask,this::check);
+            if(!after.measured||after.iou<original.iou+.002f||after.bottom<original.bottom-.015f
+                    ||!SgViewGuard.accepts(fitted,adjusted,this::check))return fitted;
+            scores[1]=after.iou;
+            return adjusted;
+        }catch(CancellationException stop){throw stop;}
+        catch(IllegalArgumentException|IllegalStateException unavailable){return fitted;}
     }
     public boolean generate(Context ctx,Bitmap photo,Bitmap inference,TripoDetailRegion region,File temp,TripoFaceRelief checkedFace)throws Exception{
         check();env=OrtEnvironment.getEnvironment();env.setTelemetry(false);
@@ -262,6 +303,7 @@ public final class Sf3dNativeEngine {
         MeshData original=viewer(mesh);
         boolean recovered=false;
         boolean applied=false,confirmed=checkedFace!=null;
+        int moved=0;float maxDepthDelta=0;
         progress.begin(10);
         try{
         if(options.face&&options.detail>0){
@@ -275,7 +317,16 @@ public final class Sf3dNativeEngine {
                 if(face==null)progress.note("Repères du visage non confirmés. Ajuste le cadre avec Sync Zoom.");
                 else{
                     confirmed=true;
-                    applied=Sf3dFaceEnhancer.fit(mesh,photo,region,face,options.detail);
+                    if(Sf3dFaceEnhancer.fit(mesh,photo,region,face,options.detail)){
+                        float[] before=original.getPositions();
+                        // viewer() rotates decoder XYZ into YZX. Only depth is edited.
+                        for(int i=0;i<mesh.positions.length;i+=3){
+                            float delta=Math.abs(mesh.positions[i]-before[i+2]);
+                            if(!Float.isFinite(delta))throw new IllegalArgumentException("Relief non fini");
+                            if(delta>1e-7f){moved++;maxDepthDelta=Math.max(maxDepthDelta,delta);}
+                        }
+                        applied=moved>0;
+                    }
                     progress.note(applied?"Relief du visage appliqué · 468 repères":"Visage reconnu, relief non appliqué au maillage.");
                 }
             }
@@ -286,16 +337,24 @@ public final class Sf3dNativeEngine {
             recovered=true;applied=false;progress.note("Relief facultatif écarté · forme Max conservée");
         }
         progress.units(1,1);
+        MeshData fitted=applied&&!recovered?viewer(mesh):original;
+        float[] silhouette={-1,-1};
+        MeshData finalShape=fitted;
+        if(applied&&options.fine&&options.grid>=95){
+            progress.phase("Vérification du contour des mains et des chaussures");
+            finalShape=alignExtremities(photo,mesh,fitted,silhouette);
+        }
         progress.begin(11);progress.phase("Création des UV et de la texture HD");
         int cell=n<=48?512:n<=95?768:1024;
         TripoQualityOptions texture=new TripoQualityOptions(cell,options.photo,options.fine,false,false);
         TripoSRPhotoTexture.MaxTextureReport report=new TripoSRPhotoTexture.MaxTextureReport();
         OfflineImageVolume.Result baked;
-        try{baked=TripoSRPhotoTexture.bakeMax(applied&&!recovered?viewer(mesh):original,field::surfaceColor,photo,texture,region,report);}
+        try{baked=TripoSRPhotoTexture.bakeMax(finalShape,field::surfaceColor,photo,texture,region,report);}
         catch(CancellationException stop){throw stop;}
         catch(IllegalArgumentException|IllegalStateException bad){
             check();recovered=true;applied=false;
             progress.note("Reprise texture Max sur le maillage IA d’origine");
+            report=new TripoSRPhotoTexture.MaxTextureReport();
             baked=TripoSRPhotoTexture.bakeMax(original,field::surfaceColor,photo,texture,null,report);
         }
         // An unusual contrast may be genuine (e.g. a jersey stripe). Keep a
@@ -306,7 +365,13 @@ public final class Sf3dNativeEngine {
             org.json.JSONObject provenance=new org.json.JSONObject()
                     .put("engine","stable-fast-3d").put("appVersion",com.chasmet.modeliseur3d.BuildConfig.VERSION_NAME)
                     .put("photoWidth",photo.getWidth()).put("photoHeight",photo.getHeight())
-                    .put("faceLandmarksConfirmed",confirmed)
+                    .put("pack",Sf3dPack.VERSION).put("cpuThreads",options.threads)
+                    .put("extremitiesAdjusted",!recovered&&finalShape!=fitted)
+                    .put("silhouetteBefore",silhouette[0]).put("silhouetteAfter",recovered?silhouette[0]:silhouette[1])
+                    .put("faceLandmarksConfirmed",confirmed).put("faceVerticesMoved",applied?moved:0)
+                    .put("faceMaxDepthDelta",applied?maxDepthDelta:0)
+                    .put("faceStatus",!options.face||options.detail<=0?"disabled":applied?"applied":recovered?"recovered":
+                            region==null?"not_detected":confirmed?"unchanged":"unconfirmed")
                     .put("appearance","uv-photo-atlas").put("faceReliefApplied",applied)
                     .put("textureWidth",baked.texture.getWidth()).put("textureHeight",baked.texture.getHeight())
                     .put("postprocessRecovered",recovered).put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base)
@@ -324,7 +389,7 @@ public final class Sf3dNativeEngine {
         }finally{baked.texture.recycle();}
         String quality="GLB Max enregistré · grille "+meshGrid[0]+"³"
                 +(meshGrid[0]==options.grid?"":" (demandée "+options.grid+"³)")
-                +(applied?" · relief du visage appliqué":options.face?
+                +(applied?" · relief du visage appliqué ("+moved+" sommets)":options.face?
                     confirmed?" · visage reconnu sans modification du relief":" · visage non confirmé":"");
         if(recovered)quality+=" · finition de secours";
         if(review)quality+=report.legacyAtlas?" · texture de secours à vérifier"

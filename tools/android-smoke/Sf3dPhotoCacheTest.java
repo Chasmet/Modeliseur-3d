@@ -85,6 +85,15 @@ public class Sf3dPhotoCacheTest {
             assertNotNull(restored);
             restored.recycle();
             image.setPixel(16, 16, Color.BLUE);
+            try {
+                reopened.importBitmap(image, () -> {throw new CancellationException();});
+                fail("an interrupted compression must not replace the input");
+            } catch (CancellationException expected) { }
+            assertEquals(key, reopened.key(35, true));
+            Bitmap previous = reopened.current(35, true);
+            assertNotNull(previous);
+            previous.recycle();
+            assertFalse(new File(input.getPath() + ".part").exists());
             assertTrue(reopened.importBitmap(image));
             assertNull(reopened.current(35, true));
             assertFalse(prepared.exists());
