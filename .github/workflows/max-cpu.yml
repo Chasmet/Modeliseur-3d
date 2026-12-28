@@ -1,0 +1,23 @@
+name: Sync 3D · profil CPU du premier bloc de forme
+on:
+  push:
+    branches: [qa/max-cpu-6388]
+    paths: ['tools/max-cpu/**','.github/workflows/max-cpu.yml']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Comparer le premier bloc ONNX sur les mêmes tenseurs synthétiques
+        run: |
+          set -euo pipefail
+          python -m pip install -q onnxruntime==1.32.0 onnx==1.19.1 numpy==2.3.5
+          python -u tools/max-cpu/probe.py
