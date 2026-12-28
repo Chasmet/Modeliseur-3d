@@ -1,0 +1,69 @@
+name: Sync 3D · mise à niveau 111 vers 112 dans un émulateur vierge
+on:
+  push:
+    branches: [qa/max-upgrade-6388]
+    paths: ['tools/max-upgrade/**','.github/workflows/max-upgrade.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    env:
+      BUILD_RUN: '52298741353'
+      APP_REVISION: 'f5293e006d1692493b44737e154843a8a2fee23a'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Préparer un Android 13 Google APIs compatible ARM64
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager "emulator" "platform-tools" "system-images;android-33;google_apis;x86_64" "build-tools;34.0.0" > "$RUNNER_TEMP/sdk.log"
+          echo no | avdmanager create avd --name test-sync --package "system-images;android-33;google_apis;x86_64" --device pixel_6
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.7/Modeliseur-3D-6.38.7.apk" -o base.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs base.apk | grep -F '29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335'
+      - name: Récupérer uniquement l’APK signé et vérifié par la compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..90};do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+            jq -e --arg sha "$APP_REVISION" '.head_sha==$sha' <<< "$run" >/dev/null
+            if [[ $(jq -r '.status' <<< "$run") == completed ]];then
+              jq -e '.conclusion=="success"' <<< "$run" >/dev/null
+              break
+            fi
+            sleep 10
+          done
+          jq -e '.conclusion=="success"' <<< "$run" >/dev/null
+          gh run download "$BUILD_RUN" -n "Modeliseur-3D-6.38.8-APK-signe"
+          sha256sum -c Modeliseur-3D-6.38.8.apk.sha256
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs Modeliseur-3D-6.38.8.apk | grep -F '29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335'
+      - name: Installer la version 111, changer un réglage puis mettre à jour et rouvrir Max
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          adb start-server
+          emulator -avd test-sync -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -memory 3072 -partition-size 6144 -cores 2 -camera-back none -camera-front none > "$RUNNER_TEMP/avd.log" 2>&1 &
+          pid=$!
+          trap 'tail -30 "$RUNNER_TEMP/avd.log"; adb logcat -b crash -d || true; adb emu kill || true' EXIT
+          for i in {1..150};do
+            kill -0 "$pid"
+            if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]];then break;fi
+            sleep 2
+          done
+          adb shell getprop ro.product.cpu.abilist | tee abi
+          grep -q arm64-v8a abi
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 280
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          python3 tools/max-upgrade/check.py
