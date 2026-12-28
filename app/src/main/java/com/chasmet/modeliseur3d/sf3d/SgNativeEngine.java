@@ -312,7 +312,7 @@ public final class SgNativeEngine {
         if(saved==null||saved.completed!=steps)cond=encode(inference,subject);
         else progress.phase("Calcul SG déjà terminé · réutilisation");
         progress.units(1,1);
-        int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;float refinement=0;
+        int[] used={grid};Sf3dMesh mesh=null;SgMeshQuality.Report report=null;long seed=42;float refinement=0;boolean meshWarning=false;
         for(int attempt=saved==null?0:saved.attempt;attempt<2;attempt++){
             seed=42+attempt;
             if(attempt>0&&saved==null)progress.retry("Surface rejetée · seconde tentative SG (graine "+seed+")");
@@ -345,25 +345,39 @@ public final class SgNativeEngine {
             }
             progress.begin(9);progress.phase("Extraction et contrôle du maillage");
             try{
-                try{mesh=f.meshWithinBudget(this::check,n->used[0]=n);}
-                catch(IllegalStateException ex){
-                    if(ex.getMessage()!=null&&ex.getMessage().startsWith("Aucun volume SF3D"))throw new SgMeshQuality.Rejected("aucune surface détectée.");
-                    throw ex;
-                }
-                SgSurface.Result surface=SgSurface.choose(mesh,f,subject.aspect(),mask,this::check);
-                mesh=surface.mesh;report=surface.report;refinement=surface.amount;
-                progress.note("Surface SG · correction "+refinement+" · score "+surface.score);
                 if(computed){check();fields.save(f);}
-                progress.note(report.summary());break;
+                try{mesh=f.meshWithinBudget(this::check,n->used[0]=n);}
+                catch(Sf3dMesh.NoSurface|Sf3dMesh.TooComplex ex){
+                    mesh=null;progress.note("Récupération du champ SG · sans relancer la diffusion");
+                }
+                // Do noisy recovery at a bounded resolution. Normal high-detail meshes
+                // still pass unchanged. For smaller budget meshes, use matching samples.
+                int recoveryGrid=mesh==null?Math.min(64,f.side):used[0];
+                Sf3dDetailField recoveryField=f.resample(recoveryGrid,false,this::check);
+                SgSurface.Result surface;
+                try{surface=SgSurface.choose(mesh,recoveryField,subject.aspect(),mask,this::check);}
+                catch(SgMeshQuality.Rejected rejected){
+                    if(recoveryGrid<=96)throw rejected;
+                    recoveryGrid=64;Sf3dDetailField bounded=f.resample(64,false,this::check);
+                    Sf3dMesh reduced=null;
+                    try{reduced=Sf3dMesh.extract(bounded.density,null,64,this::check);}catch(Sf3dMesh.NoSurface|Sf3dMesh.TooComplex ignored){}
+                    surface=SgSurface.choose(reduced,bounded,subject.aspect(),mask,this::check);
+                }
+                used[0]=recoveryGrid;
+                mesh=surface.mesh;report=surface.report;refinement=surface.amount;meshWarning=surface.warning;
+                progress.note("Surface SG · correction "+refinement+" · score "+surface.score);
+                progress.note(meshWarning?"Maillage récupéré · fidélité à vérifier":report.summary());break;
             }catch(SgMeshQuality.Rejected bad){
+                mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Calcul conservé pour un nouvel essai.",bad);
                 SgCheckpoint.clear(ctx.getCacheDir());
-                mesh=null;report=null;progress.note(bad.getMessage());if(attempt==1)throw new IOException(bad.getMessage()+" Aucun GLB invalide enregistré.",bad);
             }
         }
         if(mesh==null||report==null)throw new IOException("TripoSG : aucune surface complète validée.");
         if(options.smooth)mesh.smooth();progress.units(1,1);
         MeshData original=viewer(mesh);
-        boolean applied=false;progress.begin(10);
+        boolean applied=false,extremities=false,head=false,validated=false,postprocessRecovered=false;
+        MeshData body=original,adjusted=original;progress.begin(10);
+        try{
         if(options.face&&options.detail>0){
             TripoDetailRegion candidate=region!=null?region:headCandidate(inference);
             if(candidate!=null){
@@ -379,32 +393,45 @@ public final class SgNativeEngine {
                 progress.note(applied?"Relief du visage appliqué · 468 repères":"Relief facial non confirmé.");
             }
         }
-        boolean extremities=false;
         if(applied&&mask!=null&&requested==64){
             progress.phase("Ajustement des mains et des chaussures");
             extremities=SgExtremities.adjust(mesh,argb(inference),inference.getWidth(),subject,this::check);
         }
-        MeshData adjusted=viewer(mesh);
-        MeshData body=applied?SgHeadRefiner.refine(adjusted,options.detail,this::check):adjusted;
-        boolean head=body!=adjusted;
+        adjusted=viewer(mesh);
+        body=applied?SgHeadRefiner.refine(adjusted,options.detail,this::check):adjusted;
+        head=body!=adjusted;
         progress.phase("Contrôle de la forme sous huit angles");
-        boolean validated=SgViewGuard.accepts(original,body,this::check);
+        validated=SgViewGuard.accepts(original,body,this::check);
         if(!validated){
             body=original;applied=false;extremities=false;head=false;
             progress.note("Déformation écartée · forme SG conservée");
+        }
+        }catch(CancellationException stop){throw stop;}
+        catch(IllegalArgumentException|IllegalStateException bad){
+            check();body=original;adjusted=original;applied=false;extremities=false;head=false;validated=false;postprocessRecovered=true;
+            progress.note("Finition du maillage écartée · forme TripoSG conservée");
         }
         progress.units(1,1);
         progress.begin(11);progress.phase(harmonize?"Texture de face et estimation des teintes cachées":"Texture de face · dos neutre");
         // TripoSG is a geometry model, not a neural texture generator. Never claim hidden colors are learned.
         TripoQualityOptions tex=new TripoQualityOptions(grid<=32?512:grid<=48?768:1024,options.photo,options.fine,false,false);
-        OfflineImageVolume.Result baked=TripoSRPhotoTexture.bakeSg(body,(a,b,c)->0xffa4a4a4,photo,tex,region,harmonize,applied,applied?adjusted:null);
+        OfflineImageVolume.Result baked;
+        try{baked=TripoSRPhotoTexture.bakeSg(body,(a,b,c)->0xffa4a4a4,photo,tex,region,harmonize,applied,applied?adjusted:null);}
+        catch(CancellationException stop){throw stop;}
+        catch(IllegalArgumentException|IllegalStateException bad){
+            check();postprocessRecovered=true;applied=false;head=false;extremities=false;validated=false;
+            progress.note("Reprise texture SG sur le maillage IA d’origine");
+            baked=TripoSRPhotoTexture.bakeSg(original,(a,b,c)->0xffa4a4a4,photo,tex,null,harmonize,false,null);
+        }
         boolean estimated=baked.method.contains("teintes cachées estimées");
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50).put("lighting","matte-pbr-estimate").put("profilePalette","skin-tone-ear-and-stable-front");
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("meshReviewRequired",meshWarning).put("postprocessRecovered",postprocessRecovered).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50).put("lighting","matte-pbr-estimate").put("profilePalette","skin-tone-ear-and-stable-front");
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}
+        if(meshWarning)progress.note("GLB récupéré · maillage à vérifier visuellement.");
+        else if(postprocessRecovered)progress.note("GLB SG enregistré · finition facultative récupérée.");
         return applied;
     }
 }
