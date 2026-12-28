@@ -310,6 +310,7 @@ public final class Sf3dNativeEngine {
                     .put("appearance","uv-photo-atlas").put("faceReliefApplied",applied)
                     .put("textureWidth",baked.texture.getWidth()).put("textureHeight",baked.texture.getHeight())
                     .put("postprocessRecovered",recovered).put("meshGrid",meshGrid[0]).put("requestedGrid",options.grid).put("surfaceGrid",n).put("initialGrid",base)
+                    .put("hiddenMaterialGain",report.materialGain).put("bodyPalette",report.bodyPalette)
                     .put("uvIsolatedTriangles",report.isolatedTriangles).put("uvFallback",report.legacyAtlas)
                     .put("uvSeamEdges",report.seamEdges).put("uvStrongSeams",report.strongSeams)
                     .put("uvContrastThreshold",50).put("textureReviewRequired",review)
@@ -321,9 +322,14 @@ public final class Sf3dNativeEngine {
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}
             check();
         }finally{baked.texture.recycle();}
-        if(review)progress.note(report.legacyAtlas?"GLB Max enregistré · vérifie la texture de secours."
-                :"GLB Max enregistré · vérifie les raccords de texture ("+report.strongSeams+"/"+report.seamEdges+").");
-        else if(recovered)progress.note("GLB Max enregistré · finition facultative récupérée.");
+        String quality="GLB Max enregistré · grille "+meshGrid[0]+"³"
+                +(meshGrid[0]==options.grid?"":" (demandée "+options.grid+"³)")
+                +(applied?" · relief du visage appliqué":options.face?
+                    confirmed?" · visage reconnu sans modification du relief":" · visage non confirmé":"");
+        if(recovered)quality+=" · finition de secours";
+        if(review)quality+=report.legacyAtlas?" · texture de secours à vérifier"
+                :" · raccords à vérifier ("+report.strongSeams+"/"+report.seamEdges+")";
+        progress.note(quality);
         return applied;
     }
 }

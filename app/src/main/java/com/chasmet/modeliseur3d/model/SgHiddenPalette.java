@@ -19,6 +19,11 @@ final class SgHiddenPalette {
         return create(argb,w,h,false);
     }
 
+    static SgHiddenPalette forMaxBody(int[] argb,int w,int h) {
+        SgHiddenPalette palette=create(argb,w,h,true);
+        return palette!=null&&palette.fabric!=null?palette:null;
+    }
+
     static SgHiddenPalette forTripoSg(int[] argb,int w,int h) {
         return create(argb,w,h,true);
     }

@@ -139,7 +139,7 @@ public final class Sf3dActivity extends AppCompatActivity {
         faceControls=ui.column();
         strength=slider(faceControls,"Intensité du relief",100,preferences.getInt("strength",80));
         ui.add(portraits,faceControls,6);
-        boost=toggle(portraits,sg?"Renforcer la texture visible":"Renforcer les détails photo",preferences.getBoolean("boost",true));
+        boost=toggle(portraits,sg?"Renforcer la texture visible":"Accentuer les détails avant la reconstruction",preferences.getBoolean("boost",true));
         boostControls=ui.column();
         sharpness=slider(boostControls,"Netteté",100,preferences.getInt("sharpness",80));
         portraits.addView(boostControls);
@@ -626,6 +626,8 @@ public final class Sf3dActivity extends AppCompatActivity {
             try{
                 thermal.check();
                 try{if(sg)sgPack.verify(packProgress());else pack.verifyForGeneration(packProgress());}catch(IOException damaged){ready=false;throw damaged;}
+                long verified=now();
+                DiagnosticLog.record("INFO",title()+" · vérification du pack · "+(verified-start)+" ms");
                 thermal.check();p.phase("Préparation du fond",now());
                 Bitmap b=photoCache.load(this,t,a,feedback());Bitmap inference=b;
                 try{
@@ -690,8 +692,9 @@ public final class Sf3dActivity extends AppCompatActivity {
                         e.apply();
                     }
                     long elapsed=p.elapsed(now());
-                    String summary=detailNote.startsWith("GLB ")?detailNote:applied?"Relief du visage appliqué.":detailNote.isEmpty()?"Modèle "+title()+" prêt.":detailNote;
-                    DiagnosticLog.record("INFO","Max · GLB enregistré · "+elapsed+" ms");
+                    String summary=(detailNote.startsWith("GLB ")?detailNote:applied?"Relief du visage appliqué.":detailNote.isEmpty()?"Modèle "+title()+" prêt.":detailNote)
+                            +(sg?"":"\n"+(p.snapshot(now()).resumed?"Reprise locale":"Nouveau calcul")+" · contrôle du pack "+duration(verified-start));
+                    DiagnosticLog.record("INFO",title()+" · GLB enregistré · "+elapsed+" ms · "+summary);
                     runOnUiThread(()->{
                         if(closed)return;
                         timer.removeCallbacks(tick);

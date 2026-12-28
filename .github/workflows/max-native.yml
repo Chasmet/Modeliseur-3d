@@ -91,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.MaxNativeVisualTest --tests '*MaxMeshRecoveryTest' --tests '*Sf3d*Test' --tests '*MaxTextureAtlasTest' --tests '*SgMeshQualityTest' --tests '*SgSurfaceRepairTest'
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.MaxNativeVisualTest --tests '*MaxMeshRecoveryTest' --tests '*Sf3d*Test' --tests '*MaxTextureAtlasTest' --tests '*MaxMaterialTest' --tests '*SgMeshQualityTest' --tests '*SgSurfaceRepairTest'
           test -s "$SG_QA_ROOT/result.glb"
       - name: Afficher les éventuelles erreurs des tests
         if: failure()
