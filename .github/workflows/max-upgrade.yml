@@ -24,7 +24,15 @@ jobs:
           sudo setfacl -m u:"$(id -un)":rw /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" "build-tools;34.0.0" > "$RUNNER_TEMP/sdk.log"
-          echo no | avdmanager create avd --name test-sync --package "system-images;android-34;google_apis;x86_64" --device pixel_6
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sync-android" ANDROID_AVD_HOME="$RUNNER_TEMP/sync-android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | avdmanager create avd --force --name testsync --path "$ANDROID_AVD_HOME/testsync.avd" --package "system-images;android-34;google_apis;x86_64" --device pixel_6
+          test -s "$ANDROID_AVD_HOME/testsync.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/testsync.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/testsync.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/avds"
+          grep -Fx 'testsync' "$RUNNER_TEMP/avds"
           curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.7/Modeliseur-3D-6.38.7.apk" -o base.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs base.apk | grep -F '29e4bf6469e65741750b25f7ea50c97e7b538d5ead63bffebfd93cf197dd9335'
       - name: Récupérer uniquement l’APK signé et vérifié par la compilation
@@ -49,8 +57,9 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
           adb start-server
-          emulator -avd test-sync -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -accel on -memory 4096 -partition-size 6144 -cores 2 -camera-back none -camera-front none > "$RUNNER_TEMP/avd.log" 2>&1 &
+          emulator -avd testsync -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -accel on -memory 4096 -partition-size 6144 -cores 2 -camera-back none -camera-front none > "$RUNNER_TEMP/avd.log" 2>&1 &
           pid=$!
           trap 'tail -22 "$RUNNER_TEMP/avd.log"; timeout 12 adb logcat -b crash -d || true; timeout 12 adb emu kill || true' EXIT
           for i in {1..70};do
