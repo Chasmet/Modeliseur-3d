@@ -292,6 +292,9 @@ public final class TripoSRPhotoTexture {
                 seams.sample(tile,pixels);
                 atlas.setPixels(pixels,0,cell,tile%layout.columns*cell,tile/layout.columns*cell,cell,cell);
             }
+            // MaxTextureAtlas clears every tile to opaque and its surface shader
+            // always emits RGB. Skip the exporter's second full-size ARGB bitmap.
+            atlas.setHasAlpha(false);
             if(report!=null){
                 report.isolatedTriangles=layout.isolated;
                 report.seamEdges=edges.length/4;

@@ -43,6 +43,9 @@ final class SgSurface {
         if(mask!=null&&aspect>=1.45f){
             SgSilhouette.Report q=SgSilhouette.evaluate(pos,m.indices,mask,check);
             score=q.iou+.12f*q.recall+.09f*r.mainAreaFraction-.012f*weight;
+            // A small detached foot can account for under 1% of the area.
+            // Prefer a continuous candidate when its silhouette is comparable.
+            if(r.components>1)score-=Math.min(.025f,SgVerticalGap.largest(pos,m.indices));
         }
         return new Result(m,r,weight,score);
     }

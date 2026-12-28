@@ -74,11 +74,20 @@ public final class Offline3DActivity extends AppCompatActivity {
     private File learnedCache(int slot){return isMcp()?new File(mcpFolder(),"triposr-"+slot+".bin"):new File(getFilesDir(),"offline-workshop-triposr-"+slot+".bin");}
     private File model(String id){return new File(getFilesDir(),"cloud_models/"+id+".glb");}
     private final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),this::importImage);
+    private String pendingExport;
+    private void beginExport(String id){
+        if(!id.matches("[a-f0-9]{32}"))return;
+        pendingExport=id;
+        try{exporter.launch("volume-local-"+id.substring(0,8)+".glb");}
+        catch(RuntimeException e){pendingExport=null;message("Sélecteur de fichiers indisponible.");}
+    }
     private final ActivityResultLauncher<String> exporter=registerForActivityResult(new ActivityResultContracts.CreateDocument("model/gltf-binary"),uri->{
-        if(uri==null||!lastId.matches("[a-f0-9]{32}"))return;File selected=model(lastId);
-        work(()->{try(InputStream in=new FileInputStream(selected);OutputStream out=getContentResolver().openOutputStream(uri,"w")){
-            if(out==null)throw new IOException("Dossier d'export indisponible.");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
-        }message("GLB exporté hors connexion.");});
+        String id=pendingExport;pendingExport=null;
+        if(uri==null||id==null||!id.matches("[a-f0-9]{32}"))return;
+        work(()->{
+            GlbDocumentExport.save(this,model(id),uri,this::checkpoint);
+            message("GLB exporté et vérifié.");
+        });
     });
     private void ui(Runnable action){runOnUiThread(()->{if(!isDestroyed())action.run();});}
     private TextView toolTitle;
@@ -189,6 +198,7 @@ public final class Offline3DActivity extends AppCompatActivity {
             if(mcpQuality==null)mcpQuality="precise";
             mcpSmoothing=getIntent().getBooleanExtra(EXTRA_MCP_SMOOTHING,true);
         }
+        pendingExport=state==null?null:state.getString("pendingExport");
         selectedSlot=state==null?prefs().getInt("selectedSlot",0):state.getInt("selectedSlot",0);
         if(selectedSlot<0||selectedSlot>3)selectedSlot=0;
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
@@ -324,7 +334,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                 startActivity(new Intent(this,AnimationStudioActivity.class).putExtra("job",lastId));
         });
         animateGlb.setVisibility(isMcp()?View.GONE:View.VISIBLE);
-        export=button(p,"Sync Export · Enregistrer le GLB",()->exporter.launch("volume-local-"+lastId.substring(0,8)+".glb"));
+        export=button(p,"Sync Export · Enregistrer le GLB",()->beginExport(lastId));
         retouchGlb=button(p,"Sync Retouche · Modifier une copie",this::chooseRetouch);
         retouchGlb.setVisibility(isMcp()?View.GONE:View.VISIBLE);
         gallery=button(p,"Sync Galerie · Mes modèles",this::gallery);
@@ -888,7 +898,7 @@ public final class Offline3DActivity extends AppCompatActivity {
                             .setMessage(triangles+" triangles · "+String.format(Locale.FRANCE,"%.1f Mo",output.length()/1048576.0)
                                 +" · "+seconds+" s\n"+method)
                             .setPositiveButton("Sync Vue",(d,w)->openModel(id))
-                            .setNeutralButton("Exporter",(d,w)->exporter.launch("volume-local-"+id.substring(0,8)+".glb"))
+                            .setNeutralButton("Exporter",(d,w)->beginExport(id))
                             .setNegativeButton("Fermer",null).show();
                     }
                 });
@@ -1097,7 +1107,7 @@ public final class Offline3DActivity extends AppCompatActivity {
         saveWorkshopSettings();
         super.onPause();
     }
-    @Override protected void onSaveInstanceState(Bundle state){state.putInt("selectedSlot",selectedSlot);super.onSaveInstanceState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){state.putInt("selectedSlot",selectedSlot);state.putString("pendingExport",pendingExport);super.onSaveInstanceState(state);}
     @Override protected void onDestroy(){
         backgroundUi.removeCallbacks(backgroundTick);
         cancelled=true;

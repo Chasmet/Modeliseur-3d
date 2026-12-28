@@ -55,12 +55,10 @@ public final class GlbAlbumActivity extends AppCompatActivity {
                 io.execute(()->{
                     File f=store.file(id);
                     try{
-                        if((getPackageName()+".fileprovider").equals(uri.getAuthority()))throw new IOException();
-                        try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
-                            GlbAlbum.copy(in,out,f.length());
-                        }
-                        ui(()->toast("GLB exporté"));
-                    }catch(Exception e){ui(()->toast("Échec de l’export. Le modèle est conservé."));}
+                        GlbDocumentExport.save(this,f,uri,()->{});
+                        ui(()->toast("GLB exporté et vérifié"));
+                    }catch(IOException e){ui(()->toast(e.getMessage()));}
+                    catch(RuntimeException e){ui(()->toast("Échec de l’export. Le modèle est conservé."));}
                 });
             });
     private String displayName(Uri u){

@@ -29,6 +29,9 @@ final class Sf3dPhotoCache {
     /** Reimporting the very same normalized PNG must keep the original timestamp,
      * cutout and face region. Never infer identity from the URI, size or mtime. */
     boolean importBitmap(Bitmap image) throws IOException {
+        return importBitmap(image, () -> {});
+    }
+    boolean importBitmap(Bitmap image, Runnable check) throws IOException {
         File part = new File(input.getPath() + ".part");
         MessageDigest digest = sha();
         try {
@@ -41,6 +44,7 @@ final class Sf3dPhotoCache {
                         && MessageDigest.isEqual(digest.digest(), hash(input))) return false;
                 stream.getFD().sync();
             }
+            check.run();
             if (!part.renameTo(input)) throw new IOException("Photo non enregistrée");
             clear();
             return true;

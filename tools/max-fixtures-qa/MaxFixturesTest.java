@@ -20,7 +20,22 @@ public class MaxFixturesTest {
         if(id==1)return BitmapFactory.decodeFile(new File(root,"mannequin.png").getAbsolutePath());
         Bitmap raw=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);Canvas c=new Canvas(raw);
-        if(id==0){
+        if(id==3){
+            // A small synthetic animal with separated ears, tail and feet.
+            p.setColor(0xff9f633a);
+            c.drawOval(new RectF(65,236,423,434),p);
+            c.drawOval(new RectF(267,62,325,244),p);
+            c.drawOval(new RectF(339,39,389,229),p);
+            p.setColor(0xffc0895d);
+            c.drawCircle(351,220,85,p);c.drawCircle(149,348,90,p);
+            p.setColor(0xffeed9bd);
+            c.drawOval(new RectF(257,398,417,446),p);
+            c.drawOval(new RectF(93,398,243,446),p);
+            c.drawCircle(60,303,43,p);
+            c.drawOval(new RectF(353,234,446,284),p);
+            p.setColor(0xff282223);
+            c.drawCircle(385,209,13,p);c.drawCircle(436,249,10,p);
+        }else if(id==0){
             p.setShader(new LinearGradient(161,0,350,0,new int[]{0xff303050,0xff963060,0xffe6d5bd},null,Shader.TileMode.CLAMP));
             c.drawRoundRect(new RectF(161,140,350,475),49,49,p);
             c.drawOval(new RectF(161,119,350,240),p);
@@ -46,9 +61,9 @@ public class MaxFixturesTest {
         var app=RuntimeEnvironment.getApplication();
         Sf3dPack pack=new Sf3dPack(root);
         pack.verify(new Sf3dPack.Progress(){public void check(){}public void update(String s){}});
-        String[] names={"bottle","mannequin","toycar"};
+        String[] names={"bottle","mannequin","toycar","rabbit"};
         try(PrintStream log=new PrintStream(new File(folder,"bench.txt"),"UTF-8")){
-            for(int trial=0;trial<3;trial++){
+            for(int trial=0;trial<names.length;trial++){
                 Bitmap raw=shape(trial,root);
                 try(OfflineImageVolume.Prepared cut=OfflineImageVolume.prepare(raw,32,null)){
                     Bitmap image=cut.bitmap;
@@ -75,6 +90,10 @@ public class MaxFixturesTest {
                     JSONObject doc=new JSONObject(new String(data,20,len,java.nio.charset.StandardCharsets.UTF_8));
                     JSONObject extras=doc.getJSONObject("extras");
                     assertFalse(extras.getBoolean("faceReliefApplied"));
+                    assertEquals(0,extras.getInt("faceVerticesMoved"));
+                    assertFalse(extras.getBoolean("extremitiesAdjusted"));
+                    assertFalse(extras.getBoolean("uvFallback"));
+                    assertEquals(n,extras.getInt("meshGrid"));
                     if(trial!=1)assertFalse(extras.getBoolean("bodyPalette"));
                     log.println(names[trial]+" ms="+(System.nanoTime()-t)/1000000+" "+extras);
                     log.flush();
