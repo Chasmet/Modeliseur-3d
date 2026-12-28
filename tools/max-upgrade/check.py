@@ -2,10 +2,11 @@
 import time,subprocess,re,xml.etree.ElementTree as ET
 pkg='com.chasmet.modeliseur3d'
 def adb(*args):
-    return subprocess.check_output(['adb',*args],text=True,timeout=140).strip()
+    return subprocess.check_output(['adb',*args],text=True,timeout=210 if args[0]=='install' else 24).strip()
 def shell(*args):return adb('shell',*args)
 def screen(resource='',title=''):
-    for i in range(6):
+    nodes=[]
+    for i in range(5):
         time.sleep(1.3)
         try:
             shell('uiautomator','dump','/sdcard/max-test.xml')
@@ -20,6 +21,7 @@ def screen(resource='',title=''):
 def tap(n):
     x,y,a,b=map(int,re.findall('[0-9]+',n.get('bounds')))
     shell('input','tap',str((x+a)//2),str((y+b)//2))
+    time.sleep(.65)
 def start():
     print(shell('am','start','-W','-n',pkg+'/.StudioHubActivity'))
     tap(screen('hubCreate'))
@@ -29,7 +31,7 @@ def check(code):
     metadata=shell('dumpsys','package',pkg)
     assert 'versionCode='+str(code)+' ' in metadata
     return re.search(r'firstInstallTime=([^\n]+)',metadata)[1].strip()
-print(adb('install','base.apk'))
+print(adb('install','--no-incremental','base.apk'))
 install=check(111)
 node=start()
 assert node.get('checked')=='true'
@@ -38,7 +40,7 @@ assert screen(title='Détourage IA').get('checked')=='false'
 time.sleep(1)
 shell('am','force-stop',pkg)
 print('111 opened and selection persisted')
-print(adb('install','-r','Modeliseur-3D-6.38.8.apk'))
+print(adb('install','--no-incremental','-r','Modeliseur-3D-6.38.8.apk'))
 assert check(112)==install
 assert start().get('checked')=='false'
 print('112 opened, no uninstall, preserved cutout setting')
