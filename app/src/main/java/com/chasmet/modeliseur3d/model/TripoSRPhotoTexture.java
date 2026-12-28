@@ -223,7 +223,8 @@ public final class TripoSRPhotoTexture {
      * A zero edge count means there are no measured seams, not a perfect score. */
     public static final class MaxTextureReport {
         public int isolatedTriangles,seamEdges,strongSeams;
-        public boolean legacyAtlas;
+        public boolean legacyAtlas,bodyPalette;
+        public float materialGain=1;
     }
 
     /** Only SF3D samples a continuous learned field on its own triangle atlas. */
@@ -236,7 +237,7 @@ public final class TripoSRPhotoTexture {
             TripoQualityOptions options,TripoDetailRegion region,MaxTextureReport report){
         if(report!=null){
             report.isolatedTriangles=report.seamEdges=report.strongSeams=0;
-            report.legacyAtlas=false;
+            report.legacyAtlas=false;report.bodyPalette=false;report.materialGain=1;
         }
         try{return bakeMaxSurface(mesh,color,photo,options,region,report);}
         catch(MaxTextureAtlas.Capacity limit){
@@ -260,8 +261,18 @@ public final class TripoSRPhotoTexture {
             return true;
         };
         MaxTextureAtlas layout=new MaxTextureAtlas(mesh,maps.bounds,cell,detail);
+        MaxMaterial material=new MaxMaterial(source.pixels,source.w,source.h,options.photoWeight);
+        float[] p=mesh.getPositions(),normals=mesh.getNormals();
+        for(int i=0,step=3*Math.max(1,p.length/(3*4096));i<p.length;i+=step){
+            if(normals[i+2]<.55f||!maps.visibleFront(p[i],p[i+1],p[i+2]))continue;
+            int pixel=source.projected(p[i],p[i+1],maps,projected,transform);
+            material.observe(color.color(p[i],p[i+1],p[i+2]),pixel);
+        }
+        material.finish();
+        if(report!=null){report.materialGain=material.gain();report.bodyPalette=material.body();}
         MaxTextureAtlas.Shader shader=(x,y,z,nz)->{
-            int neural=color.color(x,y,z);
+            int neural=material.shade(color.color(x,y,z),coordinate(x,0,false,maps.bounds),
+                    coordinate(y,1,true,maps.bounds),nz);
             if(nz<=.06f||options.photoWeight==0||!maps.visibleFront(x,y,z))return neural;
             int pixel=source.projected(x,y,maps,projected,transform);
             // Fade to the field at grazing angles and alpha edges in 3D, so
