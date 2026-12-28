@@ -48,6 +48,20 @@ final class GlbAlbum {
             if(f.length()>20+len){
                 int bin=Integer.reverseBytes(in.readInt());
                 if(bin<0||bin%4!=0||bin!=f.length()-len-28||in.readInt()!=0x42494e00)throw new IOException();
+                // The BIN chunk can contain up to three padding bytes. A view
+                // may not point into this padding, beyond the file, or before it.
+                JSONArray buffers=doc.optJSONArray("buffers"),views=doc.optJSONArray("bufferViews");
+                if(buffers!=null&&buffers.length()>0&&!buffers.getJSONObject(0).has("uri")){
+                    long used=buffers.getJSONObject(0).getLong("byteLength");
+                    if(used<1||used>bin||bin-used>3)throw new IOException("Bloc binaire GLB incomplet.");
+                    for(int i=0;views!=null&&i<views.length();i++){
+                        JSONObject view=views.getJSONObject(i);
+                        if(view.getInt("buffer")!=0)continue; // e.g. extension fallback buffer
+                        long start=view.optLong("byteOffset",0),size=view.getLong("byteLength");
+                        if(start<0||size<1||start>used||size>used-start)
+                            throw new IOException("Données de maillage ou de texture hors du GLB.");
+                    }
+                }
             }else if(doc.has("buffers")&&doc.getJSONArray("buffers").length()>0&&!doc.getJSONArray("buffers").getJSONObject(0).has("uri"))throw new IOException();
             return doc;
         }
@@ -80,14 +94,19 @@ final class GlbAlbum {
         items.sort((a,b)->Long.compare(b.time,a.time));return items;
     }
     static void copy(InputStream in,OutputStream out,long max)throws IOException{
+        copy(in,out,max,()->{});
+    }
+    static long copy(InputStream in,OutputStream out,long max,Runnable check)throws IOException{
         if(in==null||out==null)throw new IOException();
         byte[] buf=new byte[65536];long count=0;int n;
         while((n=in.read(buf))!=-1){
+            check.run();
             if((count+=n)>max)throw new IOException("Taille maximale dépassée");
             out.write(buf,0,n);
         }
         if(count==0)throw new IOException();
         out.flush();
+        return count;
     }
     String add(InputStream in,String label,boolean importing)throws IOException{
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException();

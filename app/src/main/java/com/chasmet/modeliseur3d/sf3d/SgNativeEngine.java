@@ -424,13 +424,19 @@ public final class SgNativeEngine {
             baked=TripoSRPhotoTexture.bakeSg(original,(a,b,c)->0xffa4a4a4,photo,tex,null,harmonize,false,null);
         }
         boolean estimated=baked.method.contains("teintes cachées estimées");
+        // ViewGuard only compares the post-processing against the initial mesh.
+        // Also check the exported result for already detached vertical segments.
+        float gap=SgVerticalGap.largest(baked.mesh.getPositions(),baked.mesh.getIndices());
+        boolean disconnected=subject.aspect()>=1.45f && gap>=.01f;
+        meshWarning|=disconnected;
         try{
             check();progress.units(1,1);progress.begin(12);progress.phase("Écriture du GLB TripoSG");
-            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("meshReviewRequired",meshWarning).put("postprocessRecovered",postprocessRecovered).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50).put("lighting","matte-pbr-estimate").put("profilePalette","skin-tone-ear-and-stable-front");
+            org.json.JSONObject provenance=new org.json.JSONObject().put("engine","triposg").put("appVersion",com.chasmet.modeliseur3d.BuildConfig.VERSION_NAME).put("verticalGapFraction",gap).put("pack","sg-mobile-v3").put("modelRevision",SgPack.REVISION).put("appearance",estimated?"visible-photo-projection-estimated-hidden-palette":"visible-photo-projection-neutral-hidden").put("faceReliefApplied",applied).put("headRefined",head).put("extremitiesAdjusted",extremities).put("viewGuardPassed",validated).put("requestedGrid",requested).put("meshGrid",used[0]).put("latentTokens",tokens).put("denoisingSteps",steps).put("guidedSteps",steps==10?6:steps).put("seed",seed).put("meshQuality",report.summary()).put("meshReviewRequired",meshWarning).put("postprocessRecovered",postprocessRecovered).put("surfaceRefinement",refinement).put("referenceProfile",tokens==2048&&steps==50).put("lighting","matte-pbr-estimate").put("profilePalette","skin-tone-ear-and-stable-front");
             ExternalViewerGlbExporter.write(temp,baked.mesh,baked.texture,provenance);
             try(FileOutputStream sync=new FileOutputStream(temp,true)){sync.getFD().sync();}check();
         }finally{baked.texture.recycle();}
-        if(meshWarning)progress.note("GLB récupéré · maillage à vérifier visuellement.");
+        if(disconnected)progress.note("GLB SG enregistré · parties séparées. Vérifie la silhouette avant utilisation.");
+        else if(meshWarning)progress.note("GLB récupéré · maillage à vérifier visuellement.");
         else if(postprocessRecovered)progress.note("GLB SG enregistré · finition facultative récupérée.");
         return applied;
     }

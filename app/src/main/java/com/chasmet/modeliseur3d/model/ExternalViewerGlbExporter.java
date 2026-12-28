@@ -52,6 +52,18 @@ public final class ExternalViewerGlbExporter {
 
     /** Optional provenance is used only by the new workshop; legacy export stays identical. */
     public static void write(File outputFile,MeshData mesh,Bitmap texture,org.json.JSONObject provenance)throws IOException {
+        // Max can change the vertex/index mapping while packing the UV atlas.
+        // Validate the final arrays before allocating a PNG or opening the output.
+        MeshQualityReport verified = null;
+        if (provenance != null && "stable-fast-3d".equals(provenance.optString("engine"))) {
+            try {
+                verified = MeshQualityReport.inspect(mesh);
+            } catch (IllegalArgumentException invalid) {
+                throw new IOException("Maillage Max invalide : " + invalid.getMessage(), invalid);
+            }
+            if (verified.degenerateTriangles == verified.triangles)
+                throw new IOException("Le maillage Max ne contient aucun triangle visible.");
+        }
         ByteArrayOutputStream png = encodeViewerSafePng(texture);
         float[] positions = mesh.getPositions();
         float[] normals = mesh.getNormals();
@@ -70,8 +82,8 @@ public final class ExternalViewerGlbExporter {
         int imageLength = png.size();
         int binaryLength = align4(imageOffset + imageLength);
 
-        float[] minimum = positionBounds(positions, true);
-        float[] maximum = positionBounds(positions, false);
+        float[] minimum = verified != null ? verified.minimum : positionBounds(positions, true);
+        float[] maximum = verified != null ? verified.maximum : positionBounds(positions, false);
         String json = buildJson(
                 binaryLength,
                 positionOffset,

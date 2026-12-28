@@ -64,9 +64,10 @@ jobs:
           set -euo pipefail
           curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.6/Modeliseur-3D-6.38.6.apk" -o "$RUNNER_TEMP/app.apk"
           echo "7de26d3b1b82a04962d58571e686934385af23b4ac6c31d0c797b548b63abfae  $RUNNER_TEMP/app.apk" | sha256sum -c -
-          unzip -o "$RUNNER_TEMP/app.apk" assets/models/isnet_anime_fp32.onnx assets/models/face_mesh_468.onnx -d app/src/main
+          unzip -o "$RUNNER_TEMP/app.apk" assets/models/isnet_anime_fp32.onnx assets/models/face_mesh_468.onnx assets/models/depth_anything_v2_small_fp32.onnx "assets/models/triposr_*" -d app/src/main
           echo "6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba  app/src/main/assets/models/isnet_anime_fp32.onnx" | sha256sum -c -
           echo "900ddb0198ee7c17d018d1920d85ba886031fcb3521bf8327c2335dd5fd6be6b  app/src/main/assets/models/face_mesh_468.onnx" | sha256sum -c -
+          echo "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c  app/src/main/assets/models/depth_anything_v2_small_fp32.onnx" | sha256sum -c -
           rm -- "$RUNNER_TEMP/app.apk"
           cp tools/max-native-qa/MaxNativeVisualTest.java tools/android-smoke/
           chmod +x gradlew
@@ -91,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.MaxNativeVisualTest --tests '*MaxMeshRecoveryTest' --tests '*Sf3d*Test' --tests '*MaxTextureAtlasTest' --tests '*MaxMaterialTest' --tests '*SgMeshQualityTest' --tests '*SgSurfaceRepairTest'
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.MaxNativeVisualTest --tests '*MaxMeshRecoveryTest' --tests '*Sf3d*Test' --tests '*MaxTextureAtlasTest' --tests '*MaxMaterialTest' --tests '*SgMeshQualityTest' --tests '*SgSurfaceRepairTest' --tests '*GlbDocumentExportTest' --tests '*MaxGlbIntegrityTest' --tests '*SgVerticalGapTest'
           test -s "$SG_QA_ROOT/result.glb"
       - name: Afficher les éventuelles erreurs des tests
         if: failure()

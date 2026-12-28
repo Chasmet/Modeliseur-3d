@@ -23,7 +23,7 @@ elif sys.argv[1] == "save":
         import io, zipfile
         bundle = io.BytesIO()
         with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for name in ("result.glb", "detail.glb", "metrics.txt"):
+            for name in ("result.glb", "detail.glb", "standard.glb", "metrics.txt"):
                 if (root/name).is_file():
                     archive.write(root/name, name)
         (root/"result.enc").write_bytes(sealed.encrypt(bundle.getvalue()))
