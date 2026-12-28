@@ -74,13 +74,18 @@ public final class Sf3dActivity extends AppCompatActivity {
         body=ui.column();ui.pad(body,14,12);scroll=ui.scroll(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout kit=ui.card();LinearLayout kr=ui.row();LinearLayout labels=ui.column();labels.addView(ui.text(sg?"Moteur SG":"Moteur Max",16,SyncDesign.INK,true));packState=ui.text("",13,SyncDesign.MUTED,false);labels.addView(packState);kr.addView(labels,new LinearLayout.LayoutParams(0,-2,1));manage=ui.action("Gérer",0xffe6edf2,SyncDesign.NAVY,this::managePack);kr.addView(manage);kit.addView(kr);ui.add(body,kit,0);
         photoTools();
-        LinearLayout q=ui.card();q.addView(ui.text("Qualité du modèle",17,SyncDesign.INK,true));quality=new RadioGroup(this);quality.setOrientation(RadioGroup.HORIZONTAL);quality.setGravity(Gravity.CENTER);String[] names={"Aperçu","Équilibré","Détaillé"};int[] grids=sg?new int[]{48,64,128}:new int[]{48,95,160};int[] ids={R.id.sf3d_quality_preview,R.id.sf3d_quality_balanced,R.id.sf3d_quality_detailed};for(int i=0;i<3;i++){RadioButton r=new RadioButton(this);r.setId(ids[i]);r.setText(names[i]);r.setTextSize(12);r.setTextColor(SyncDesign.INK);r.setButtonTintList(ColorStateList.valueOf(SyncDesign.TEAL));quality.addView(r,new RadioGroup.LayoutParams(0,ui.dp(48),1));}quality.check(R.id.sf3d_quality_balanced);q.addView(quality);qualityLabel=ui.text(sg?sgQuality(grid):"95³ · recommandé · texture HD",13,SyncDesign.MUTED,false);q.addView(qualityLabel);quality.setOnCheckedChangeListener((g,id)->{int i=id==R.id.sf3d_quality_preview?0:id==R.id.sf3d_quality_balanced?1:id==R.id.sf3d_quality_detailed?2:-1;if(i>=0&&i<3){grid=grids[i];qualityLabel.setText(sg?sgQuality(grid):grid+"³ · "+(i==0?"essai rapide":i==1?"recommandé · texture HD":"calcul complet · 95³ si mémoire limitée"));}});ui.add(body,q,10);
-        LinearLayout settings=ui.card();advancedToggle=ui.action("Options avancées  ▾",0xffe6edf2,SyncDesign.NAVY,()->{boolean show=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(show?View.VISIBLE:View.GONE);advancedToggle.setText(show?"Options avancées  ▴":"Options avancées  ▾");});settings.addView(advancedToggle);advanced=ui.column();fine=toggle(advanced,"Détails fins du maillage",true);smooth=toggle(advanced,"Lissage léger",false);fidelity=slider(advanced,"Fidélité photo visible",100,100);if(sg){
+        LinearLayout q=ui.card();q.addView(ui.text("Qualité du modèle",17,SyncDesign.INK,true));quality=new RadioGroup(this);quality.setOrientation(RadioGroup.HORIZONTAL);quality.setGravity(Gravity.CENTER);String[] names={"Aperçu","Équilibré","Détaillé"};int[] grids=sg?new int[]{48,64,128}:new int[]{48,95,160};int[] ids={R.id.sf3d_quality_preview,R.id.sf3d_quality_balanced,R.id.sf3d_quality_detailed};for(int i=0;i<3;i++){RadioButton r=new RadioButton(this);r.setId(ids[i]);r.setText(names[i]);r.setTextSize(12);r.setTextColor(SyncDesign.INK);r.setButtonTintList(ColorStateList.valueOf(SyncDesign.TEAL));quality.addView(r,new RadioGroup.LayoutParams(0,ui.dp(48),1));}q.addView(quality);qualityLabel=ui.text(sg?sgQuality(grid):"95³ · recommandé · texture HD",13,SyncDesign.MUTED,false);q.addView(qualityLabel);quality.setOnCheckedChangeListener((g,id)->{int i=id==R.id.sf3d_quality_preview?0:id==R.id.sf3d_quality_balanced?1:id==R.id.sf3d_quality_detailed?2:-1;if(i>=0&&i<3){grid=grids[i];preferences.edit().putInt("qualityIndex",i).apply();qualityLabel.setText(sg?sgQuality(grid):grid+"³ · "+(i==0?"essai rapide":i==1?"recommandé · texture HD":"détails adaptatifs · 128³ ou 95³ si mémoire limitée"));}});
+        int savedIndex=preferences.getInt("qualityIndex",1);
+        quality.check(ids[savedIndex>=0&&savedIndex<ids.length?savedIndex:1]);
+        ui.add(body,q,10);
+        LinearLayout settings=ui.card();advancedToggle=ui.action("Options avancées  ▾",0xffe6edf2,SyncDesign.NAVY,()->{boolean show=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(show?View.VISIBLE:View.GONE);advancedToggle.setText(show?"Options avancées  ▴":"Options avancées  ▾");});settings.addView(advancedToggle);advanced=ui.column();fine=savedToggle(advanced,"Détails fins du maillage","fine",true);
+        smooth=savedToggle(advanced,"Lissage léger","smooth",false);
+        fidelity=slider(advanced,"Fidélité photo visible",100,preferences.getInt("fidelity",100));if(sg){
             harmonize=toggle(advanced,"Harmoniser les côtés et le dos",getSharedPreferences(key(),0).getBoolean("harmonize",true));
             harmonize.setOnCheckedChangeListener((button,enabled)->getSharedPreferences(key(),0).edit().putBoolean("harmonize",enabled).apply());
         }
-        power=toggle(advanced,"Puissance maximale (4 threads)",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la forme. La photo colore la face visible. Sur un sujet détouré, les couleurs des côtés et du dos sont estimées. À détourage identique, la dernière forme peut être réutilisée pour les retouches. Désactive l’option pour un dos gris. Calcul long. En cas d’interruption, relance avec la même photo et la même qualité pour reprendre si le cache est disponible.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
-        LinearLayout progress=ui.card();progressCard=progress;LinearLayout sr=ui.row();sr.addView(ui.text("Suivi du calcul",17,SyncDesign.INK,true),new LinearLayout.LayoutParams(0,-2,1));percent=ui.text("0 %",22,SyncDesign.TEAL,true);sr.addView(percent);progress.addView(sr);bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgressTintList(ColorStateList.valueOf(SyncDesign.TEAL));ui.add(progress,bar,8);status=ui.text("Prêt à choisir une photo.",14,SyncDesign.INK,false);ui.add(progress,status,6);eta=ui.text("Temps restant : —",13,SyncDesign.MUTED,false);ui.add(progress,eta,4);diagnostic=ui.text("Le suivi indique les étapes terminées et le temps de calcul.",12,SyncDesign.MUTED,false);ui.add(progress,diagnostic,6);ui.add(body,progress,10);
+        power=savedToggle(advanced,"Puissance maximale (4 threads)","power",true);ui.add(advanced,ui.text(sg?"TripoSG calcule la forme. La photo colore la face visible. Sur un sujet détouré, les couleurs des côtés et du dos sont estimées. À détourage identique, la dernière forme peut être réutilisée pour les retouches. Désactive l’option pour un dos gris. Calcul long. En cas d’interruption, relance avec la même photo et la même qualité pour reprendre si le cache est disponible.":"Texture HD et UV sur le modèle. Le dos et les surfaces cachées sont estimés par Max.",12,SyncDesign.MUTED,false),6);settings.addView(advanced);advanced.setVisibility(View.GONE);ui.add(body,settings,10);
+        LinearLayout progress=ui.card();progressCard=progress;LinearLayout sr=ui.row();sr.addView(ui.text("Suivi du calcul",17,SyncDesign.INK,true),new LinearLayout.LayoutParams(0,-2,1));percent=ui.text("0 %",22,SyncDesign.TEAL,true);sr.addView(percent);progress.addView(sr);bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgressTintList(ColorStateList.valueOf(SyncDesign.TEAL));ui.add(progress,bar,8);status=ui.text("Prêt à choisir une photo.",14,SyncDesign.INK,false);ui.add(progress,status,6);eta=ui.text("Temps restant : —",13,SyncDesign.MUTED,false);ui.add(progress,eta,4);diagnostic=ui.text("La progression estime le poids des étapes terminées. Le temps est mesuré sur ce téléphone.",12,SyncDesign.MUTED,false);ui.add(progress,diagnostic,6);ui.add(body,progress,10);
         LinearLayout previous=ui.card();previous.addView(ui.text(sg?"Dernier modèle SG":"Dernier modèle Max",16,SyncDesign.INK,true));LinearLayout ar=ui.row();open=ui.action("Ouvrir",0xffe0f6ed,SyncDesign.TEAL,()->startActivity(new Intent(this,CloudModelViewerActivity.class).putExtra("job",last)));export=ui.action("Exporter GLB",0xffe6edf2,SyncDesign.NAVY,()->saver.launch((sg?"sync-sg-":"sync-max-")+last.substring(0,8)+".glb"));ui.weight(ar,open,0);ui.weight(ar,export,8);ui.add(previous,ar,6);ui.add(body,previous,10);
         actions=ui.column();ui.pad(actions,14,8);actions.setBackgroundColor(SyncDesign.NAVY);generate=ui.action("Générer le GLB",SyncDesign.TEAL,SyncDesign.WHITE,()->{if(ready)generate();else installPack();});cancel=ui.action("Annuler le calcul",0xff36495c,SyncDesign.WHITE,this::cancel);actions.addView(generate);ui.add(actions,cancel,4);root.addView(actions);setContentView(root);
         bindPhotoTools();
@@ -164,6 +169,12 @@ public final class Sf3dActivity extends AppCompatActivity {
         if(input.isFile()&&photoCache.ready(tol(),ai.isChecked()))showVariant(true);
     }
 
+    private Switch savedToggle(LinearLayout parent,String label,String name,boolean fallback){
+        Switch item=toggle(parent,label,preferences.getBoolean(name,fallback));
+        item.setOnCheckedChangeListener((button,enabled)->preferences.edit().putBoolean(name,enabled).apply());
+        return item;
+    }
+
     private SeekBar slider(LinearLayout parent,String label,int max,int value){
         boolean background=label.equals("Tolérance du fond");
         TextView caption=ui.text("",13,SyncDesign.MUTED,false);
@@ -182,6 +193,8 @@ public final class Sf3dActivity extends AppCompatActivity {
                 if(bar==tolerance){
                     preferences.edit().putInt("cutTolerance",v).apply();
                     invalidateFrame();
+                }else if(bar==fidelity){
+                    preferences.edit().putInt("fidelity",v).apply();
                 }else if(bar==strength||bar==sharpness){
                     preferences.edit().putInt(bar==strength?"strength":"sharpness",v).apply();
                 }
@@ -482,11 +495,19 @@ public final class Sf3dActivity extends AppCompatActivity {
                 try{
                     check();
                     if(action==FRAME)OrtEnvironment.getEnvironment().setTelemetry(false);
-                    TripoDetailRegion found=action==CUT?null:action==FRAME&&previous!=null?previous:TripoFaceLocator.locate(image);
+                    final TripoDetailRegion found;
                     TripoFaceRelief points=null;
-                    if(action==DETECT&&found!=null){
+                    if(action==DETECT&&!sg){
                         OrtEnvironment.getEnvironment().setTelemetry(false);
-                        points=TripoFaceLandmarks.optional(this,image,found,feedback());
+                        Sf3dFaceSearch match=Sf3dFaceSearch.detect(this,image,feedback());
+                        found=match==null?null:match.region;
+                        if(match!=null)points=match.landmarks;
+                    }else{
+                        found=action==CUT?null:action==FRAME&&previous!=null?previous:TripoFaceLocator.locate(image);
+                        if(action==DETECT&&found!=null){
+                            OrtEnvironment.getEnvironment().setTelemetry(false);
+                            points=TripoFaceLandmarks.optional(this,image,found,feedback());
+                        }
                     }
                     check();
                     final TripoFaceRelief landmarks=points;
@@ -550,16 +571,20 @@ public final class Sf3dActivity extends AppCompatActivity {
         if(uri==null)return;
         launch(()->{
             try(LocalComputeSlot slot=LocalComputeSlot.acquire()){
-                check();Bitmap b=OfflineImageImporter.decode(getContentResolver(),uri,1024);
-                try{check();save(b,input);}finally{b.recycle();}
-                photoCache.clear();
-                if(!sg)Sf3dCheckpoint.clear(getCacheDir());
-                runOnUiThread(()->{if(!closed){setRegion(null,false,null);showPhoto();}});
-                note("Photo enregistrée sur le téléphone.");
+                check();Bitmap b=OfflineImageImporter.decode(getContentResolver(),uri,sg?1024:TripoComputePolicy.imageLimit());
+                final boolean changed;
+                try{check();changed=photoCache.importBitmap(b);}finally{b.recycle();}
+                if(changed&&!sg)Sf3dCheckpoint.clear(getCacheDir());
+                runOnUiThread(()->{
+                    if(!closed){
+                        if(changed)setRegion(null,false,null);
+                        showPhoto();
+                    }
+                });
+                note(changed?"Photo enregistrée sur le téléphone.":"Photo identique · calculs compatibles conservés.");
             }
         });
     }
-    private static void save(Bitmap b,File dst)throws IOException{File part=new File(dst.getPath()+".part");try{try(FileOutputStream f=new FileOutputStream(part)){if(!b.compress(Bitmap.CompressFormat.PNG,100,f))throw new IOException("PNG invalide");f.getFD().sync();}if(!part.renameTo(dst))throw new IOException("Photo non enregistrée");}finally{part.delete();}}
     private File result(String id){return new File(getFilesDir(),"cloud_models/"+id+".glb");}
     private void exportTo(Uri uri){if(uri==null||!last.matches("[a-f0-9]{32}"))return;File file=result(last);launch(()->{try(InputStream in=new FileInputStream(file);OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("Destination indisponible");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){check();out.write(b,0,n);}}note("GLB exporté.");});}
     private void generate(){if(!ready||!input.isFile())return;ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(manager!=null){ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();manager.getMemoryInfo(m);if(m.lowMemory||m.availMem<3L*1024*1024*1024){note(title()+" demande au moins 3 Gio libres au départ. Ferme les autres applications ou utilise Sync 3D.");return;}}
@@ -577,7 +602,7 @@ public final class Sf3dActivity extends AppCompatActivity {
             long start=now();
             long[] history=new long[Sf3dProgress.STAGES.length];
             android.content.SharedPreferences prefs=getSharedPreferences(key()+"_eta_v4",0);
-            String key=(sg?"sg-v3-6385:":"")+n+":"+threads+":";
+            String key=(sg?"sg-v3-6385:":"max-6388:")+n+":"+threads+":";
             for(int i=0;i<history.length;i++)history[i]=prefs.getLong(key+i,0);
             Sf3dProgress p=new Sf3dProgress(start,history,sg?Sf3dProgress.SG_STAGES:Sf3dProgress.STAGES,n);
             tracker=p;detailNote="";
@@ -600,13 +625,20 @@ public final class Sf3dActivity extends AppCompatActivity {
             File temp=new File(dst.getPath()+".part");
             try{
                 thermal.check();
-                try{verifyPack();}catch(IOException damaged){ready=false;throw damaged;}
+                try{if(sg)sgPack.verify(packProgress());else pack.verifyForGeneration(packProgress());}catch(IOException damaged){ready=false;throw damaged;}
                 thermal.check();p.phase("Préparation du fond",now());
                 Bitmap b=photoCache.load(this,t,a,feedback());Bitmap inference=b;
                 try{
                     p.phase("Préparation des détails de la photo",now());
                     TripoDetailRegion r=requested;
-                    if(r==null&&fit)r=TripoFaceLocator.locate(b);
+                    TripoFaceRelief maxFace=landmarks;
+                    if(r==null&&fit){
+                        if(sg)r=TripoFaceLocator.locate(b);
+                        else{
+                            Sf3dFaceSearch match=Sf3dFaceSearch.detect(this,b,feedback());
+                            if(match!=null){r=match.region;maxFace=match.landmarks;}
+                        }
+                    }
                     if(enhance)inference=sg?TripoInputDetailBoost.enhanceTexture(b,r,sharpen):TripoInputDetailBoost.enhance(b,r,sharpen);
                     p.units(1,1,now());
                     Sf3dNativeEngine.Progress callback=new Sf3dNativeEngine.Progress(){
@@ -637,7 +669,7 @@ public final class Sf3dActivity extends AppCompatActivity {
                         applied=active.generate(this,inference,b,r,temp,landmarks);
                     }else{
                         Sf3dNativeEngine active=new Sf3dNativeEngine(pack,opts,callback);stopEngine=active::cancel;
-                        applied=active.generate(this,b,inference,r,temp,landmarks);
+                        applied=active.generate(this,b,inference,r,temp,maxFace);
                     }
                     check();
                     GlbAlbum.header(temp); // GLB 2.0, complete binary and embedded assets before publishing.
@@ -651,7 +683,10 @@ public final class Sf3dActivity extends AppCompatActivity {
                     long[] durations=p.successfulDurations();
                     if(durations!=null){
                         android.content.SharedPreferences.Editor e=prefs.edit();
-                        for(int i=0;i<durations.length;i++)e.putLong(key+i,durations[i]);
+                        for(int i=0;i<durations.length;i++){
+                            long prior=history[i];
+                            e.putLong(key+i,sg||prior<=0||prior>86400000L?durations[i]:(prior*2+durations[i]+1)/3);
+                        }
                         e.apply();
                     }
                     long elapsed=p.elapsed(now());

@@ -1,0 +1,119 @@
+name: Sync 3D Max · essai réel Stable Fast 3D
+on:
+  push:
+    branches: [qa/max-native-6388]
+    paths: ['app/**', 'tools/android-smoke/**', 'tools/max-native-qa/**', '.github/workflows/max-native.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1]
+    env:
+      MODELISEUR_MAVEN_MIRROR: 'true'
+      SG_QA_ROOT: ${{ github.workspace }}/build/sg-check
+      SAMPLE: ${{ matrix.sample }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Préparer une clé éphémère pour ce calcul
+        id: key
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/qa-python"
+          "$RUNNER_TEMP/qa-python/bin/pip" install --quiet PyNaCl==1.6.2
+          pub=$("$RUNNER_TEMP/qa-python/bin/python" tools/max-native-qa/sealed.py start)
+          echo "pub=$pub" >> "$GITHUB_OUTPUT"
+          echo "$pub" > "$RUNNER_TEMP/public.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-${{ matrix.sample }}-${{ steps.key.outputs.pub }}
+          path: ${{ runner.temp }}/public.txt
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Charger et contrôler le pack Stable Fast 3D
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import os, pathlib, re, subprocess, hashlib, concurrent.futures
+          source=pathlib.Path('app/src/main/java/com/chasmet/modeliseur3d/sf3d/Sf3dPack.java').read_text()
+          base=re.search(r'MODELS="([^"]+)"',source)[1]
+          version=re.search(r'VERSION="([^"]+)"',source)[1]
+          dest=pathlib.Path(os.environ['SG_QA_ROOT'])/version/'models';dest.mkdir(parents=True,exist_ok=True)
+          entries=re.findall(r'model\("([^"]+)",(\d+),"([a-f0-9]{64})"\)',source)
+          assert len(entries)==8
+          def download(entry):
+              name,length,sha=entry;path=dest/name
+              subprocess.run(['curl','-fsSL','--retry','4',base+name,'-o',str(path)],check=True)
+              with path.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+              assert path.stat().st_size==int(length) and digest==sha
+          with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(download,entries))
+          PYTHON
+      - name: Contrôler les modèles de détourage et de visage
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v6.38.6/Modeliseur-3D-6.38.6.apk" -o "$RUNNER_TEMP/app.apk"
+          echo "7de26d3b1b82a04962d58571e686934385af23b4ac6c31d0c797b548b63abfae  $RUNNER_TEMP/app.apk" | sha256sum -c -
+          unzip -o "$RUNNER_TEMP/app.apk" assets/models/isnet_anime_fp32.onnx assets/models/face_mesh_468.onnx -d app/src/main
+          echo "6a92a19a47e8197fb6dbcf85be14600806019831fedfe7f86eeeeffd4c40dbba  app/src/main/assets/models/isnet_anime_fp32.onnx" | sha256sum -c -
+          echo "900ddb0198ee7c17d018d1920d85ba886031fcb3521bf8327c2335dd5fd6be6b  app/src/main/assets/models/face_mesh_468.onnx" | sha256sum -c -
+          rm -- "$RUNNER_TEMP/app.apk"
+          cp tools/max-native-qa/MaxNativeVisualTest.java tools/android-smoke/
+          chmod +x gradlew
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:compileDebugUnitTestJavaWithJavac
+      - name: Réception de l’entrée chiffrée
+        env:
+          PUBLIC_ID: ${{ steps.key.outputs.pub }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for i in {1..35}; do
+            if git fetch --no-tags --quiet --depth=1 origin "refs/heads/$GITHUB_REF_NAME" && git cat-file -e "FETCH_HEAD:qa-input/$PUBLIC_ID.bin" 2>/dev/null; then
+              git show "FETCH_HEAD:qa-input/$PUBLIC_ID.bin" > "$SG_QA_ROOT/transfer.bin"
+              "$RUNNER_TEMP/qa-python/bin/python" tools/max-native-qa/sealed.py open
+              exit 0
+            fi
+            echo "Attente du fichier sur la branche · essai $i"
+            sleep 10
+          done
+          exit 1
+      - name: Produire un GLB, vérifier le rendu répété à partir du cache
+        run: |
+          set -euo pipefail
+          umask 077
+          ./gradlew --no-daemon -PofflineSmoke -PtripoSourceCheckOnly :app:testDebugUnitTest --tests com.chasmet.modeliseur3d.sf3d.MaxNativeVisualTest --tests '*MaxMeshRecoveryTest' --tests '*Sf3d*Test' --tests '*MaxTextureAtlasTest' --tests '*SgMeshQualityTest' --tests '*SgSurfaceRepairTest'
+          test -s "$SG_QA_ROOT/result.glb"
+      - name: Afficher les éventuelles erreurs des tests
+        if: failure()
+        run: |
+          grep -h -E '<failure|<error' app/build/test-results/testDebugUnitTest/*.xml | cut -c1-350 | head -40 || true
+      - name: Conserver le résultat chiffré
+        if: always() && steps.key.outcome == 'success'
+        env:
+          RETURN_PUBLIC: "89b9df38ffd6921b77f226d1161a6a606f62036dafdd04d1eb6d6465a3249d6b"
+        run: |
+          set -euo pipefail
+          if test -f "$SG_QA_ROOT/metrics.txt"; then
+            grep -E '^SG_(INFO|VISUAL) ' "$SG_QA_ROOT/metrics.txt" || true
+          fi
+          "$RUNNER_TEMP/qa-python/bin/python" tools/max-native-qa/sealed.py save
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outcome == 'success'
+        with:
+          name: sg-check-${{ matrix.sample }}
+          path: ${{ github.workspace }}/build/sg-check/result.enc
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Supprimer les entrées temporaires
+        if: always()
+        run: rm -rf -- "$SG_QA_ROOT"

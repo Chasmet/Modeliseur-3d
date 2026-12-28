@@ -57,6 +57,22 @@ public class Sf3dCheckpointTest {
         assertTrue(other.restore(tensor()));
         onlyFile();
     }
+    @Test public void headerRejectsWrongPhotoBeforeAllocationAndFullReadStillChecksPayload() throws Exception {
+        assertFalse(cp().matchesInput());
+        assertTrue(cp().save(tensor()));
+        assertTrue(cp().matchesInput());
+        Sf3dCheckpoint other = new Sf3dCheckpoint(cache.getRoot(), new float[]{0, .1f, .51f}, () -> {}, N);
+        assertFalse(other.matchesInput());
+        try (RandomAccessFile f = new RandomAccessFile(onlyFile(), "rw")) {
+            f.seek(45);
+            int old = f.read();
+            f.seek(45);
+            f.write(old ^ 1);
+        }
+        assertTrue(cp().matchesInput());
+        assertFalse(cp().restore(tensor()));
+        assertFalse(cp().matchesInput());
+    }
     @Test public void rejectsTruncationOrCorruptedData() throws Exception {
         assertTrue(cp().save(tensor()));
         try (RandomAccessFile f = new RandomAccessFile(onlyFile(), "rw")) {

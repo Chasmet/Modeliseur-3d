@@ -7,13 +7,16 @@ final class Sf3dDetailField {
     final int side;
     final float[] density,offset;
     final int[] colors;
-    Sf3dDetailField(int n,boolean fine){
+    final Sf3dGrid grid;
+    Sf3dDetailField(int n,boolean fine){this(n,fine,Sf3dGrid.UNIFORM);}
+    Sf3dDetailField(int n,boolean fine,Sf3dGrid grid){
+        this.grid=grid;
         if(n<16||n>160)throw new IllegalArgumentException("Résolution Max invalide");
         side=n;density=new float[n*n*n];offset=fine?new float[density.length*3]:null;colors=new int[density.length];
     }
     Sf3dDetailField resample(int n,boolean offsets,Runnable check){
         if(n==side&&offsets==(offset!=null))return this;
-        Sf3dDetailField f=new Sf3dDetailField(n,offsets);
+        Sf3dDetailField f=new Sf3dDetailField(n,offsets,grid);
         for(int i=0;i<f.density.length;i++){
             if((i&4095)==0)check.run();f.interpolate(i,this);
         }
@@ -28,7 +31,7 @@ final class Sf3dDetailField {
             for(float shift:new float[]{.5f,1f,2f,-.5f,-1f}){
                 for(int i=0;i<shifted.length;i++){if((i&4095)==0)check.run();shifted[i]=f.density[i]+shift;}
                 try{
-                    Sf3dMesh mesh=Sf3dMesh.extract(shifted,null,f.side,check);
+                    Sf3dMesh mesh=f.grid.mapMesh(Sf3dMesh.extract(shifted,null,f.side,check),check);
                     SgMeshQuality.check(SgSurface.viewer(mesh),mesh.indices,1f,check);
                     onGrid.accept(f.side);return mesh;
                 }catch(Sf3dMesh.NoSurface|Sf3dMesh.TooComplex|SgMeshQuality.Rejected ignored){}
@@ -49,6 +52,7 @@ final class Sf3dDetailField {
                     if(f.offset==null||!"Sommet non fini".equals(ex.getMessage()))throw ex;
                     mesh=Sf3dMesh.extract(f.density,null,n,check);
                 }
+                f.grid.mapMesh(mesh,check);
                 onGrid.accept(n);
                 return mesh;
             }catch(Sf3dMesh.TooComplex full){
@@ -83,13 +87,26 @@ final class Sf3dDetailField {
         }
         return expanded;
     }
+    void point(int i,float[] xyz,int at){
+        Sf3dMesh.point(i,side,xyz,at);
+        if(grid!=Sf3dGrid.UNIFORM)grid.mapPoint(xyz,at);
+    }
+    // A refinement reads the full uniform scout. A budget resample keeps the
+    // exact same map on both fields, so no additional transform is needed.
+    private float source(int axis,int index,Sf3dDetailField coarse,float scale){
+        if(grid==coarse.grid)return index*scale;
+        return grid.fraction(axis,index/(side-1f))*(coarse.side-1f);
+    }
     boolean exact(int i,Sf3dDetailField coarse,boolean[] mask){
         float f=(coarse.side-1f)/(side-1f);int m=coarse.side-1;
-        int x=Math.min(m-1,(int)((i%side)*f)),y=Math.min(m-1,(int)(((i/side)%side)*f)),z=Math.min(m-1,(int)((i/(side*side))*f));
+        int x=Math.min(m-1,(int)source(0,i%side,coarse,f));
+        int y=Math.min(m-1,(int)source(1,(i/side)%side,coarse,f));
+        int z=Math.min(m-1,(int)source(2,i/(side*side),coarse,f));
         return mask[idx(x,y,z,m)];
     }
     void interpolate(int i,Sf3dDetailField coarse){
-        float f=(coarse.side-1f)/(side-1f),x=(i%side)*f,y=((i/side)%side)*f,z=(i/(side*side))*f;
+        float f=(coarse.side-1f)/(side-1f);
+        float x=source(0,i%side,coarse,f),y=source(1,(i/side)%side,coarse,f),z=source(2,i/(side*side),coarse,f);
         int n=coarse.side,ix=Math.min(n-2,(int)x),iy=Math.min(n-2,(int)y),iz=Math.min(n-2,(int)z);
         float dx=x-ix,dy=y-iy,dz=z-iz;
         float d=0,r=0,g=0,b=0;
@@ -104,7 +121,7 @@ final class Sf3dDetailField {
     }
     /** Model viewer axes are Y,Z,X from the source neural field. */
     int surfaceColor(float x,float y,float z){
-        int n=side;float fx=coordinate(z,n),fy=coordinate(x,n),fz=coordinate(y,n);
+        int n=side;float fx=grid.index(0,z,n),fy=grid.index(1,x,n),fz=grid.index(2,y,n);
         int ix=Math.min(n-2,(int)fx),iy=Math.min(n-2,(int)fy),iz=Math.min(n-2,(int)fz);
         float dx=fx-ix,dy=fy-iy,dz=fz-iz,r=0,g=0,b=0;
         for(int zz=0;zz<2;zz++)for(int yy=0;yy<2;yy++)for(int xx=0;xx<2;xx++){
@@ -114,5 +131,4 @@ final class Sf3dDetailField {
         }
         return 0xff000000|(Math.round(r)<<16)|(Math.round(g)<<8)|Math.round(b);
     }
-    private static float coordinate(float v,int n){return Math.max(0,Math.min(n-1,(v+RADIUS)/(2*RADIUS)*(n-1)));}
 }

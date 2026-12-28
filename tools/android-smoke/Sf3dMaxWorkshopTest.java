@@ -53,6 +53,25 @@ public class Sf3dMaxWorkshopTest {
         }
     }
 
+    @Test public void settingsSurviveClosingAndReopeningMax(){
+        try(var controller=Robolectric.buildActivity(Sf3dActivity.class).setup()){
+            Sf3dActivity screen=controller.get();
+            ReflectionHelpers.<RadioGroup>getField(screen,"quality").check(R.id.sf3d_quality_detailed);
+            ReflectionHelpers.<android.widget.Switch>getField(screen,"power").setChecked(false);
+            ReflectionHelpers.<android.widget.Switch>getField(screen,"smooth").setChecked(true);
+            ReflectionHelpers.<android.widget.Switch>getField(screen,"fine").setChecked(false);
+            ReflectionHelpers.<android.widget.SeekBar>getField(screen,"fidelity").setProgress(67);
+        }
+        try(var controller=Robolectric.buildActivity(Sf3dActivity.class).setup()){
+            Sf3dActivity screen=controller.get();
+            assertEquals(Integer.valueOf(160),ReflectionHelpers.<Integer>getField(screen,"grid"));
+            assertFalse(ReflectionHelpers.<android.widget.Switch>getField(screen,"power").isChecked());
+            assertTrue(ReflectionHelpers.<android.widget.Switch>getField(screen,"smooth").isChecked());
+            assertFalse(ReflectionHelpers.<android.widget.Switch>getField(screen,"fine").isChecked());
+            assertEquals(67,ReflectionHelpers.<android.widget.SeekBar>getField(screen,"fidelity").getProgress());
+        }
+    }
+
     @Test public void freshlyRemovedPackIsInstallableAndQualityControlsWork(){
         try(var controller=Robolectric.buildActivity(Sf3dActivity.class).setup()){
             Sf3dActivity screen=controller.get();

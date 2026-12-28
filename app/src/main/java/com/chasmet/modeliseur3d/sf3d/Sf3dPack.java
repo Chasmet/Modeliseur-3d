@@ -4,7 +4,7 @@ import java.io.*;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.*;
-import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 
 /** An optional, immutable package. Only public model files are downloaded; images never leave Android. */
@@ -37,8 +37,88 @@ public final class Sf3dPack {
     private static MessageDigest hash() throws Exception{return MessageDigest.getInstance("SHA-256");}
     private static String hex(byte[] data){StringBuilder s=new StringBuilder();for(byte b:data)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
     private static boolean verified(File f,Entry e,Progress p)throws Exception{if(!f.isFile()||f.length()!=e.bytes)return false;MessageDigest d=hash();try(InputStream in=new BufferedInputStream(new FileInputStream(f))){byte[] b=new byte[262144];int n;while((n=in.read(b))!=-1){p.check();d.update(b,0,n);}}return e.sha.equals(hex(d.digest()));}
-    public void verify(Progress p)throws Exception {long done=0;for(Entry e:ENTRIES){p.update("Contrôle SHA-256 · "+e.path);if(!verified(new File(folder,e.path),e,p))throw new IOException("Fichier absent ou corrompu : "+e.path+". Réinstalle le moteur.");done+=e.bytes;p.bytes(done,bytes());}}
+    // Private no-backup directory only. Never persist an assertion that the pack
+    // is safe across process restarts. A manual check always hashes every byte.
+    private static final Verification SESSION = new Verification();
+    interface FileIdentity { String read(File file) throws IOException; }
+
+    private static String identity(File file) throws IOException {
+        // Older Android only exposes second-resolution ctime. Fall back to SHA.
+        if (android.os.Build.VERSION.SDK_INT < 27) return null;
+        try {
+            android.system.StructStat st = android.system.Os.lstat(file.getAbsolutePath());
+            if (st == null) return null;
+            if (!android.system.OsConstants.S_ISREG(st.st_mode))
+                throw new IOException("Fichier du pack Max non régulier.");
+            if (st.st_ctim == null || st.st_mtim == null || st.st_ctim.tv_nsec == 0) return null;
+            return st.st_dev + ":" + st.st_ino + ":" + st.st_size + ":"
+                    + st.st_ctim.tv_sec + ":" + st.st_ctim.tv_nsec + ":"
+                    + st.st_mtim.tv_sec + ":" + st.st_mtim.tv_nsec;
+        } catch (android.system.ErrnoException unavailable) {
+            return null;
+        }
+    }
+
+    static final class Verification {
+        static final long EXPIRY_NS = TimeUnit.HOURS.toNanos(6);
+        private String stamp;
+        private long checkedAt;
+
+        synchronized void invalidate() { stamp = null; }
+
+        private String snapshot(File folder, Entry[] entries, FileIdentity identity) throws IOException {
+            StringBuilder key = new StringBuilder(folder.getAbsolutePath()).append('|').append(VERSION);
+            for (Entry e : entries) {
+                File file = new File(folder, e.path);
+                if (!file.isFile() || file.length() != e.bytes)
+                    throw new IOException("Fichier absent ou corrompu : " + e.path + ". Réinstalle le moteur.");
+                String id = identity.read(file);
+                if (id == null) return null;
+                key.append('|').append(e.path).append(':').append(e.sha).append(':').append(id);
+            }
+            return key.toString();
+        }
+
+        synchronized void check(File folder, Entry[] entries, Progress p, FileIdentity identity,
+                                boolean allowReuse, long now) throws Exception {
+            String previous = stamp;
+            invalidate(); // a failed or cancelled check must not become a cache hit
+            p.check();
+            long total = 0, done = 0;
+            for (Entry e : entries) total += e.bytes;
+            String before = snapshot(folder, entries, identity);
+            if (allowReuse && before != null && before.equals(previous)
+                    && now - checkedAt >= 0 && now - checkedAt < EXPIRY_NS) {
+                p.update("Pack Max inchangé · contrôle précédent réutilisé");
+                p.bytes(total, total);
+                stamp = before;
+                return;
+            }
+            for (Entry e : entries) {
+                p.update("Contrôle SHA-256 · " + e.path);
+                if (!verified(new File(folder, e.path), e, p))
+                    throw new IOException("Fichier absent ou corrompu : " + e.path + ". Réinstalle le moteur.");
+                done += e.bytes;
+                p.bytes(done, total);
+            }
+            p.check();
+            if (before != null && !before.equals(snapshot(folder, entries, identity)))
+                throw new IOException("Le pack Max a changé pendant le contrôle. Relance le calcul.");
+            checkedAt = now;
+            stamp = before;
+        }
+    }
+
+    public void verify(Progress p) throws Exception {
+        SESSION.check(folder, ENTRIES, p, Sf3dPack::identity, false, System.nanoTime());
+    }
+
+    public void verifyForGeneration(Progress p) throws Exception {
+        SESSION.check(folder, ENTRIES, p, Sf3dPack::identity, true, System.nanoTime());
+    }
+
     public void install(Progress p)throws Exception{
+        SESSION.invalidate();
         if(!folder.isDirectory()&&!folder.mkdirs())throw new IOException("Stockage privé indisponible");
         long needed=0;Set<String> valid=new HashSet<>();for(Entry e:ENTRIES){p.check();File f=new File(folder,e.path);if(verified(f,e,p))valid.add(e.path);else{if(f.exists()&&!f.delete())throw new IOException("Fichier corrompu non effaçable");needed+=e.bytes;}}
         if(folder.getUsableSpace()<needed+RESERVE)throw new IOException("Espace insuffisant. Libère au moins "+((needed+RESERVE+1048575)/1048576)+" Mio.");
@@ -61,6 +141,7 @@ public final class Sf3dPack {
         }finally{c.disconnect();if(part.exists())part.delete();}
     }
     public void remove()throws IOException{
+        SESSION.invalidate();
         for(String name:new String[]{"ort.all.min.js","ort-wasm-simd-threaded.jsep.mjs","ort-wasm-simd-threaded.jsep.wasm"}){
             for(String suffix:new String[]{"",".part"}){
                 File f=new File(folder,"runtime/"+name+suffix);

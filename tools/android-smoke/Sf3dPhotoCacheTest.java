@@ -67,6 +67,31 @@ public class Sf3dPhotoCacheTest {
         assertFalse(prepared.exists());
     }
 
+    @Test public void reimportPreservesCutoutAndRegionKeyOnlyForIdenticalPhoto() throws Exception {
+        Bitmap image = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
+        try {
+            image.eraseColor(Color.TRANSPARENT);
+            for (int y = 16; y < 32; y++) for (int x = 16; x < 32; x++) image.setPixel(x, y, Color.RED);
+            assertTrue(cache.importBitmap(image));
+            assertTrue(input.setLastModified(1500000000000L));
+            cache.load(RuntimeEnvironment.getApplication(), 35, true, progress).recycle();
+            String key = cache.key(35, true);
+            Sf3dPhotoCache reopened = new Sf3dPhotoCache(input, prepared);
+            assertFalse(reopened.importBitmap(image));
+            assertEquals(key, reopened.key(35, true));
+            assertTrue(reopened.ready(35, true));
+            assertFalse(reopened.ready(36, true));
+            Bitmap restored = reopened.current(35, true);
+            assertNotNull(restored);
+            restored.recycle();
+            image.setPixel(16, 16, Color.BLUE);
+            assertTrue(reopened.importBitmap(image));
+            assertNull(reopened.current(35, true));
+            assertFalse(prepared.exists());
+            assertFalse(new File(input.getPath() + ".part").exists());
+        } finally { image.recycle(); }
+    }
+
     @Test public void staleCorruptAndCancelledInputsAreNotCommitted() throws Exception {
         writePhoto(Color.WHITE);
         cache.load(RuntimeEnvironment.getApplication(), 35, false, progress).recycle();

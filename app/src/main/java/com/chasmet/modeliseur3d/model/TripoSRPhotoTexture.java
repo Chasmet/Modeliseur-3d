@@ -219,10 +219,76 @@ public final class TripoSRPhotoTexture {
     @FunctionalInterface public interface SurfaceColor {
         int color(float x,float y,float z);
     }
-    /** Max and Classic share the validated UV atlas, but retain their own learned colors. */
+    /** At the midpoint of each split 3D edge, compare both bilinear RGB samples.
+     * A zero edge count means there are no measured seams, not a perfect score. */
+    public static final class MaxTextureReport {
+        public int isolatedTriangles,seamEdges,strongSeams;
+        public boolean legacyAtlas;
+    }
+
+    /** Only SF3D samples a continuous learned field on its own triangle atlas. */
     public static OfflineImageVolume.Result bakeMax(MeshData mesh,SurfaceColor color,Bitmap photo,
             TripoQualityOptions options,TripoDetailRegion region){
-        return bakeColors(mesh,color,photo,"Stable Fast 3D · UV",options,region,null,false,false);
+        return bakeMax(mesh,color,photo,options,region,null);
+    }
+
+    public static OfflineImageVolume.Result bakeMax(MeshData mesh,SurfaceColor color,Bitmap photo,
+            TripoQualityOptions options,TripoDetailRegion region,MaxTextureReport report){
+        if(report!=null){
+            report.isolatedTriangles=report.seamEdges=report.strongSeams=0;
+            report.legacyAtlas=false;
+        }
+        try{return bakeMaxSurface(mesh,color,photo,options,region,report);}
+        catch(MaxTextureAtlas.Capacity limit){
+            // Preserve the original learned mesh on an exceptionally layered asset.
+            if(report!=null)report.legacyAtlas=true;
+            return bakeColors(mesh,color,photo,"Stable Fast 3D · UV de secours",options,region,null,false,false);
+        }
+    }
+
+    private static OfflineImageVolume.Result bakeMaxSurface(MeshData mesh,SurfaceColor color,Bitmap photo,
+            TripoQualityOptions options,TripoDetailRegion region,MaxTextureReport report){
+        int cell=options.effectiveTextureCell();
+        Maps maps=new Maps(mesh,true);
+        Photo source=new Photo(photo,maps,region);
+        source.register(maps);
+        float[] transform=new float[5],projected=new float[2];
+        MaxTextureAtlas.Detail detail=region==null?null:(x,y,z,uv)->{
+            if(!maps.visibleFront(x,y,z)||!source.project(x,y,maps,uv,transform)||!region.contains(uv[0],uv[1]))return false;
+            uv[0]=(uv[0]-region.left)/(region.right-region.left);
+            uv[1]=(uv[1]-region.top)/(region.bottom-region.top);
+            return true;
+        };
+        MaxTextureAtlas layout=new MaxTextureAtlas(mesh,maps.bounds,cell,detail);
+        MaxTextureAtlas.Shader shader=(x,y,z,nz)->{
+            int neural=color.color(x,y,z);
+            if(nz<=.06f||options.photoWeight==0||!maps.visibleFront(x,y,z))return neural;
+            int pixel=source.projected(x,y,maps,projected,transform);
+            // Fade to the field at grazing angles and alpha edges in 3D, so
+            // both UV copies of a seam see the same material.
+            float f=clamp((nz-.06f)/.34f);
+            float alpha=clamp(((pixel>>>24)-64)/160f);
+            return blend(neural,pixel,options.photoWeight*alpha*f*f*(3-2*f));
+        };
+        int width=layout.columns*cell;
+        int[] edges=report==null?new int[0]:TripoChartBlend.pairs(layout.mesh.getIndices(),layout.source,layout.mesh.getVertexCount());
+        MaxTextureAtlas.Seams seams=new MaxTextureAtlas.Seams(layout,edges);
+        Bitmap atlas=Bitmap.createBitmap(width,2*cell,Bitmap.Config.ARGB_8888);
+        try{
+            int[] pixels=new int[cell*cell];byte[] distances=new byte[cell*cell];
+            for(int tile=0;tile<layout.columns*2;tile++){
+                layout.paint(tile,pixels,distances,shader);
+                seams.sample(tile,pixels);
+                atlas.setPixels(pixels,0,cell,tile%layout.columns*cell,tile/layout.columns*cell,cell,cell);
+            }
+            if(report!=null){
+                report.isolatedTriangles=layout.isolated;
+                report.seamEdges=edges.length/4;
+                report.strongSeams=seams.strong();
+            }
+            return new OfflineImageVolume.Result(layout.mesh,atlas,
+                    "Stable Fast 3D · UV par surface · "+layout.isolated+" triangles isolés");
+        }catch(RuntimeException|Error bad){atlas.recycle();throw bad;}
     }
     /** TripoSG supplies learned geometry only: hidden colors are estimated by the caller. */
     public static OfflineImageVolume.Result bakeSg(MeshData mesh,SurfaceColor color,Bitmap photo,
