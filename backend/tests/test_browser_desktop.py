@@ -20,6 +20,19 @@ def clear():
     yield
     relay.state.clear()
 
+def test_workflow_file_actions_are_bounded_and_do_not_return_preview_bytes():
+    args = dict(path="models/bird.glb", test_animation=True, metadata_only=False)
+    check = dict(path="models/bird.glb", yaw=30)
+    step = dict(id="read", action="files_render", args=args, verify=dict(
+                action="files_render", args=check, expect=dict(render_verified=True)))
+    validate(dict(tool="tasks", operation="submit", id="preview", steps=[step]))
+    assert args["metadata_only"] and check["metadata_only"]
+    for bad in [dict(path="../bird.glb"), dict(path="a", zoom=-1), dict(path="a", script="x")]:
+        with pytest.raises(ValueError):
+            validate(dict(tool="tasks", operation="submit", id="invalid", steps=[
+                dict(id="one", action="files_render", args=bad)]))
+
+
 def test_extended_workflows_and_pause_are_accepted():
     validate({"tool":"tasks","id":"all","operation":"list"})
     validate({"tool":"tasks","id":"job","operation":"pause"})

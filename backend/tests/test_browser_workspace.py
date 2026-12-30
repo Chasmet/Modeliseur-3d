@@ -22,6 +22,52 @@ def test_path_escape(path):
     with pytest.raises(ValueError):
         validate_path(path)
 
+@pytest.mark.asyncio
+async def test_offscreen_render_receipt_and_digest_stay_scoped_to_owner():
+    row = relay.get_device(DEVICE)
+    row.update(seen=time.monotonic(), workspace_version=4)
+    token = relay.OWNER.set(DEVICE)
+    try:
+        for action, args in [
+            ("files_render", dict(path="model.glb", yaw=35, zoom=1.5, test_animation=True)),
+            ("files_inspect", dict(path="model.glb", expected_sha256="b"*64)),
+            ("files_render", dict(path="model.glb", metadata_only=True)),
+        ]:
+            task = asyncio.create_task(relay.browser_mcp.call_tool("browser_" + action, args))
+            for _ in range(50):
+                if row["commands"]:
+                    break
+                await asyncio.sleep(0)
+            command = row["commands"].pop(0)
+            assert command["action"] == action
+            assert all(command["args"][k] == v for k, v in args.items())
+            result = dict(offscreen=True, visible=False, render_verified=action=="files_render",
+                          jpeg_base64="/9j/2Q==", source="fixture")
+            row["pending"][command["id"]].set_result({"ok": True, "result": json.dumps(result)})
+            response = await task
+            content = response[0] if isinstance(response, tuple) else response
+            assert "fixture" in str(content) and "jpeg_base64" not in str(content)
+            assert any(getattr(x, "type", None) == "image" for x in content) == (
+                action == "files_render" and not args.get("metadata_only"))
+    finally:
+        relay.OWNER.reset(token)
+
+
+@pytest.mark.asyncio
+async def test_reject_invalid_previews_before_queueing():
+    row = relay.get_device(DEVICE)
+    row.update(seen=time.monotonic(), workspace_version=4)
+    token = relay.OWNER.set(DEVICE)
+    try:
+        for values in [{"path":"../private"}, {"pitch":90}, {"zoom":0}, {"expected_sha256":"short"},
+                       {"page":0}, {"width":2048}, {"animation_index":-2}]:
+            await asyncio.wait_for(relay.browser_mcp.call_tool("browser_files_render",
+                                   {"path":"model.glb", **values}), timeout=2)
+            assert not row["commands"]
+    finally:
+        relay.OWNER.reset(token)
+
+
 def test_unicode_and_root_paths():
     assert validate_path("Projets/Mon idée.md") == "Projets/Mon idée.md"
     assert validate_path("", root=True) == ""

@@ -5,14 +5,16 @@ import json
 import math
 import re
 from mcp.server.fastmcp import Image
-from backend.browser_workspace import validate_path
+from backend.browser_workspace import validate_path, validate_file_read
 
 TOOLS = {"vision", "pointer", "files", "tasks", "terminal"}
 GESTURES = {"tap", "double_tap", "long_press", "drag", "swipe", "back"}
 FILE_OPS = {"plan", "run", "apply", "status", "cancel", "stat", "external_roots", "external_request_access", "external_revoke", "external_list", "external_import", "external_export", "external_read_text", "external_rename"}
 ACTIONS = {'check', 'files_copy', 'video_editor_project_duplicate', 'video_editor_verify_output', 'wait_for_element', 'publication_prepare', 'select_option', 'upload_file', 'notes_list', 'collect_public_comments', 'get_form', 'list_tabs', 'keyboard', 'files_list', 'video_editor_status', 'video_editor_cancel', 'cut_submit', 'notes_read', 'workspace_status', 'desktop', 'video_editor_project_new', 'tabs', 'files_write_text', 'cut_cancel', 'cut_resume', 'video_editor_export', 'video_editor_resume', 'translate_page', 'close_tab', 'cut_planning', 'video_editor_project_open', 'click_verified', 'document_read', 'files_trash', 'notes_save', 'publication_list', 'open_url', 'files_catalog', 'read_page', 'cut_status', 'open_tab', 'video_editor_project_save', 'video_editor_offline_audit', 'workspace_capabilities', 'files_references', 'get_page_status', 'video_editor_project_trash', 'media_info', 'media_model_status', 'cut_schedule', 'new_tab', 'files_move', 'resume_visible_page', 'video_editor_project_list', 'video_editor_project_restore', 'video_editor_project_read', 'publication_submit', 'video_editor_project_rename', 'publication_cancel', 'publication_status', 'type', 'scroll', 'files_archive', 'files_mkdir', 'switch_tab', 'files_read_text'}
 
-READ_ONLY_TASKS = {
+FILE_READS = {"files_render", "files_inspect", "files_detect_format", "files_hash", "files_verify"}
+ACTIONS.update(FILE_READS)
+READ_ONLY_TASKS = FILE_READS | {
     "workspace_capabilities", "files_references", "cut_status", "cut_planning", "video_editor_status", "video_editor_project_list", "video_editor_project_read", "video_editor_verify_output", "video_editor_offline_audit", "document_read", "media_model_status", "publication_status", "publication_list",
     "files_list", "files_catalog", "files_read_text", "notes_list",
     "notes_read", "media_info", "workspace_status", "tabs",
@@ -89,6 +91,10 @@ def validate(request):
                     raise ValueError("Identifiant d’étape répété ou trop long.")
                 ids.add(step["id"])
                 args = step["args"]
+                if step["action"] in FILE_READS:
+                    validate_file_read(step["action"], args)
+                    if step["action"] == "files_render":
+                        args["metadata_only"] = True
                 if step["action"] == "desktop" and (args.get("tool") not in {"vision", "pointer", "files"} or args.get("capture")):
                     raise ValueError("Pas de tâches imbriquées ni de captures dans le journal.")
                 if step["action"] in {"type", "select_option", "check", "click_verified", "upload_file", "wait_for_element"}:
@@ -115,6 +121,10 @@ def validate(request):
                     action, verify_args = verify.get("action"), verify.get("args")
                     if not isinstance(verify_args, dict):
                         raise ValueError("Paramètres de vérification manquants.")
+                    if action in FILE_READS:
+                        validate_file_read(action, verify_args)
+                        if action == "files_render":
+                            verify_args["metadata_only"] = True
                     if action not in READ_ONLY_TASKS and not (
                         action == "keyboard" and verify_args.get("operation") == "inspect"
                         or action == "desktop" and (
@@ -236,6 +246,7 @@ def register_desktop(mcp, issue, owner, state):
     async def browser_task_submit(id: str, steps: list[dict]) -> dict:
         """Start a durable local 1–50 step CHK workflow. Unique step id, action and args; optional read-only verify {action,args,expect/contains}.
         Prior JSON results are referenced by exact $step_id.field.path strings in later args (arrays use numeric indexes).
+        files_render, files_inspect and files_hash keep observations without images. Use browser_files_render to see a JPEG.
         Pointer steps require explicit verification; no nested tasks/scripts or screenshot data in task journals.
         Status returns progress; MCP must remain enabled and autonomous. Interruption pauses, never replays uncertain effects.
         """
