@@ -3,6 +3,8 @@ No database, billing, new Render service or access to arbitrary phone paths.
 """
 import json
 import base64
+import math
+import re
 from mcp.server.fastmcp import Image
 
 WORKSPACE_ACTIONS = frozenset({
@@ -10,7 +12,7 @@ WORKSPACE_ACTIONS = frozenset({
     "workspace_status", "files_list", "files_mkdir", "files_write_text",
     "files_read_text", "files_read_bytes", "files_move", "files_trash",
     "files_trash_list", "files_restore", "files_import", "files_downloads",
-    "files_import_download", "files_preview", "notes_list", "notes_read", "notes_save",
+    "files_render", "files_inspect", "files_import_download", "files_preview", "notes_list", "notes_read", "notes_save",
     "notes_trash", "notes_restore", "notes_export",
     "video_editor_status", "video_editor_project_read", "video_editor_project_save",
     "video_editor_preset_alpha_omega", "video_editor_export", "video_editor_cancel",
@@ -67,6 +69,40 @@ def canonical_workspace_args(action: str, args: dict) -> dict:
             else entry for entry in values["files"]
         ]
     return values
+
+
+def validate_file_read(action, args):
+    """Only explicit CHK inputs. A task may reference a prior step, resolved again on Android."""
+    validate_path(args.get("path"))
+    fields = {"path", "expected_size", "expected_sha256", "compute_sha256", "page", "time_s"}
+    if action == "files_render":
+        fields.update({"width", "height", "yaw", "pitch", "zoom", "animation_index",
+                       "test_animation", "metadata_only"})
+    if action in {"files_hash", "files_detect_format"}:
+        fields = {"path"}
+    if action == "files_verify":
+        fields = {"path", "expected_sha256"}
+    if set(args) - fields:
+        raise ValueError("Paramètre de lecture de fichier non reconnu.")
+    for key in ("test_animation", "compute_sha256", "metadata_only"):
+        if key in args and type(args[key]) is not bool:
+            raise ValueError("Booléen attendu pour " + key)
+    if "expected_sha256" in args and not (
+        isinstance(args["expected_sha256"], str)
+        and re.fullmatch(r"[a-fA-F0-9]{64}|\$[A-Za-z0-9_-]+\.sha256", args["expected_sha256"])
+    ):
+        raise ValueError("Empreinte SHA-256 invalide.")
+    for key, low, high in [
+        ("width", 64, 1024), ("height", 64, 1024), ("page", 1, 2**31 - 1),
+        ("animation_index", -1, 2**31 - 1), ("expected_size", 0, 6_000_000_000),
+        ("time_s", 0, 86400), ("pitch", -89, 89), ("yaw", -360000, 360000), ("zoom", .1, 8)
+    ]:
+        if key not in args:
+            continue
+        value = args[key]
+        numeric = key in {"time_s", "pitch", "yaw", "zoom"}
+        if (type(value) is not int and not (numeric and type(value) is float and math.isfinite(value))) or not low <= value <= high:
+            raise ValueError("Valeur hors limites pour " + key)
 
 
 def register_workspace(mcp, issue, owner, state, stage_file, remove_transfer):
@@ -193,9 +229,63 @@ def register_workspace(mcp, issue, owner, state, stage_file, remove_transfer):
             return {"ok": False, "error": str(exc)}
         return await path_call("files_import_download", destination, {"name": name})
 
+    async def offscreen(action, params):
+        args = {k: v for k, v in params.items() if v is not None}
+        try:
+            validate_file_read(action, args)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        row = state.get(owner.get())
+        if row and row.get("workspace_version", 0) < 4:
+            return {"ok": False, "error": "Mets à jour CHK Agent Browser pour les aperçus hors écran."}
+        reply = await call(action, args)
+        if not reply.get("ok"):
+            return reply
+        try:
+            data = json.loads(reply["result"])
+            if not isinstance(data, dict) or data.get("offscreen") is not True:
+                raise ValueError()
+            encoded = data.pop("jpeg_base64", None)
+            if action == "files_inspect" or args.get("metadata_only") or not data.get("render_verified"):
+                return data
+            if data.get("render_verified") is not True or not isinstance(encoded, str) or len(encoded) > 200000:
+                raise ValueError()
+            raw = base64.b64decode(encoded, validate=True)
+            if not raw.startswith(b"\xff\xd8") or not raw.endswith(b"\xff\xd9") or len(raw) > 150000:
+                raise ValueError()
+            return [Image(data=raw, format="jpeg"), json.dumps(data, ensure_ascii=False)]
+        except (ValueError, KeyError, TypeError):
+            return {"ok": False, "error": "Réponse hors écran non vérifiable."}
+
+    @mcp.tool(annotations=read)
+    async def browser_files_inspect(path: str, expected_sha256: str | None = None,
+                                    expected_size: int | None = None, compute_sha256: bool = True,
+                                    page: int = 1, time_s: float = 0):
+        """Inspect one CHK file offscreen. Return detected format, compatibility, content sample and SHA-256.
+        A known expected_sha256 is needed for integrity_verified. No image, playback or foreground launch.
+        """
+        return await offscreen("files_inspect", dict(path=path, expected_sha256=expected_sha256,
+                               expected_size=expected_size, compute_sha256=compute_sha256, page=page, time_s=time_s))
+
+    @mcp.tool(annotations=read)
+    async def browser_files_render(path: str, width: int | None = None, height: int | None = None,
+                                   page: int = 1, time_s: float = 0, yaw: float = 0, pitch: float = 0,
+                                   zoom: float = 1, animation_index: int | None = None, test_animation: bool = False,
+                                   expected_sha256: str | None = None, expected_size: int | None = None,
+                                   compute_sha256: bool = False, metadata_only: bool = False):
+        """Return a live CHK offscreen JPEG and observations with phone preview sharing enabled.
+        GLB yaw/pitch in degrees, zoom 0.1–8, animations from 0 (-1 for bind pose). test_animation compares two poses.
+        Image, PDF/Office page from 1, text, video at time_s or silent waveform. Dimensions 64–1024 pixels.
+        Check render_verified and animation_verified separately. An offscreen result is never a foreground window.
+        """
+        return await offscreen("files_render", dict(path=path, width=width, height=height, page=page,
+                               time_s=time_s, yaw=yaw, pitch=pitch, zoom=zoom, animation_index=animation_index,
+                               test_animation=test_animation, expected_sha256=expected_sha256,
+                               expected_size=expected_size, compute_sha256=compute_sha256, metadata_only=metadata_only))
+
     @mcp.tool(annotations=read)
     async def browser_files_preview(path: str):
-        """Show a bounded JPEG preview of an image or the first PDF page in Files. Phone preview sharing must be enabled."""
+        """Show a bounded JPEG from CHK Files. With the new APK use browser_files_render for GLB, media and page controls."""
         reply = await path_call("files_preview", path)
         if not reply.get("ok"):
             return reply
